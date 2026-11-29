@@ -58,12 +58,10 @@ test('un SinServidor solo es cambio de formato si todos sus servidores fallaron 
   }
 });
 
-test('el texto del cambio dice qué pasó, qué sigue funcionando y que hace falta otra versión', () => {
+test('el texto del cambio es corto y dice qué pasó y que hace falta otra versión', () => {
   const t = textoAvisoFuente('cambio');
-  assert.match(t, /cambió/);
-  assert.match(t, /Biblioteca, Historial y Emisión siguen funcionando/);
-  assert.match(t, /versión/);
-  assert.notEqual(t, textoAvisoFuente('red'));
+  assert.equal(t, 'La fuente cambió y esta versión de Mado ya no la entiende.');
+  assert.ok(t.length <= 80, `demasiado largo: ${t.length}`);
 });
 
 test('un desafío y una falta de respuesta son bloqueos de la fuente; lo demás no', () => {

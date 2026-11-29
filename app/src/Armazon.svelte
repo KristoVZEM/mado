@@ -19,7 +19,7 @@
     if (actualizacion.estado === 'disponible') return;
     notaVersion =
       actualizacion.mensaje === AL_DIA
-        ? 'Todavía no hay una versión nueva. Vuelve a mirar más tarde.'
+        ? 'Aún no hay versión nueva.'
         : actualizacion.mensaje;
   }
 
@@ -184,8 +184,11 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  /* `flow-root`: el margen superior de los avisos no se escapa del armazón. Si se escapaba, bajaba su fondo opaco y,
+     como la ventana es transparente (por el vídeo de mpv), por arriba se veía lo que hubiera detrás. */
   .contenido {
     min-width: 0;
+    display: flow-root;
   }
   @media (prefers-reduced-motion: reduce) {
     .cabecera,

@@ -18,7 +18,7 @@ describe('aviso de la fuente en el armazón', () => {
     fuente.causa = 'cambio';
     render(Armazon, { props: { children: vacio } });
     const aviso = screen.getByRole('alert');
-    expect(aviso.textContent).toMatch(/cambió de formato/);
+    expect(aviso.textContent).toMatch(/La fuente cambió y esta versión de Mado ya no la entiende/);
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Buscar versión nueva' }));
     await asentar();
@@ -30,7 +30,7 @@ describe('aviso de la fuente en el armazón', () => {
     render(Armazon, { props: { children: vacio } });
     await fireEvent.click(screen.getByRole('button', { name: 'Buscar versión nueva' }));
     await asentar();
-    expect(screen.getByRole('alert').textContent).toMatch(/Todavía no hay una versión nueva/);
+    expect(screen.getByRole('alert').textContent).toMatch(/Aún no hay versión nueva/);
   });
 
   it('sin red sigue ofreciendo reintentar y no busca versión nueva', () => {

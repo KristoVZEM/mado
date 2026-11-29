@@ -47,9 +47,8 @@ const LOCAL = 'Biblioteca, Historial y Emisión siguen funcionando.';
 
 /** Texto del aviso que se ve en toda la app mientras la fuente no se puede usar. */
 export function textoAvisoFuente(causa: CausaFuente): string {
-  if (causa === 'cambio') {
-    return `La fuente cambió de formato y esta versión de Mado ya no la entiende. ${LOCAL} Hace falta una versión nueva de la app.`;
-  }
+  // Corto a propósito: el botón «Buscar versión nueva» ya dice qué hacer.
+  if (causa === 'cambio') return 'La fuente cambió y esta versión de Mado ya no la entiende.';
   return causa === 'desafio'
     ? `La fuente está pidiendo un desafío de Cloudflare. ${LOCAL} Prueba a cambiar de red y reintenta.`
     : `La fuente no responde ahora. ${LOCAL} Revisa la conexión o prueba con otra red.`;
