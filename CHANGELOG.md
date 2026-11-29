@@ -10,6 +10,18 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.16.2 — 2026-11-30
+
+Mado avisa cuando la web de la que saca los episodios cambia y hace falta una versión nueva.
+
+### Arreglado
+
+- **Si la fuente cambia de formato, ahora Mado lo dice.** Antes, cada serie fallaba con su propio error y no se sabía
+  por qué. Cuando fallan varias series seguidas, aparece un aviso arriba con el botón «Buscar versión nueva». Una sola
+  serie rota no basta para que salga, y se quita solo en cuanto la fuente vuelve a responder bien.
+- **Los avisos de arriba ya no dejan ver lo que hay detrás de la ventana.** Al aparecer uno, se veía una franja
+  transparente por encima.
+
 ## 0.16.1 — 2026-11-29
 
 El reproductor vuelve a funcionar después de esconder Mado en la bandeja, y por dentro deja de depender de piezas sin
