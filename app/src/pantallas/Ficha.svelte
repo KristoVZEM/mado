@@ -235,7 +235,7 @@
     } else {
       console.error(r.error);
       error = r.ficha ? `Se muestra la última lista guardada. ${mensajeDeError(r.error)}` : mensajeDeError(r.error);
-      avisarFalloDeFuente(r.error);
+      avisarFalloDeFuente(r.error, anime.slug);
     }
     cargando = false;
     if (!aniListIniciado && (ficha || vinculo === null)) void cargarAniList();

@@ -37,11 +37,14 @@ export function claseDeError(e: unknown): ClaseError {
   return 'otro';
 }
 
+/** Lo que se dice tras comprobar a mano cuando no hay versión nueva. */
+export const AL_DIA = 'Estás al día.';
+
 /** Texto para el usuario. Sin la URL ni el mensaje original del error, que pueden llevar datos de la petición. */
 export function mensajeDeError(e: unknown): string {
   switch (claseDeError(e)) {
     case 'sin-release':
-      return 'Estás al día.';
+      return AL_DIA;
     case 'red':
       return 'No se pudo comprobar: revisa la conexión e inténtalo de nuevo.';
     default:

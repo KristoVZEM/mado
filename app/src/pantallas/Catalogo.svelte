@@ -86,7 +86,7 @@
       if (numero !== ultimaBusqueda) return;
       console.error(e);
       error = mensajeDeError(e);
-      avisarFalloDeFuente(e);
+      avisarFalloDeFuente(e, 'busqueda');
       nav.catalogo.resultados = [];
     } finally {
       if (numero === ultimaBusqueda) cargando = false;
@@ -133,7 +133,7 @@
     if (fallo !== undefined) {
       console.error(fallo);
       errorListado = mensajeDeError(fallo);
-      avisarFalloDeFuente(fallo);
+      avisarFalloDeFuente(fallo, 'catalogo');
     } else {
       fuenteRecuperada();
     }
@@ -161,7 +161,7 @@
     } catch (e) {
       console.error(e);
       errorListado = mensajeDeError(e);
-      avisarFalloDeFuente(e);
+      avisarFalloDeFuente(e, 'catalogo');
     } finally {
       cargandoMas = false;
     }
