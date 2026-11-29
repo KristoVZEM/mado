@@ -1,14 +1,5 @@
 import type { Idioma, Playable } from '../../../core/src/index.ts';
 
-/**
- * Argumentos del comando `loadfile` de mpv. Con `inicio` positivo añade `start=<s>`; mpv exige
- * entonces `flags` e índice antes de las opciones (`replace`, `-1` = sin índice).
- */
-export function argumentosLoadfile(url: string, inicio?: number): string[] {
-  if (inicio === undefined || !Number.isFinite(inicio) || inicio <= 0) return [url];
-  return [url, 'replace', '-1', `start=${inicio}`];
-}
-
 export interface CambioDeIdioma {
   nuevo: Idioma;
   /** Segundo en el que estaba el vídeo actual. */

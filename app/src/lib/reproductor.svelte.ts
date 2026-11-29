@@ -1,103 +1,64 @@
-import {
-  command,
-  init,
-  listenEvents,
-  observeProperties,
-  setProperty,
-  type MpvObservableProperty,
-} from 'tauri-plugin-libmpv-api';
 import type { Playable } from '../../../core/src/index.ts';
-import { cabecerasMpv } from './cabeceras.ts';
-import { alCerrar } from './cierre.ts';
+import * as mpv from './mpv.ts';
+import { aplicarEvento, type EstadoReproductor } from './eventosMpv.ts';
+import { alCerrar, esperarConTope } from './cierre.ts';
 import { crearRetardo } from './retardo.ts';
 import { crearCola } from './cola.ts';
-import { argumentosLoadfile } from './idioma.ts';
 import { validarUrlDeStream } from './url.ts';
 import { VOLUMEN_PASO, limitarVolumen } from './volumen.ts';
-import { esFalloDeReproduccion } from './finArchivo.ts';
 import { HWDECS, REDIMENSIONES } from './reproduccion.ts';
 import { ajustes, asegurarAjustes, guardarAjusteSilencioso } from './ajustes.svelte.ts';
 
-const OBSERVADAS = [
-  ['pause', 'flag'],
-  ['time-pos', 'double', 'none'],
-  ['duration', 'double', 'none'],
-  ['eof-reached', 'flag', 'none'],
-  ['volume', 'double'],
-  ['mute', 'flag'],
-  ['speed', 'double'],
-  ['paused-for-cache', 'flag'],
-  ['seeking', 'flag'],
-  ['demuxer-cache-time', 'double', 'none'],
-] as const satisfies MpvObservableProperty[];
-
-/** Estado reactivo del reproductor, alimentado por los eventos de mpv. */
-export const reproductor = $state({
+/** Estado reactivo del reproductor, alimentado por los eventos de mpv (`aplicarEvento`). */
+export const reproductor = $state<EstadoReproductor>({
   pausa: false,
   posicion: 0,
   duracion: 0,
   terminado: false,
-  /** mpv avisó de que no pudo cargar o reproducir el vídeo actual (`end-file` con motivo error). */
   falloCarga: false,
   volumen: 100,
   velocidad: 1,
   silencio: false,
-  /** mpv se quedó sin datos y espera a que lleguen más. */
   pausadoPorCache: false,
-  /** mpv está saltando a otro punto y aún no tiene imagen. */
   saltando: false,
-  /** Segundo hasta el que llega lo ya descargado, o `null` si mpv no lo informa. */
-  almacenadoHasta: null as number | null,
+  almacenadoHasta: null,
 });
 
 let iniciado: Promise<void> | null = null;
 const enSerie = crearCola();
 let mpvCreado = false;
+let escuchando = false;
 
 /**
- * Inicializa mpv una sola vez (la primera reproducción) y no se destruye: la ventana es
- * transparente y las pantallas que no son el Reproductor tapan el vídeo con fondo opaco.
+ * Inicializa mpv una sola vez (la primera reproducción) y no se destruye al esconder la ventana: la ventana es
+ * transparente y las pantallas que no son el Reproductor tapan el vídeo con fondo opaco. Solo se destruye al salir
+ * (`cerrarReproductor`). La escucha de eventos va antes de crear mpv para no perder los primeros.
  */
 function iniciarMpv(): Promise<void> {
   iniciado ??= (async () => {
-    if (!mpvCreado) {
-      await asegurarAjustes(); // el hwdec elegido hay que saberlo antes de crear mpv
-      await init({
-        initialOptions: {
-          vo: 'gpu-next',
-          hwdec: (HWDECS[ajustes.hwdec] ?? HWDECS[0]).valor,
-          'keep-open': 'yes',
-          'force-window': 'yes',
-          ytdl: 'no',
-        },
-        observedProperties: OBSERVADAS,
-      });
-      mpvCreado = true;
-      reproductor.volumen = ajustes.volumen;
-      await setProperty('volume', reproductor.volumen);
-      await setProperty('speed', ajustes.velocidad);
-      await aplicarRedimension();
+    if (!escuchando) {
+      await mpv.alEvento((evento) => aplicarEvento(reproductor, evento));
+      escuchando = true;
     }
-    await observeProperties(OBSERVADAS, ({ name, data }) => {
-      if (name === 'pause') reproductor.pausa = Boolean(data);
-      else if (name === 'duration') reproductor.duracion = Number(data ?? 0);
-      else if (name === 'time-pos' && data != null) reproductor.posicion = Number(data);
-      else if (name === 'eof-reached') reproductor.terminado = Boolean(data);
-      else if (name === 'volume' && data != null) reproductor.volumen = Number(data);
-      else if (name === 'mute') reproductor.silencio = Boolean(data);
-      else if (name === 'speed' && data != null) reproductor.velocidad = Number(data);
-      else if (name === 'paused-for-cache') reproductor.pausadoPorCache = Boolean(data);
-      else if (name === 'seeking') reproductor.saltando = Boolean(data);
-      else if (name === 'demuxer-cache-time') reproductor.almacenadoHasta = data == null ? null : Number(data);
-    });
-    await listenEvents((evento) => {
-      if (esFalloDeReproduccion(evento)) reproductor.falloCarga = true;
-    });
+    await asegurarAjustes(); // el hwdec elegido hay que saberlo antes de crear mpv
+    await mpv.iniciar((HWDECS[ajustes.hwdec] ?? HWDECS[0]).valor);
+    mpvCreado = true;
+    reproductor.volumen = ajustes.volumen;
+    await mpv.fijar('volume', reproductor.volumen);
+    await mpv.fijar('speed', ajustes.velocidad);
+    await aplicarRedimension();
   })().catch((e) => {
     iniciado = null; // permite reintentar si falló
     throw e;
   });
   return iniciado;
+}
+
+/** Destruye mpv antes de salir de la app (X sin bandeja, actualizador). Nunca lanza y no espera más de 2 s. */
+export async function cerrarReproductor(): Promise<void> {
+  await esperarConTope(mpv.cerrar(), 2000);
+  iniciado = null;
+  mpvCreado = false;
 }
 
 /**
@@ -108,8 +69,8 @@ export async function aplicarRedimension(): Promise<void> {
   if (!mpvCreado) return;
   const r = REDIMENSIONES[ajustes.redimension] ?? REDIMENSIONES[0];
   try {
-    await setProperty('keepaspect', r.mantenerProporcion);
-    await setProperty('panscan', r.panscan);
+    await mpv.fijar('keepaspect', r.mantenerProporcion);
+    await mpv.fijar('panscan', r.panscan);
   } catch (e) {
     console.error('no se pudo aplicar la redimensión', e);
   }
@@ -119,7 +80,7 @@ export async function aplicarRedimension(): Promise<void> {
 export async function aplicarHwdec(): Promise<void> {
   if (!mpvCreado) return;
   try {
-    await setProperty('hwdec', (HWDECS[ajustes.hwdec] ?? HWDECS[0]).valor);
+    await mpv.fijar('hwdec', (HWDECS[ajustes.hwdec] ?? HWDECS[0]).valor);
   } catch (e) {
     console.error('no se pudo cambiar la decodificación', e);
   }
@@ -148,14 +109,12 @@ async function cargarAhora(p: Playable, inicio?: number): Promise<void> {
   reproductor.posicion = inicio ?? 0;
   reproductor.duracion = 0;
   reiniciarEspera();
-  await setProperty('user-agent', p.userAgent);
-  await setProperty('http-header-fields', cabecerasMpv(p.headers));
-  await command('loadfile', argumentosLoadfile(url, inicio));
-  await setProperty('pause', false);
+  await mpv.cargar(p, url, inicio);
+  await mpv.fijar('pause', false);
 }
 
 export function alternarPausa(): Promise<void> {
-  return setProperty('pause', !reproductor.pausa);
+  return mpv.fijar('pause', !reproductor.pausa);
 }
 
 /** Al arrastrar el control se emiten decenas de valores: solo se guarda el último, 400 ms después. */
@@ -167,13 +126,13 @@ export async function fijarVolumen(n: number): Promise<void> {
   const v = limitarVolumen(n);
   ajustes.volumen = v;
   guardarVolumen.llamar(String(v));
-  await setProperty('volume', v);
-  if (reproductor.silencio && v > 0) await setProperty('mute', false);
+  await mpv.fijar('volume', v);
+  if (reproductor.silencio && v > 0) await mpv.fijar('mute', false);
 }
 
 /** Fija la velocidad de reproducción y la recuerda para los próximos episodios. */
 export async function fijarVelocidad(v: number): Promise<void> {
-  await setProperty('speed', v);
+  await mpv.fijar('speed', v);
   ajustes.velocidad = v;
   guardarAjusteSilencioso('velocidad', String(v));
 }
@@ -184,16 +143,16 @@ export function cambiarVolumen(direccion: 1 | -1): Promise<void> {
 }
 
 export function alternarSilencio(): Promise<void> {
-  return setProperty('mute', !reproductor.silencio);
+  return mpv.fijar('mute', !reproductor.silencio);
 }
 
 /** Salto relativo en segundos (negativo para retroceder). */
 export function saltarRelativo(segundos: number): Promise<void> {
-  return command('seek', [String(segundos), 'relative']);
+  return mpv.saltar(segundos, 'relativo');
 }
 
 export function saltarAbsoluto(segundos: number): Promise<void> {
-  return command('seek', [String(segundos), 'absolute']);
+  return mpv.saltar(segundos, 'absoluto');
 }
 
 /** Detiene la reproducción y vacía la lista; mpv sigue vivo para el siguiente episodio. */
@@ -204,7 +163,7 @@ export function detener(): Promise<void> {
 /** Cuerpo de `detener` sin serializar; solo lo llama `detener`. */
 async function detenerAhora(): Promise<void> {
   if (!iniciado) return;
-  await command('stop');
+  await mpv.detener();
   reproductor.posicion = 0;
   reproductor.duracion = 0;
   reproductor.terminado = false;

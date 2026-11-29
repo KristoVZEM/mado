@@ -4,6 +4,7 @@ import { ajustes, asegurarAjustes } from './ajustes.svelte.ts';
 import { numeroDeAjuste } from './ajustes.ts';
 import { ejecutarAlCerrar } from './cierre.ts';
 import { guardarAjuste, leerAjuste } from './datos.ts';
+import { cerrarReproductor } from './reproductor.svelte.ts';
 import { nav } from './navegacion.svelte.ts';
 import { notasSeguras } from './notasActualizacion.ts';
 
@@ -113,6 +114,7 @@ export async function instalarActualizacion(reproduciendo: () => boolean = repro
     }
     // El instalador cierra la app: antes se guarda lo pendiente (progreso, volumen), como al cerrar la ventana.
     await ejecutarAlCerrar();
+    await cerrarReproductor(); // el instalador cierra la app sin pasar por la X
     await nueva.install();
   } catch (e) {
     actualizacion.estado = 'fallo';

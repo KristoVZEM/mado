@@ -14,6 +14,7 @@
   import { onMount } from 'svelte';
   import { comprobarSiToca } from './lib/actualizacion.svelte.ts';
   import { ejecutarAlCerrar } from './lib/cierre.ts';
+  import { cerrarReproductor } from './lib/reproductor.svelte.ts';
   import { asegurarVinculo } from './lib/anilistServicio.ts';
   import { estadoDatos, guardarAjuste, leerAjuste, pendientesEmparejar, reintentarNingunos } from './lib/datos.ts';
   import { crearEmparejador } from './lib/emparejado.ts';
@@ -61,6 +62,8 @@
             console.error('no se pudo pasar a la bandeja:', e);
           }
         }
+        // Salida de verdad: mpv se destruye antes que la ventana en la que pinta.
+        await cerrarReproductor();
         await getCurrentWindow().destroy();
       })
       .catch((e) => console.error('cierre de la ventana:', e));
