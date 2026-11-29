@@ -55,8 +55,8 @@ Está en desarrollo (versión 0.x) y solo se ha probado en Windows 11.
   repositorio no aloja ni distribuye contenido audiovisual.
 - Úsalo bajo tu propia responsabilidad y respeta las leyes y los derechos de
   autor de tu país.
-- Los instaladores de las [releases](https://github.com/KristoVZEM/mado/releases) llevan las DLL de libmpv y de
-  su capa de enlace, con licencia LGPL (ver [NOTICE.md](NOTICE.md)). También puedes compilar la app tú mismo
+- Los instaladores de las [releases](https://github.com/KristoVZEM/mado/releases) llevan la DLL de libmpv, con
+  licencia LGPL (ver [NOTICE.md](NOTICE.md)). También puedes compilar la app tú mismo
   (ver [Compilar](#compilar-y-probar)).
 
 ## Funciones

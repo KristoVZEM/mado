@@ -31,8 +31,6 @@ Mado usa, entre otros, estos proyectos, cada uno con su licencia:
 | [Svelte](https://svelte.dev) y [Vite](https://vite.dev) | Interfaz | MIT |
 | [SQLite](https://sqlite.org) (vía `rusqlite`) | Datos locales | Dominio público (SQLite) y MIT (`rusqlite`) |
 | [mpv](https://mpv.io) (libmpv) | Reproducción | LGPL-2.1 o posterior (compilación con `-Dgpl=false`), con FFmpeg enlazado bajo LGPL 3 |
-| [libmpv-wrapper](https://github.com/nini22P/libmpv-wrapper) | Capa de enlace de libmpv | LGPL-2.1 |
-| [tauri-plugin-libmpv](https://github.com/nini22P/tauri-plugin-libmpv) | Enlace entre Tauri y libmpv | MPL-2.0 |
 | [Zen Kaku Gothic New](https://fonts.google.com/specimen/Zen+Kaku+Gothic+New) (vía `@fontsource`) | Tipografía | SIL OFL 1.1 |
 | [AniList](https://anilist.co) | Datos de series y sincronización de la lista | API con sus propios términos de uso |
 | [TMDB](https://www.themoviedb.org) | Imágenes de fondo y logos | API con sus propios términos de uso |
@@ -43,11 +41,14 @@ Rust no hay licencias GPL ni AGPL; las únicas de copyleft de archivo son MPL-2.
 
 Este producto usa la API de TMDB pero no está avalado ni certificado por TMDB.
 
+El enlace con libmpv es código propio de Mado (`app/src-tauri/src/mpv/`), escrito a partir de la cabecera
+`client.h` de mpv, que tiene licencia ISC.
+
 ## Qué lleva el instalador
 
-Los instaladores de las releases incluyen dos DLL en la carpeta `lib` de la instalación: `libmpv-2.dll` y
-`libmpv-wrapper.dll`. Son bibliotecas LGPL que Mado usa como archivos aparte, así que el usuario puede
-sustituirlas por otra versión compatible reemplazando el archivo. Los textos de las licencias (LGPL 2.1, LGPL 3 y GPL 3,
+Los instaladores de las releases incluyen una DLL en la carpeta `lib` de la instalación: `libmpv-2.dll`. Es una
+biblioteca LGPL que Mado usa como archivo aparte, así que el usuario puede sustituirla por otra versión compatible
+reemplazando el archivo. Los textos de las licencias (LGPL 2.1, LGPL 3 y GPL 3,
 en la que se apoya la LGPL 3) van en la carpeta `licencias` de la instalación, junto a un `LEEME.txt`.
 
 La compilación de libmpv viene de la variante `lgpl` de [zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild),
@@ -59,7 +60,6 @@ release son:
 |---|---|---|
 | mpv | `v0.41.0-1446-g858e0e508` | <https://github.com/mpv-player/mpv> |
 | FFmpeg | `N-128416-g5048d707a` | <https://git.ffmpeg.org/ffmpeg.git> |
-| libmpv-wrapper | `v0.1.1` | <https://github.com/nini22P/libmpv-wrapper> |
 | Recetas de compilación | variante `lgpl` | <https://github.com/zhongfly/mpv-winbuild> |
 
 El proveedor de la compilación solo conserva sus binarios 30 días. Si alguno de estos enlaces deja de funcionar, abre
