@@ -217,12 +217,15 @@ Requisitos: Windows 11, Node 24, Rust (toolchain MSVC) y las herramientas de
 compilación de C++ de Visual Studio.
 
 ```
+node scripts/descargar-libmpv.ts   # DLL de libmpv en app/src-tauri/lib/ (no se versionan)
 cd app
-npx tauri-plugin-libmpv-api setup-lib   # descarga libmpv a src-tauri/lib/ (no se versiona)
 npm ci
-npm run tauri dev                       # ejecutar en desarrollo
-npm run tauri build                     # instalador NSIS
+npm run tauri dev                  # ejecutar en desarrollo
+npm run tauri build                # instalador NSIS
 ```
+
+El script baja las mismas DLL que llevan los instaladores, fijadas por SHA-256 en `deps/libmpv.json`, y se niega a
+dejarlas si el hash no coincide. Si ya están y coinciden, no descarga nada.
 
 El instalador queda en `app/src-tauri/target/release/bundle/nsis/`.
 
