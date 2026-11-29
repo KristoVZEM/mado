@@ -2331,6 +2331,7 @@ name = "mado"
 version = "0.16.0"
 dependencies = [
  "keyring",
+ "libloading 0.8.9",
  "log",
  "rusqlite",
  "serde",
