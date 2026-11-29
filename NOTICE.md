@@ -66,5 +66,5 @@ El proveedor de la compilación solo conserva sus binarios 30 días. Si alguno d
 una incidencia en este repositorio y se facilitará el código fuente de las versiones indicadas. El propio proveedor
 avisa de que no garantiza haber desactivado todos los paquetes incompatibles con LGPL.
 
-Con el código fuente (sin instalador) se obtienen las mismas DLL en local con `node scripts/descargar-libmpv.ts`, que
-comprueba el SHA-256 de cada una contra `deps/libmpv.json`.
+Con el código fuente (sin instalador) se obtiene la misma DLL en local con `node scripts/descargar-libmpv.ts`, que
+comprueba su SHA-256 contra `deps/libmpv.json`.
