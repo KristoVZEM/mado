@@ -29,6 +29,7 @@
   import { conExcluido, estaEsperandoDatos, fraccionAlmacenada } from '../lib/buffer.ts';
   import { soloServidor } from '../lib/servidores.ts';
   import { fuentes } from '../lib/fuentes.ts';
+  import { avisarFalloDeFuente, fuenteRecuperada } from '../lib/fuente.svelte.ts';
   import SelectorServidor from '../lib/componentes/SelectorServidor.svelte';
   import BotonIntro from '../lib/componentes/BotonIntro.svelte';
   import { cambioDeCorte, introVisible, type TramoIntro } from '../lib/intro.ts';
@@ -204,6 +205,7 @@
       const p = await resolverEpisodio(anime.slug, numero, idioma);
       if (destruido) return;
       playable = p;
+      fuenteRecuperada();
       // Retomar donde se dejó; si la base falla o no hay punto válido, se empieza en 0:00.
       const inicio = posicionDeRetoma(
         await progresoDe(anime.aid, numero).catch((e) => {
@@ -223,6 +225,8 @@
       console.error(e);
       mensaje = mensajeDeError(e);
       estado = 'error';
+      // Solo cuenta si es de la fuente (formato, red o desafío); un fallo de mpv lo ignora `registrarFallo`.
+      avisarFalloDeFuente(e, anime.slug);
     }
   });
 

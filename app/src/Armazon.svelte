@@ -2,11 +2,26 @@
   import type { Snippet } from 'svelte';
   import { CARRIL, type Seccion } from './lib/carril.ts';
   import AvisoActualizacion from './lib/componentes/AvisoActualizacion.svelte';
+  import { actualizacion, buscarActualizacion } from './lib/actualizacion.svelte.ts';
+  import { AL_DIA } from './lib/actualizacion.ts';
   import { fuente, reintentarFuente } from './lib/fuente.svelte.ts';
   import { textoAvisoFuente } from './lib/fuente.ts';
   import { irASeccion, nav } from './lib/navegacion.svelte.ts';
 
   let { children }: { children: Snippet } = $props();
+
+  /** Respuesta de «Buscar versión nueva» dentro del aviso de la fuente; si hay versión, ya la anuncia su propio aviso. */
+  let notaVersion = $state('');
+
+  async function buscarVersion() {
+    notaVersion = '';
+    await buscarActualizacion(true);
+    if (actualizacion.estado === 'disponible') return;
+    notaVersion =
+      actualizacion.mensaje === AL_DIA
+        ? 'Aún no hay versión nueva.'
+        : actualizacion.mensaje;
+  }
 
   /** Pasados 20 px de desplazamiento, la píldora gana fondo y pierde el degradado de detrás. */
   let desplazado = $state(false);
@@ -47,7 +62,15 @@
     {#if fuente.causa && !fuente.descartado}
       <div class="aviso-fuente" role="alert">
         <span>{textoAvisoFuente(fuente.causa)}</span>
-        <button onclick={reintentarFuente} disabled={fuente.probando}>{fuente.probando ? 'Probando…' : 'Reintentar'}</button>
+        {#if fuente.causa === 'cambio'}
+          <!-- Reintentar no arregla un cambio de formato; cualquier acierto posterior de la fuente quita el aviso solo. -->
+          {#if notaVersion}<span class="nota-version">{notaVersion}</span>{/if}
+          <button onclick={buscarVersion} disabled={actualizacion.estado === 'comprobando'}>
+            {actualizacion.estado === 'comprobando' ? 'Buscando…' : 'Buscar versión nueva'}
+          </button>
+        {:else}
+          <button onclick={reintentarFuente} disabled={fuente.probando}>{fuente.probando ? 'Probando…' : 'Reintentar'}</button>
+        {/if}
         <button onclick={() => (fuente.descartado = true)} aria-label="Cerrar el aviso">×</button>
       </div>
     {/if}
@@ -73,6 +96,10 @@
   }
   .aviso-fuente span {
     flex: 1;
+  }
+  .aviso-fuente .nota-version {
+    flex: 0 1 auto;
+    color: var(--texto-suave);
   }
   .armazon {
     min-height: 100vh;
@@ -157,8 +184,11 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  /* `flow-root`: el margen superior de los avisos no se escapa del armazón. Si se escapaba, bajaba su fondo opaco y,
+     como la ventana es transparente (por el vídeo de mpv), por arriba se veía lo que hubiera detrás. */
   .contenido {
     min-width: 0;
+    display: flow-root;
   }
   @media (prefers-reduced-motion: reduce) {
     .cabecera,

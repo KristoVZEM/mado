@@ -231,7 +231,7 @@
     } catch (err) {
       console.error(err);
       aviso = mensajeDeError(err);
-      avisarFalloDeFuente(err);
+      avisarFalloDeFuente(err, e.slug);
     } finally {
       abriendo = null;
     }

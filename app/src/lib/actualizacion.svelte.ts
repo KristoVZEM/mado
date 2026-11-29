@@ -1,5 +1,5 @@
 import { check, type Update } from '@tauri-apps/plugin-updater';
-import { claseDeError, debeComprobar, mensajeDeError, porcentaje } from './actualizacion.ts';
+import { AL_DIA, claseDeError, debeComprobar, mensajeDeError, porcentaje } from './actualizacion.ts';
 import { ajustes, asegurarAjustes } from './ajustes.svelte.ts';
 import { numeroDeAjuste } from './ajustes.ts';
 import { ejecutarAlCerrar } from './cierre.ts';
@@ -70,7 +70,7 @@ export async function buscarActualizacion(manual: boolean): Promise<void> {
       pendiente = null;
       actualizacion.notas = null;
       actualizacion.estado = 'inactivo';
-      if (manual) actualizacion.mensaje = 'Estás al día.';
+      if (manual) actualizacion.mensaje = AL_DIA;
     }
   } catch (e) {
     const clase = claseDeError(e);
