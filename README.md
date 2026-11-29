@@ -55,8 +55,8 @@ Está en desarrollo (versión 0.x) y solo se ha probado en Windows 11.
   repositorio no aloja ni distribuye contenido audiovisual.
 - Úsalo bajo tu propia responsabilidad y respeta las leyes y los derechos de
   autor de tu país.
-- Los instaladores de las [releases](https://github.com/KristoVZEM/mado/releases) llevan las DLL de libmpv y de
-  su capa de enlace, con licencia LGPL (ver [NOTICE.md](NOTICE.md)). También puedes compilar la app tú mismo
+- Los instaladores de las [releases](https://github.com/KristoVZEM/mado/releases) llevan la DLL de libmpv, con
+  licencia LGPL (ver [NOTICE.md](NOTICE.md)). También puedes compilar la app tú mismo
   (ver [Compilar](#compilar-y-probar)).
 
 ## Funciones
@@ -217,15 +217,15 @@ Requisitos: Windows 11, Node 24, Rust (toolchain MSVC) y las herramientas de
 compilación de C++ de Visual Studio.
 
 ```
-node scripts/descargar-libmpv.ts   # DLL de libmpv en app/src-tauri/lib/ (no se versionan)
+node scripts/descargar-libmpv.ts   # DLL de libmpv en app/src-tauri/lib/ (no se versiona)
 cd app
 npm ci
 npm run tauri dev                  # ejecutar en desarrollo
 npm run tauri build                # instalador NSIS
 ```
 
-El script baja las mismas DLL que llevan los instaladores, fijadas por SHA-256 en `deps/libmpv.json`, y se niega a
-dejarlas si el hash no coincide. Si ya están y coinciden, no descarga nada.
+El script baja la misma DLL que llevan los instaladores, fijada por SHA-256 en `deps/libmpv.json`, y se niega a
+dejarla si el hash no coincide. Si ya está y coincide, no descarga nada.
 
 El instalador queda en `app/src-tauri/target/release/bundle/nsis/`.
 

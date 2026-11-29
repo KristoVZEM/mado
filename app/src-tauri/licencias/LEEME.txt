@@ -17,12 +17,8 @@ libmpv-2.dll (carpeta lib)
   Código de mpv:    https://github.com/mpv-player/mpv
   Código de FFmpeg: https://git.ffmpeg.org/ffmpeg.git
 
-libmpv-wrapper.dll (carpeta lib)
-  Capa de enlace de libmpv, LGPL-2.1.
-  Código: https://github.com/nini22P/libmpv-wrapper
-
-Puedes sustituir cualquiera de las dos DLL por otra versión compatible: basta
-con reemplazar el archivo de la carpeta lib. Si alguno de los enlaces de arriba
+Puedes sustituir la DLL por otra versión compatible: basta con reemplazar el
+archivo de la carpeta lib. Si alguno de los enlaces de arriba
 deja de funcionar, abre una incidencia en el repositorio de Mado y se facilitará
 el código fuente de las versiones indicadas.
 

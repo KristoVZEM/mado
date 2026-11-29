@@ -3,6 +3,7 @@ mod resolver;
 mod datos;
 mod token;
 mod migracion;
+mod mpv;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -106,6 +107,7 @@ fn migrar_nombre_anterior() {
 pub fn run() {
     migrar_nombre_anterior();
     tauri::Builder::default()
+        .manage(mpv::EstadoMpv::default())
         // Una sola instancia (debe registrarse el primero): abrir la app otra vez trae al frente la que ya
         // está. Dos a la vez duplicarían la sincronización y los avisos, y escribirían la misma base.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| bandeja::mostrar_principal(app)))
@@ -134,7 +136,6 @@ pub fn run() {
                 .timezone_strategy(TimezoneStrategy::UseLocal)
                 .build(),
         )
-        .plugin(tauri_plugin_libmpv::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -225,7 +226,14 @@ pub fn run() {
             token::guardar_clave_tmdb,
             token::leer_clave_tmdb,
             token::borrar_clave_tmdb,
+            mpv::comandos::mpv_iniciar,
+            mpv::comandos::mpv_fijar,
+            mpv::comandos::mpv_cargar,
+            mpv::comandos::mpv_saltar,
+            mpv::comandos::mpv_detener,
+            mpv::comandos::mpv_cerrar,
         ])
-        .run(tauri::generate_context!())
-        .expect("error al ejecutar la aplicación de Tauri");
+        .build(tauri::generate_context!())
+        .expect("error al construir la aplicación de Tauri")
+        .run(|app, evento| mpv::al_salir(app, &evento));
 }

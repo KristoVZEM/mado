@@ -10,7 +10,8 @@ const ESCRITURAS = ['alternar_favorito', 'aplicar_bajadas', 'avisos_guardar', 'b
   'fijar_estado', 'fijar_vinculo', 'guardar_ajuste', 'guardar_clave_tmdb', 'guardar_cuenta', 'guardar_emision',
   'guardar_media', 'guardar_progreso', 'guardar_token_anilist', 'importar_copia', 'limpiar_cache_tmdb',
   'marcar_sincronizada', 'marcar_visto', 'previsualizar_copia', 'reintentar_ningunos', 'restaurar_copia',
-  'tmdb_guardar', 'episodios_guardar', 'abrir_registros', 'resolve_webview'];
+  'tmdb_guardar', 'episodios_guardar', 'abrir_registros', 'resolve_webview', 'mpv_iniciar', 'mpv_fijar', 'mpv_cargar',
+  'mpv_saltar', 'mpv_detener', 'mpv_cerrar'];
 
 /** Una base de datos recién creada: sin series, sin ajustes, sin cuenta. Un comando nuevo no listado falla con su nombre. */
 export function backendVacio(): void {

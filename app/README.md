@@ -6,10 +6,9 @@ relativa, sin build). La reproducción usa libmpv.
 ## Requisitos
 
 - Node 24, Rust (MSVC) y las herramientas de compilación de C++ de Visual Studio.
-- `libmpv-2.dll` y `libmpv-wrapper.dll` en `src-tauri/lib/` (no se versionan). Para obtener las que usa el
-  proyecto, fijadas por hash, ejecuta desde la raíz del repo `node scripts/descargar-libmpv.ts`. Los hash y
-  las versiones están en `deps/libmpv.json`. Alternativa sin hash fijo (siempre la última compilación):
-  `npx tauri-plugin-libmpv-api setup-lib` desde esta carpeta.
+- `libmpv-2.dll` en `src-tauri/lib/` (no se versiona). Para obtener la que usa el proyecto, fijada por hash,
+  ejecuta desde la raíz del repo `node scripts/descargar-libmpv.ts`. El hash y la versión están en
+  `deps/libmpv.json`.
 
 ## Comandos
 
