@@ -1,5 +1,6 @@
 //! Lista cerrada de lo que la ventana puede pedir a mpv y traducción de sus eventos. Lógica pura, sin FFI.
 
+use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tauri::Url;
@@ -156,6 +157,96 @@ pub const OBSERVADAS: [(&str, Formato); 10] = [
     ("seeking", Formato::Flag),
     ("demuxer-cache-time", Formato::Double),
 ];
+
+/// Lo que la ventana recibe de mpv, como evento de Tauri `mpv`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "tipo", rename_all = "lowercase")]
+pub enum EventoMpv {
+    Propiedad { nombre: &'static str, valor: Value },
+    Fin { motivo: &'static str },
+}
+
+/// Valor de una propiedad tal como lo da mpv, ya leído del puntero.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ValorCrudo {
+    Ninguno,
+    Flag(bool),
+    Double(f64),
+    Otro,
+}
+
+/// Solo se emiten las propiedades observadas; un número no finito o un valor ausente va como `null`.
+pub fn evento_propiedad(nombre: &str, valor: ValorCrudo) -> Option<EventoMpv> {
+    let &(nombre, _) = OBSERVADAS.iter().find(|(n, _)| *n == nombre)?;
+    let valor = match valor {
+        ValorCrudo::Flag(b) => Value::Bool(b),
+        ValorCrudo::Double(d) => serde_json::Number::from_f64(d).map_or(Value::Null, Value::Number),
+        ValorCrudo::Ninguno | ValorCrudo::Otro => Value::Null,
+    };
+    Some(EventoMpv::Propiedad { nombre, valor })
+}
+
+/// `mpv_end_file_reason` de `client.h`.
+pub fn motivo_fin(razon: i32) -> &'static str {
+    match razon {
+        0 => "eof",
+        2 => "stop",
+        3 => "quit",
+        4 => "error",
+        5 => "redirect",
+        _ => "otro",
+    }
+}
+
+/// Quita query y fragmento de cada `http(s)://` del texto, como `lib/registro.ts`: las URL de vídeo llevan tokens.
+pub fn recortar_urls(texto: &str) -> String {
+    let mut salida = String::with_capacity(texto.len());
+    let mut resto = texto;
+    while let Some(i) = inicio_de_url(resto) {
+        let (antes, desde) = resto.split_at(i);
+        salida.push_str(antes);
+        let fin = desde.find(|c: char| c.is_whitespace() || c == '"' || c == '\'').unwrap_or(desde.len());
+        let url = &desde[..fin];
+        salida.push_str(url.split(['?', '#']).next().unwrap_or(url));
+        resto = &desde[fin..];
+    }
+    salida.push_str(resto);
+    salida
+}
+
+fn inicio_de_url(texto: &str) -> Option<usize> {
+    match (texto.find("https://"), texto.find("http://")) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// Mensajes de error de mpv que se anotan por cada vídeo cargado, para no llenar el registro (1 MiB, 2 archivos).
+pub const TOPE_MENSAJES: u32 = 50;
+
+pub struct TopeRegistro {
+    quedan: u32,
+}
+
+impl Default for TopeRegistro {
+    fn default() -> Self {
+        Self { quedan: TOPE_MENSAJES }
+    }
+}
+
+impl TopeRegistro {
+    pub fn permitir(&mut self) -> bool {
+        if self.quedan == 0 {
+            return false;
+        }
+        self.quedan -= 1;
+        true
+    }
+
+    pub fn reiniciar(&mut self) {
+        self.quedan = TOPE_MENSAJES;
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -331,5 +422,72 @@ mod tests {
                 "demuxer-cache-time"
             ]
         );
+    }
+
+    #[test]
+    fn eventos_de_propiedad() {
+        assert_eq!(
+            evento_propiedad("pause", ValorCrudo::Flag(true)),
+            Some(EventoMpv::Propiedad { nombre: "pause", valor: json!(true) })
+        );
+        assert_eq!(
+            evento_propiedad("time-pos", ValorCrudo::Double(12.5)),
+            Some(EventoMpv::Propiedad { nombre: "time-pos", valor: json!(12.5) })
+        );
+        assert_eq!(
+            evento_propiedad("duration", ValorCrudo::Ninguno),
+            Some(EventoMpv::Propiedad { nombre: "duration", valor: Value::Null })
+        );
+        assert_eq!(
+            evento_propiedad("time-pos", ValorCrudo::Double(f64::NAN)),
+            Some(EventoMpv::Propiedad { nombre: "time-pos", valor: Value::Null })
+        );
+        assert_eq!(
+            evento_propiedad("volume", ValorCrudo::Otro),
+            Some(EventoMpv::Propiedad { nombre: "volume", valor: Value::Null })
+        );
+        assert_eq!(evento_propiedad("path", ValorCrudo::Flag(true)), None);
+    }
+
+    #[test]
+    fn forma_json_de_los_eventos() {
+        let p = serde_json::to_value(EventoMpv::Propiedad { nombre: "mute", valor: json!(false) }).unwrap();
+        assert_eq!(p, json!({ "tipo": "propiedad", "nombre": "mute", "valor": false }));
+        let f = serde_json::to_value(EventoMpv::Fin { motivo: "error" }).unwrap();
+        assert_eq!(f, json!({ "tipo": "fin", "motivo": "error" }));
+    }
+
+    #[test]
+    fn motivos_de_fin() {
+        assert_eq!(motivo_fin(0), "eof");
+        assert_eq!(motivo_fin(2), "stop");
+        assert_eq!(motivo_fin(3), "quit");
+        assert_eq!(motivo_fin(4), "error");
+        assert_eq!(motivo_fin(5), "redirect");
+        assert_eq!(motivo_fin(1), "otro");
+        assert_eq!(motivo_fin(-7), "otro");
+    }
+
+    #[test]
+    fn recorta_el_query_de_las_urls() {
+        assert_eq!(
+            recortar_urls("Failed to open https://cdn.test/a.m3u8?token=SECRETO&x=1."),
+            "Failed to open https://cdn.test/a.m3u8"
+        );
+        assert_eq!(recortar_urls("http://a.test/b#frag y https://c.test/d?e"), "http://a.test/b y https://c.test/d");
+        assert_eq!(recortar_urls("'https://a.test/x?t=1' falló"), "'https://a.test/x' falló");
+        assert_eq!(recortar_urls("sin enlaces"), "sin enlaces");
+        assert!(!recortar_urls("https://a.test/?SECRETO").contains("SECRETO"));
+    }
+
+    #[test]
+    fn tope_de_mensajes_por_archivo() {
+        let mut t = TopeRegistro::default();
+        for _ in 0..TOPE_MENSAJES {
+            assert!(t.permitir());
+        }
+        assert!(!t.permitir());
+        t.reiniciar();
+        assert!(t.permitir());
     }
 }
