@@ -10,6 +10,24 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.16.1 — 2026-11-29
+
+El reproductor vuelve a funcionar después de esconder Mado en la bandeja, y por dentro deja de depender de piezas sin
+mantenimiento.
+
+### Arreglado
+
+- **Con «Cerrar a la bandeja» activado, el siguiente episodio fallaba al volver a abrir Mado** con «Error inesperado». Al
+  cerrar la ventana con la X, el reproductor se apagaba del todo aunque Mado siguiera en la bandeja. Ahora solo se apaga
+  cuando sales de verdad de la app.
+
+### Por dentro
+
+- **Mado habla con el reproductor (mpv) con código propio,** en lugar de dos piezas de terceros que llevaban un año sin
+  actualizarse. La instalación lleva una DLL menos, y al actualizar se borra la que ya no se usa.
+- **La ventana solo puede pedirle al reproductor lo que Mado necesita:** cargar un vídeo, pausar, saltar, cambiar el
+  volumen, la velocidad o la imagen. Cualquier otra orden se rechaza. Es una capa más de seguridad.
+
 ## 0.16.0 — 2026-11-26
 
 Una Biblioteca nueva: busca, filtra, ordena y actúa sobre cada serie sin abrir su Ficha.
