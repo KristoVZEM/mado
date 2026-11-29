@@ -3,6 +3,7 @@ mod resolver;
 mod datos;
 mod token;
 mod migracion;
+mod mpv;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
