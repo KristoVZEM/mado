@@ -1,6 +1,8 @@
 //! Lista cerrada de lo que la ventana puede pedir a mpv y traducción de sus eventos. Lógica pura, sin FFI.
 
 use serde_json::Value;
+use std::collections::BTreeMap;
+use tauri::Url;
 
 /// Valores de `hwdec` que ofrece Ajustes (`HWDECS` en `app/src/lib/reproduccion.ts`).
 pub const HWDECS: [&str; 3] = ["auto-safe", "auto-copy", "no"];
@@ -44,6 +46,116 @@ pub fn validar_propiedad(nombre: &str, valor: &Value) -> Result<ValorMpv, String
         _ => Err(format!("propiedad no permitida: {}", nombre_corto(nombre))),
     }
 }
+
+pub const MAX_CABECERAS: usize = 16;
+pub const MAX_USER_AGENT: usize = 512;
+pub const MAX_SALTO_S: f64 = 86_400.0;
+
+/// Lo que hace falta para cargar un vídeo, ya validado.
+#[derive(Debug, PartialEq)]
+pub struct Carga {
+    /// Argumentos de `loadfile`, sin el nombre de la orden.
+    pub argumentos: Vec<String>,
+    pub user_agent: String,
+    /// Valor de `http-header-fields`: `Nombre: valor` separados por comas.
+    pub cabeceras: String,
+}
+
+/// Valida la carga de un vídeo. Solo `https` sin credenciales (la misma regla que `resolver.rs`), y un inicio > 0
+/// añade `start=` como hacía `argumentosLoadfile` en TS (mpv >= 0.38: url, flags, índice, opciones).
+pub fn validar_carga(
+    url: &str,
+    inicio: Option<f64>,
+    user_agent: &str,
+    cabeceras: &BTreeMap<String, String>,
+) -> Result<Carga, String> {
+    let analizada = Url::parse(url).map_err(|_| invalido("url"))?;
+    if !crate::resolver::is_plain_https(&analizada) || analizada.host_str().is_none_or(str::is_empty) {
+        return Err(invalido("url"));
+    }
+    let argumentos = match inicio {
+        None => vec![url.to_owned()],
+        Some(s) if !s.is_finite() || s < 0.0 => return Err(invalido("inicio")),
+        Some(s) if s == 0.0 => vec![url.to_owned()],
+        Some(s) => vec![url.to_owned(), "replace".to_owned(), "-1".to_owned(), format!("start={s}")],
+    };
+    if user_agent.len() > MAX_USER_AGENT || user_agent.chars().any(char::is_control) {
+        return Err(invalido("user_agent"));
+    }
+    Ok(Carga { argumentos, user_agent: user_agent.to_owned(), cabeceras: unir_cabeceras(cabeceras)? })
+}
+
+/// Cabeceras para `http-header-fields`, con las reglas que tenía `cabecerasMpv()` en TS: mpv separa por comas, así
+/// que ni el nombre ni el valor pueden llevarlas; tampoco `\` (escape de mpv), `:` en el nombre ni saltos de línea.
+pub fn unir_cabeceras(cabeceras: &BTreeMap<String, String>) -> Result<String, String> {
+    if cabeceras.len() > MAX_CABECERAS {
+        return Err(invalido("cabeceras"));
+    }
+    let mut partes = Vec::with_capacity(cabeceras.len());
+    for (nombre, valor) in cabeceras {
+        let mal = nombre.is_empty()
+            || nombre.contains([',', ':', '\\'])
+            || valor.contains([',', '\\'])
+            || nombre.chars().chain(valor.chars()).any(char::is_control);
+        if mal {
+            return Err(format!("la cabecera «{}» no se puede pasar a mpv", nombre_corto(nombre)));
+        }
+        partes.push(format!("{nombre}: {valor}"));
+    }
+    Ok(partes.join(","))
+}
+
+/// Argumentos de `seek`: segundos y modo (`relativo` o `absoluto`).
+pub fn validar_salto(segundos: f64, modo: &str) -> Result<[String; 2], String> {
+    if !segundos.is_finite() || segundos.abs() > MAX_SALTO_S {
+        return Err(invalido("segundos"));
+    }
+    let modo = match modo {
+        "relativo" => "relative",
+        "absoluto" => "absolute",
+        _ => return Err(invalido("modo")),
+    };
+    Ok([segundos.to_string(), modo.to_owned()])
+}
+
+/// Opciones con las que se crea mpv. Solo `hwdec` (ya validado) y `wid` vienen de fuera.
+pub fn opciones_iniciales(hwdec: &'static str, wid: i64) -> Vec<(&'static str, String)> {
+    vec![
+        ("vo", "gpu-next".to_owned()),
+        ("hwdec", hwdec.to_owned()),
+        ("keep-open", "yes".to_owned()),
+        ("force-window", "yes".to_owned()),
+        ("ytdl", "no".to_owned()),
+        ("wid", wid.to_string()),
+        // Refuerzo: sin scripts internos de mpv (Mado no los usa) y sin configuración del usuario; las tres últimas ya
+        // son el valor por defecto de libmpv.
+        ("load-scripts", "no".to_owned()),
+        ("config", "no".to_owned()),
+        ("input-default-bindings", "no".to_owned()),
+        ("osc", "no".to_owned()),
+    ]
+}
+
+/// Formato con el que se observa una propiedad.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Formato {
+    Flag,
+    Double,
+}
+
+/// Propiedades que mpv avisa al cambiar. La ventana no puede pedir otras.
+pub const OBSERVADAS: [(&str, Formato); 10] = [
+    ("pause", Formato::Flag),
+    ("time-pos", Formato::Double),
+    ("duration", Formato::Double),
+    ("eof-reached", Formato::Flag),
+    ("volume", Formato::Double),
+    ("mute", Formato::Flag),
+    ("speed", Formato::Double),
+    ("paused-for-cache", Formato::Flag),
+    ("seeking", Formato::Flag),
+    ("demuxer-cache-time", Formato::Double),
+];
 
 #[cfg(test)]
 mod tests {
@@ -98,5 +210,126 @@ mod tests {
     fn el_error_no_contiene_el_valor() {
         let e = validar_propiedad("volume", &json!(999_999)).unwrap_err();
         assert!(!e.contains("999"), "{e}");
+    }
+
+    use std::collections::BTreeMap;
+
+    fn cabeceras(pares: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pares.iter().map(|(n, v)| ((*n).to_owned(), (*v).to_owned())).collect()
+    }
+
+    const URL: &str = "https://x.test/a.m3u8";
+
+    #[test]
+    fn argumentos_de_loadfile_como_argumentos_loadfile_de_ts() {
+        let c = validar_carga(URL, None, "UA", &BTreeMap::new()).unwrap();
+        assert_eq!(c.argumentos, vec![URL]);
+        assert_eq!(validar_carga(URL, Some(0.0), "UA", &BTreeMap::new()).unwrap().argumentos, vec![URL]);
+        assert_eq!(
+            validar_carga(URL, Some(123.456), "UA", &BTreeMap::new()).unwrap().argumentos,
+            vec![URL, "replace", "-1", "start=123.456"]
+        );
+        assert_eq!(validar_carga(URL, Some(600.0), "UA", &BTreeMap::new()).unwrap().argumentos[3], "start=600");
+        assert!(validar_carga(URL, Some(-3.0), "UA", &BTreeMap::new()).is_err());
+        assert!(validar_carga(URL, Some(f64::NAN), "UA", &BTreeMap::new()).is_err());
+        assert!(validar_carga(URL, Some(f64::INFINITY), "UA", &BTreeMap::new()).is_err());
+    }
+
+    #[test]
+    fn url_solo_https_sin_credenciales() {
+        for mala in [
+            "http://x.test/a.m3u8",
+            "https://u:p@x.test/a.m3u8",
+            "file:///C:/Windows/win.ini",
+            "C:\\video.mp4",
+            // (no vale `https:///a.m3u8`: el parser WHATWG ignora las barras de más y lo lee como host `a.m3u8`)
+            "",
+        ] {
+            let e = validar_carga(mala, None, "UA", &BTreeMap::new()).unwrap_err();
+            assert_eq!(e, "valor no válido para url", "{mala}");
+        }
+    }
+
+    #[test]
+    fn cabeceras_como_cabeceras_mpv_de_ts() {
+        assert_eq!(
+            unir_cabeceras(&cabeceras(&[("referer", "https://a.test/"), ("origin", "https://a.test")])).unwrap(),
+            "origin: https://a.test,referer: https://a.test/"
+        );
+        assert_eq!(unir_cabeceras(&BTreeMap::new()).unwrap(), "");
+        for mala in [
+            cabeceras(&[("accept", "a,b")]),
+            cabeceras(&[("a,b", "x")]),
+            cabeceras(&[("a:b", "x")]),
+            cabeceras(&[("a", "x\r\nb: y")]),
+            cabeceras(&[("a", "x\\")]),
+            cabeceras(&[("a\\b", "x")]),
+            cabeceras(&[("", "x")]),
+        ] {
+            assert!(unir_cabeceras(&mala).is_err(), "{mala:?}");
+        }
+        let muchas: BTreeMap<String, String> = (0..17).map(|i| (format!("h{i}"), "v".to_owned())).collect();
+        assert!(unir_cabeceras(&muchas).is_err());
+    }
+
+    #[test]
+    fn el_error_de_una_cabecera_no_contiene_su_valor() {
+        let e = unir_cabeceras(&cabeceras(&[("authorization", "token,SECRETO")])).unwrap_err();
+        assert!(e.contains("authorization"), "{e}");
+        assert!(!e.contains("SECRETO"), "{e}");
+    }
+
+    #[test]
+    fn user_agent_sin_control_y_con_tope() {
+        assert!(validar_carga(URL, None, "Mado/0.17", &BTreeMap::new()).is_ok());
+        assert!(validar_carga(URL, None, "a\nb", &BTreeMap::new()).is_err());
+        assert!(validar_carga(URL, None, &"x".repeat(513), &BTreeMap::new()).is_err());
+    }
+
+    #[test]
+    fn saltos() {
+        assert_eq!(validar_salto(-10.0, "relativo").unwrap(), ["-10".to_owned(), "relative".to_owned()]);
+        assert_eq!(validar_salto(85.0, "relativo").unwrap()[0], "85");
+        assert_eq!(validar_salto(1234.5, "absoluto").unwrap(), ["1234.5".to_owned(), "absolute".to_owned()]);
+        assert!(validar_salto(f64::NAN, "relativo").is_err());
+        assert!(validar_salto(86_401.0, "absoluto").is_err());
+        assert!(validar_salto(10.0, "relative").is_err());
+    }
+
+    #[test]
+    fn opciones_iniciales_fijas() {
+        let o = opciones_iniciales("auto-copy", 4242);
+        let valor = |n: &str| o.iter().find(|(k, _)| *k == n).map(|(_, v)| v.as_str());
+        assert_eq!(valor("vo"), Some("gpu-next"));
+        assert_eq!(valor("hwdec"), Some("auto-copy"));
+        assert_eq!(valor("wid"), Some("4242"));
+        assert_eq!(valor("ytdl"), Some("no"));
+        assert_eq!(valor("load-scripts"), Some("no"));
+        assert_eq!(valor("config"), Some("no"));
+        assert_eq!(valor("input-default-bindings"), Some("no"));
+        assert_eq!(valor("osc"), Some("no"));
+        assert_eq!(valor("keep-open"), Some("yes"));
+        assert_eq!(valor("force-window"), Some("yes"));
+        assert_eq!(valor("input-vo-keyboard"), None);
+    }
+
+    #[test]
+    fn observadas_las_diez_de_hoy() {
+        let nombres: Vec<&str> = OBSERVADAS.iter().map(|(n, _)| *n).collect();
+        assert_eq!(
+            nombres,
+            [
+                "pause",
+                "time-pos",
+                "duration",
+                "eof-reached",
+                "volume",
+                "mute",
+                "speed",
+                "paused-for-cache",
+                "seeking",
+                "demuxer-cache-time"
+            ]
+        );
     }
 }

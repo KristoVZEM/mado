@@ -34,7 +34,7 @@ fn host_in(host: &str, domain: &str) -> bool {
     host == domain || host.strip_suffix(domain).is_some_and(|rest| rest.ends_with('.'))
 }
 
-fn is_plain_https(url: &Url) -> bool {
+pub(crate) fn is_plain_https(url: &Url) -> bool {
     url.scheme() == "https" && url.username().is_empty() && url.password().is_none()
 }
 
