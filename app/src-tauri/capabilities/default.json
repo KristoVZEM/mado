@@ -12,7 +12,6 @@
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
-    "libmpv:default",
     "dialog:allow-open",
     "dialog:allow-save",
     "notification:default",

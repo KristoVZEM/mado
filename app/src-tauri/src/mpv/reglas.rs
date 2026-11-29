@@ -77,7 +77,7 @@ pub fn validar_carga(
     let argumentos = match inicio {
         None => vec![url.to_owned()],
         Some(s) if !s.is_finite() || s < 0.0 => return Err(invalido("inicio")),
-        Some(s) if s == 0.0 => vec![url.to_owned()],
+        Some(0.0) => vec![url.to_owned()],
         Some(s) => vec![url.to_owned(), "replace".to_owned(), "-1".to_owned(), format!("start={s}")],
     };
     if user_agent.len() > MAX_USER_AGENT || user_agent.chars().any(char::is_control) {
