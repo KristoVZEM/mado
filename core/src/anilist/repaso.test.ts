@@ -36,3 +36,10 @@ test('usa los sinónimos y el título en inglés de la obra', () => {
   const m = media(10, 'Sousou no Frieren', { tituloIngles: "Frieren: Beyond Journey's End", sinonimos: ['Frieren en el funeral'] });
   assert.deepEqual(planearRepaso([v(1, 'Frieren en el funeral', m)]), []);
 });
+
+test('un vínculo con confianza 1 (exacto o confirmado por malId) no se rebaja aunque el título se parezca poco', () => {
+  // Títulos sin parecido: con confianza menor se rebajaría; con 1 (malId) se respeta.
+  const confirmado = media(132096, 'Kobayashi-san Chi no Maidragon S: Mini Dra');
+  assert.equal(planearRepaso([v(1, 'Mini Dragon', confirmado, 0.95)]).length, 1);
+  assert.deepEqual(planearRepaso([v(1, 'Mini Dragon', confirmado, 1)]), []);
+});

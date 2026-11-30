@@ -71,6 +71,36 @@ export function consultaBuscar(n: number): string {
   return `query (${vars}) {\n  ${campos}\n}\n${FRAGMENTO}`;
 }
 
+const MAL_POR_PETICION = 10;
+
+/** Una consulta con `n` búsquedas por id de MyAnimeList, cada una con su alias `m0…` y su variable `$m0…`. */
+function consultaPorMal(n: number): string {
+  const vars = Array.from({ length: n }, (_, i) => `$m${i}: Int`).join(', ');
+  const campos = Array.from(
+    { length: n },
+    (_, i) => `m${i}: Page(perPage: 5) { media(idMal: $m${i}, type: ANIME) { ...CamposMedia } }`,
+  ).join('\n  ');
+  return `query (${vars}) {\n  ${campos}\n}\n${FRAGMENTO}`;
+}
+
+/**
+ * Las obras de AniList de cada id de MyAnimeList (varias si AniList parte lo que MAL junta, como Steel Ball Run), ya
+ * normalizadas: sin adultos ni inválidas. Un id sin obras queda con lista vacía. Agrupa varios ids por petición.
+ */
+export async function obrasPorMal(cliente: ClienteAnilist, malIds: readonly number[]): Promise<Map<number, MediaAnilist[]>> {
+  const salida = new Map<number, MediaAnilist[]>();
+  for (let i = 0; i < malIds.length; i += MAL_POR_PETICION) {
+    const grupo = malIds.slice(i, i + MAL_POR_PETICION);
+    const variables = Object.fromEntries(grupo.map((m, j) => [`m${j}`, m]));
+    const data = await cliente.consultar<Record<string, any>>(consultaPorMal(grupo.length), variables);
+    grupo.forEach((m, j) => {
+      const lista = Array.isArray(data?.[`m${j}`]?.media) ? data[`m${j}`].media : [];
+      salida.set(m, lista.map(parseMedia).filter((x: MediaAnilist | null): x is MediaAnilist => x !== null));
+    });
+  }
+  return salida;
+}
+
 /** Candidatos para cada título, alineados con `titulos`. Agrupa varias búsquedas por petición. */
 export async function buscarCandidatos(cliente: ClienteAnilist, titulos: readonly string[]): Promise<MediaAnilist[][]> {
   const salida: MediaAnilist[][] = [];

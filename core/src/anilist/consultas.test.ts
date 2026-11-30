@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClienteAnilist } from './cliente.ts';
-import { agendaSemana, aCandidato, buscarCandidatos, consultaBuscar, parseMedia, popularesEnEmision, recomendaciones } from './consultas.ts';
+import { agendaSemana, aCandidato, buscarCandidatos, consultaBuscar, obrasPorMal, parseMedia, popularesEnEmision, recomendaciones } from './consultas.ts';
 
 const crudo = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
@@ -227,4 +227,39 @@ test('recomendaciones descarta adultos, lo que no es anime, sin id o sin título
 test('recomendaciones con una respuesta sin datos devuelve lista vacía', async () => {
   const cliente: ClienteAnilist = { consultar: (async () => ({ Media: null })) as ClienteAnilist['consultar'] };
   assert.deepEqual(await recomendaciones(cliente, 1), []);
+});
+
+test('obrasPorMal agrupa de 10 en 10 con un alias por id y devuelve las obras por malId', async () => {
+  const llamadas: Record<string, unknown>[] = [];
+  const cliente: ClienteAnilist = {
+    consultar: (async (q: string, v: Record<string, unknown>) => {
+      llamadas.push(v);
+      assert.match(q, /m0: Page\(perPage: 5\) \{ media\(idMal: \$m0, type: ANIME\)/);
+      const data: Record<string, unknown> = {};
+      Object.entries(v).forEach(([k, mal]) => (data[k] = { media: [crudo(Number(mal) * 10)] }));
+      return data;
+    }) as ClienteAnilist['consultar'],
+  };
+  const r = await obrasPorMal(cliente, Array.from({ length: 12 }, (_, i) => i + 1));
+  assert.equal(llamadas.length, 2);
+  assert.equal(Object.keys(llamadas[0]).length, 10);
+  assert.deepEqual(llamadas[1], { m0: 11, m1: 12 });
+  assert.deepEqual(r.get(3)?.map((m) => m.anilistId), [30]);
+  assert.equal(r.size, 12);
+});
+
+test('obrasPorMal descarta adultos y deja lista vacía si AniList no trae nada', async () => {
+  const cliente: ClienteAnilist = {
+    consultar: (async () => ({ m0: { media: [crudo(1, { isAdult: true })] }, m1: { media: [] } })) as ClienteAnilist['consultar'],
+  };
+  const r = await obrasPorMal(cliente, [40750, 5]);
+  assert.deepEqual(r.get(40750), []);
+  assert.deepEqual(r.get(5), []);
+});
+
+test('obrasPorMal sin ids no pregunta nada', async () => {
+  let n = 0;
+  const cliente: ClienteAnilist = { consultar: (async () => (n++, {})) as ClienteAnilist['consultar'] };
+  assert.equal((await obrasPorMal(cliente, [])).size, 0);
+  assert.equal(n, 0);
 });

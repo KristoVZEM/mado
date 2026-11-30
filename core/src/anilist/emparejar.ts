@@ -1,3 +1,5 @@
+import { aCandidato } from './consultas.ts';
+import type { MediaAnilist } from './tipos.ts';
 import { normalizar, parecido, temporadaDe } from './titulos.ts';
 
 export interface CandidatoAnilist {
@@ -91,4 +93,18 @@ export function decidir(s: SerieABuscar, candidatos: readonly CandidatoAnilist[]
   if (!mejor || mejor.confianza < UMBRAL_MINIMO) return { tipo: 'ninguno', otras: orden };
   if (mejor.confianza >= UMBRAL_AUTO) return { tipo: 'auto', propuesta: mejor };
   return { tipo: 'dudoso', propuesta: mejor, otras: orden.slice(1) };
+}
+
+/** Confianza con que se guarda un vínculo exacto o confirmado por malId: el repaso por títulos no la rebaja. */
+export const CONFIANZA_CONFIRMADA = 1;
+
+/**
+ * Entre las obras de AniList que comparten el malId de la serie, la de mejor confianza (título, año, episodios); `null`
+ * si no hay ninguna. Con una sola se elige aunque el título se parezca poco: el malId ya dice que es esa serie.
+ */
+export function elegirPorMal(serie: SerieABuscar, obras: readonly MediaAnilist[]): MediaAnilist | null {
+  if (obras.length === 0) return null;
+  if (obras.length === 1) return obras[0]!;
+  const mejor = ordenar(serie, obras.map(aCandidato))[0]!;
+  return obras.find((o) => o.anilistId === mejor.candidato.anilistId) ?? null;
 }
