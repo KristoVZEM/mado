@@ -74,4 +74,42 @@ describe('MenuSerie', () => {
     expect(props.alAlternarFavorito).not.toHaveBeenCalled();
     expect(props.alQuitar).not.toHaveBeenCalled();
   });
+
+  it('si el cálculo falla con el foco en «Continuar», el foco pasa al primer ítem que queda (no a body)', async () => {
+    let rechazar!: (e: Error) => void;
+    const errores = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { container } = montar({ cargarPrincipal: vi.fn(() => new Promise((_, r) => (rechazar = r))) });
+    await asentar();
+    expect(document.activeElement?.textContent).toContain('Continuar');
+    rechazar(new Error('red'));
+    await asentar();
+    expect(container.textContent).not.toContain('Continuar');
+    expect(document.activeElement?.getAttribute('role')).toBe('menuitemradio');
+    expect(document.activeElement?.textContent?.trim()).toBe('Viendo');
+    errores.mockRestore();
+  });
+
+  it('si no hay episodio que ofrecer con el foco en «Continuar», también pasa al primer ítem', async () => {
+    let resolver!: (p: null) => void;
+    montar({ cargarPrincipal: vi.fn(() => new Promise((r) => (resolver = r))) });
+    await asentar();
+    resolver(null);
+    await asentar();
+    expect(document.activeElement?.getAttribute('role')).toBe('menuitemradio');
+    expect(document.activeElement?.textContent?.trim()).toBe('Viendo');
+  });
+
+  it('con otra serie abriéndose, solo «Continuar» queda inerte; el resto responde', async () => {
+    const { container, props } = montar({ otraAbriendose: true });
+    await asentar();
+    const botones = [...container.querySelectorAll<HTMLElement>('[role="menu"] button')];
+    expect(botones[0].textContent).toContain('Continuar Ep. 6');
+    expect(botones[0].getAttribute('aria-disabled')).toBe('true');
+    await fireEvent.click(botones[0]);
+    expect(props.alReproducir).not.toHaveBeenCalled();
+    const considerando = botones.find((b) => b.textContent?.includes('Considerando'))!;
+    expect(considerando.getAttribute('aria-disabled')).toBe('false');
+    await fireEvent.click(considerando);
+    expect(props.alCambiarEstado).toHaveBeenCalledWith(2);
+  });
 });

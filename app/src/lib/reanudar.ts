@@ -35,38 +35,55 @@ const numerosDe = (f: Ficha) => f.episodes.map((e) => e.number).sort((a, b) => a
  * La lista guardada si sirve; si no, la de la fuente (que se guarda). `deCache` dice de dónde salió.
  * La guardada sirve solo si tiene menos de `MAX_EDAD_CACHE_MS` y, si se pide un episodio, lo contiene y no es el
  * último: para encontrar el siguiente el reproductor necesita la lista real, que una caché vieja no tendría.
+ * Con `vieja`, si la fuente falla y había una guardada que no servía, se usa esa (`fuenteFallo`) en vez de lanzar: para
+ * ofrecer un episodio en el menú vale; para reproducir no (sin fuente no hay vídeo).
  */
-async function lista(deps: DepsReanudar, slug: string, numero?: number): Promise<{ numeros: number[]; deCache: boolean }> {
+async function lista(
+  deps: DepsReanudar,
+  slug: string,
+  numero?: number,
+  vieja = false,
+): Promise<{ numeros: number[]; deCache: boolean; fuenteFallo: boolean }> {
+  let descartada: number[] | null = null;
   try {
     const fila = await deps.leerCache(slug);
-    const guardada = fila && deps.ahora() - fila.consultadoEn < MAX_EDAD_CACHE_MS ? fichaDeCache(fila.datos) : null;
-    if (guardada) {
+    const guardada = fila ? fichaDeCache(fila.datos) : null;
+    if (fila && guardada && guardada.episodes.length > 0) {
       const numeros = numerosDe(guardada);
+      const reciente = deps.ahora() - fila.consultadoEn < MAX_EDAD_CACHE_MS;
       const sirve = numero === undefined || (numeros.includes(numero) && numero !== numeros[numeros.length - 1]);
-      if (numeros.length > 0 && sirve) return { numeros, deCache: true };
+      if (reciente && sirve) return { numeros, deCache: true, fuenteFallo: false };
+      descartada = numeros;
     }
   } catch (e) {
     console.error('reanudar: no se pudo leer la caché de episodios', e instanceof Error ? e.name : e);
   }
-  const ficha = await deps.pedir(slug);
+  let ficha: Ficha;
+  try {
+    ficha = await deps.pedir(slug);
+  } catch (e) {
+    if (vieja && descartada) return { numeros: descartada, deCache: true, fuenteFallo: true };
+    throw e;
+  }
   try {
     await deps.guardarCache(slug, JSON.stringify(ficha));
   } catch (e) {
     console.error('reanudar: no se pudo guardar la caché de episodios', e instanceof Error ? e.name : e);
   }
-  return { numeros: numerosDe(ficha), deCache: false };
+  return { numeros: numerosDe(ficha), deCache: false, fuenteFallo: false };
 }
 
 /** Qué episodio ofrecer: el mismo criterio que el botón grande de la Ficha. `null` si la serie no tiene episodios. */
 export async function principalDeSerie(deps: DepsReanudar, serie: SerieMin): Promise<Principal | null> {
-  const [{ numeros, deCache }, vistos, progresos] = await Promise.all([
-    lista(deps, serie.slug),
+  const [{ numeros, deCache, fuenteFallo }, vistos, progresos] = await Promise.all([
+    lista(deps, serie.slug, undefined, true),
     deps.vistos(serie.aid),
     deps.progresos(serie.aid),
   ]);
   const conjunto = new Set(vistos);
   const principal = episodioPrincipal(numeros, conjunto, progresos);
-  if (!deCache || principal?.tipo !== 'repetir') return principal;
+  // Si la fuente acaba de fallar, volver a preguntarle solo alargaría la espera.
+  if (!deCache || fuenteFallo || principal?.tipo !== 'repetir') return principal;
   // Todo visto según la lista guardada: puede haber salido un episodio nuevo, se confirma con la fuente.
   try {
     return episodioPrincipal(numerosDe(await deps.pedir(serie.slug)), conjunto, progresos);

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { abrir, irASeccion, nav } from '../lib/navegacion.svelte.ts';
+  import { abrir, irASeccion, marcaNavegacion, nav } from '../lib/navegacion.svelte.ts';
   import { alternarFavorito, estadoDatos, fijarEstado, listarBiblioteca, resumenesVinculados, type ResumenSerie } from '../lib/datos.ts';
   import { etiquetaNuevo } from '../lib/destacado.ts';
   import { mensajeDeError, textoDeError } from '../lib/errores.ts';
@@ -222,11 +222,12 @@
     if (abriendo !== null) return;
     abriendo = { aid: e.aid, titulo: e.titulo, numero };
     aviso = '';
-    const { seccion, superior } = nav;
+    const marca = marcaNavegacion();
     try {
       const r = await prepararReproduccion(depsReanudar, e, numero);
-      // Si el usuario se fue a otra parte mientras tanto, abrir el reproductor ahora sería un salto inesperado.
-      if (nav.seccion !== seccion || nav.superior !== superior) return;
+      // Si el usuario se movió mientras tanto (aunque haya vuelto, p. ej. abrir y cerrar una Ficha), abrir el
+      // reproductor ahora sería un salto inesperado.
+      if (marcaNavegacion() !== marca) return;
       abrir({ tipo: 'reproducir', anime: { aid: e.aid, slug: e.slug, title: e.titulo }, ...r });
     } catch (err) {
       console.error(err);
@@ -325,7 +326,8 @@
       {/if}
     {/if}
 
-    {#if abriendo}<p class="estado-apertura" role="status">Abriendo {abriendo.titulo}, Ep. {abriendo.numero}…</p>{/if}
+    <!-- Siempre presente: una región viva que nace ya con texto no suele anunciarse. Vacía no ocupa sitio. -->
+    <p class="estado-apertura" role="status">{abriendo ? `Abriendo ${abriendo.titulo}, Ep. ${abriendo.numero}…` : ''}</p>
     {#if aviso}<p class="error" role="alert">{aviso}</p>{/if}
     <p class="solo-lectores" aria-live="polite">{anuncio}</p>
 
@@ -371,6 +373,7 @@
                     alAlternarFavorito={() => alternar(e)}
                     alQuitar={() => cambiarEstado(e, 0)}
                     ocupado={abriendo?.aid === e.aid || enCurso.has(e.aid)}
+                    otraAbriendose={abriendo !== null && abriendo.aid !== e.aid}
                   />
                 {/snippet}
               </TarjetaPoster>
@@ -452,6 +455,9 @@
   .estado-apertura {
     margin: 0 0 12px;
     color: var(--texto-suave);
+  }
+  .estado-apertura:empty {
+    margin: 0;
   }
   .linea-filtros {
     margin: 0 0 12px;

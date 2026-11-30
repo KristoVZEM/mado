@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import Menu from './Menu.svelte';
   import { ESTADOS } from '../biblioteca.ts';
   import { crearConfirmacion } from '../confirmar.ts';
@@ -18,6 +18,7 @@
     alAlternarFavorito,
     alQuitar,
     ocupado = false,
+    otraAbriendose = false,
   }: {
     titulo: string;
     estado: number | null;
@@ -32,11 +33,24 @@
     alQuitar: () => void;
     /** Hay algo en curso con esta serie (abriendo un episodio o guardando): las acciones no responden. */
     ocupado?: boolean;
+    /** Se está abriendo otra serie: solo «Continuar» queda inerte (la Biblioteca abre una cada vez). */
+    otraAbriendose?: boolean;
   } = $props();
 
   let boton = $state<HTMLButtonElement | null>(null);
+  let ancla = $state<HTMLElement | null>(null);
+  let botonPrincipal = $state<HTMLButtonElement | null>(null);
   /** `undefined` mientras se calcula; `null` si no hay nada que ofrecer (o falló). */
   let principal = $state<Principal | null | undefined>(undefined);
+
+  /** Fija el episodio. Si «Continuar» desaparece con el foco dentro, el foco pasa al primer ítem que queda, no a `body`. */
+  async function fijarPrincipal(p: Principal | null) {
+    const teniaFoco = p === null && botonPrincipal !== null && document.activeElement === botonPrincipal;
+    principal = p;
+    if (!teniaFoco) return;
+    await tick();
+    ancla?.querySelector<HTMLElement>('[role="menu"] button:not(:disabled)')?.focus();
+  }
 
   // Se calcula cada vez que se abre: entre una apertura y otra pudo verse un episodio.
   $effect(() => {
@@ -45,11 +59,11 @@
     principal = undefined;
     cargarPrincipal().then(
       (p) => {
-        if (vigente) principal = p;
+        if (vigente) void fijarPrincipal(p);
       },
       (e) => {
         console.error('menú de la serie: no se pudo calcular el episodio', e);
-        if (vigente) principal = null;
+        if (vigente) void fijarPrincipal(null);
       },
     );
     return () => {
@@ -78,7 +92,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="ancla" onkeydown={tecla}>
+<div class="ancla" onkeydown={tecla} bind:this={ancla}>
   <button
     bind:this={boton}
     class="mas"
@@ -94,9 +108,10 @@
     {#if principal !== null}
       <!-- Un solo botón en carga y listo: el foco que el menú le da al abrir no se pierde al llegar el episodio. -->
       <button
+        bind:this={botonPrincipal}
         role="menuitem"
-        aria-disabled={ocupado || principal === undefined}
-        onclick={si(() => principal && alReproducir(principal.numero))}
+        aria-disabled={ocupado || otraAbriendose || principal === undefined}
+        onclick={si(() => !otraAbriendose && principal && alReproducir(principal.numero))}
       >
         ▶ {principal ? textoPrincipal(principal) : 'Continuar'}
       </button>
