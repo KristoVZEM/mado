@@ -61,7 +61,7 @@ describe.each(Object.entries(PANTALLAS))('%s con datos de ejemplo', (nombre, car
       synopsis: 'Sinopsis de prueba.',
       genres: ['Acción'],
       status: 'En emisión',
-      anio: 2026,
+      anio: 2026, malId: null,
     });
     consola = vigilarConsola();
   });

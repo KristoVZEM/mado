@@ -1,4 +1,5 @@
 import { decodePage } from './devalue.ts';
+import { malIdDe } from './episodio.ts';
 import { FuenteCambio } from './errors.ts';
 import { BASE, leerJson } from './http.ts';
 import type { Http } from './http.ts';
@@ -18,6 +19,8 @@ export interface Ficha {
   status: string;
   /** Año de inicio; `null` si no viene o no se entiende. */
   anio: number | null;
+  /** Id de MyAnimeList de la serie; `null` si la fuente no lo trae. Sirve para emparejar con AniList; nunca provoca FuenteCambio. */
+  malId: number | null;
 }
 
 /** Año de inicio: texto que empieza por 4 dígitos, número entre 1900 y 2100, u objeto con `year`. */
@@ -55,6 +58,7 @@ export function parseEpisodios(payload: Parameters<typeof decodePage>[0]): Ficha
     genres: generos(media.genres),
     status: texto(media.status),
     anio: anioDe(media.startDate),
+    malId: malIdDe(media.malId),
   };
 }
 

@@ -32,5 +32,7 @@ export function fichaDeCache(texto: unknown): Ficha | null {
     genres: Array.isArray(crudo.genres) ? crudo.genres.filter((g: unknown): g is string => typeof g === 'string') : [],
     status: typeof crudo.status === 'string' ? crudo.status : '',
     anio: Number.isInteger(crudo.anio) && crudo.anio >= 1900 && crudo.anio <= 2100 ? crudo.anio : null,
+    // Las cachés de antes de guardarlo no lo traen: entonces `null`, y se pedirá a la fuente cuando haga falta.
+    malId: Number.isInteger(crudo.malId) && crudo.malId >= 1 ? crudo.malId : null,
   };
 }

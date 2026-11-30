@@ -13,7 +13,7 @@ export interface DetalleEpisodio {
 }
 
 /** Entero >= 1, que es lo que acepta AniSkip; cualquier otra cosa es `null`. */
-function malIdDe(v: unknown): number | null {
+export function malIdDe(v: unknown): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : null;
 }
 

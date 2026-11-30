@@ -68,7 +68,7 @@ describe('Destacados: sinopsis en español', () => {
 
   it('sin caché la pide con prioridad baja y la guarda', async () => {
     vi.mocked(fuentesFondo.episodios).mockImplementation(async (slug: string) => ({
-      title: slug, episodes: [], synopsis: `De la fuente: ${slug}.`, genres: [], status: '', anio: null,
+      title: slug, episodes: [], synopsis: `De la fuente: ${slug}.`, genres: [], status: '', anio: null, malId: null,
     }));
     render(Destacados, props([item(1, 'Uno')]));
     expect(await screen.findByText('De la fuente: s-1.')).toBeTruthy();

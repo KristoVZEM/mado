@@ -33,7 +33,7 @@ describe('Ficha: relacionadas y recomendaciones', () => {
     reiniciarTauri();
     reiniciarNavegacion();
     backendVacio();
-    vi.mocked(fuentes.episodios).mockResolvedValue({ title: SBR.title, episodes: [{ id: 1, number: 1 }], synopsis: '', genres: [], status: '', anio: 2026 });
+    vi.mocked(fuentes.episodios).mockResolvedValue({ title: SBR.title, episodes: [{ id: 1, number: 1 }], synopsis: '', genres: [], status: '', anio: 2026, malId: null });
     vi.mocked(fuentes.buscar).mockReset();
     vi.mocked(recomendacionesDe).mockReset();
     vi.mocked(recomendacionesDe).mockResolvedValue([]);

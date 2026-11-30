@@ -9,7 +9,7 @@ const ficha = (n: number): Ficha => ({
   synopsis: '',
   genres: [],
   status: '',
-  anio: null,
+  anio: null, malId: null,
 });
 
 function deps(over: Partial<DepsEpisodios> = {}) {

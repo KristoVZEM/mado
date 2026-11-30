@@ -4,7 +4,7 @@ import type { Ficha } from '../../../core/src/index.ts';
 import { MAX_EDAD_CACHE_MS, prepararReproduccion, principalDeSerie, type DepsReanudar } from './reanudar.ts';
 
 const ficha = (...numeros: number[]): Ficha => ({
-  title: 'Serie', episodes: numeros.map((n) => ({ id: n, number: n })), synopsis: '', genres: [], status: '', anio: null,
+  title: 'Serie', episodes: numeros.map((n) => ({ id: n, number: n })), synopsis: '', genres: [], status: '', anio: null, malId: null,
 });
 
 const AHORA = 1_700_000_000_000;
