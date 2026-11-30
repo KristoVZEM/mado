@@ -31,3 +31,12 @@ export interface MediaAnilist {
   /** Duración típica de un episodio, en minutos. */
   duracion: number | null;
 }
+
+/** Una obra que los usuarios de AniList recomiendan a partir de otra. */
+export interface RecomendacionAnilist {
+  anilistId: number;
+  titulo: string;
+  portada: string | null;
+  /** Votos netos de la recomendación en AniList (puede ser 0 o negativa). */
+  valoracion: number;
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClienteAnilist } from './cliente.ts';
-import { agendaSemana, aCandidato, buscarCandidatos, consultaBuscar, parseMedia, popularesEnEmision } from './consultas.ts';
+import { agendaSemana, aCandidato, buscarCandidatos, consultaBuscar, parseMedia, popularesEnEmision, recomendaciones } from './consultas.ts';
 
 const crudo = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
@@ -177,4 +177,54 @@ test('popularesEnEmision pide n obras y descarta las inválidas', async () => {
   const r = await popularesEnEmision(cliente, 5);
   assert.deepEqual(pedido, { n: 5 });
   assert.deepEqual(r.map((m) => m.anilistId), [1, 3]);
+});
+
+const nodoRec = (id: number, rating: number, extra: Record<string, unknown> = {}) => ({
+  rating,
+  mediaRecommendation: { id, type: 'ANIME', isAdult: false, title: { romaji: `Rec ${id}` }, coverImage: { large: `https://s4.anilist.co/${id}.jpg` }, ...extra },
+});
+
+test('recomendaciones pide la obra por id y normaliza, en el orden de AniList', async () => {
+  const llamadas: Array<{ q: string; v: Record<string, unknown> }> = [];
+  const cliente: ClienteAnilist = {
+    consultar: (async (q: string, v: Record<string, unknown>) => {
+      llamadas.push({ q, v });
+      return { Media: { recommendations: { nodes: [nodoRec(21827, 1221), nodoRec(153518, 783)] } } };
+    }) as ClienteAnilist['consultar'],
+  };
+  assert.deepEqual(await recomendaciones(cliente, 154587), [
+    { anilistId: 21827, titulo: 'Rec 21827', portada: 'https://s4.anilist.co/21827.jpg', valoracion: 1221 },
+    { anilistId: 153518, titulo: 'Rec 153518', portada: 'https://s4.anilist.co/153518.jpg', valoracion: 783 },
+  ]);
+  assert.deepEqual(llamadas[0].v, { id: 154587 });
+  assert.match(llamadas[0].q, /recommendations\(sort: ?RATING_DESC/);
+});
+
+test('recomendaciones descarta adultos, lo que no es anime, sin id o sin título, y portadas que no son https', async () => {
+  const cliente: ClienteAnilist = {
+    consultar: (async () => ({
+      Media: {
+        recommendations: {
+          nodes: [
+            nodoRec(1, 10, { isAdult: true }),
+            nodoRec(2, 10, { type: 'MANGA' }),
+            nodoRec(3, 10, { id: null }),
+            nodoRec(4, 10, { title: { romaji: '  ' } }),
+            { rating: 5, mediaRecommendation: null },
+            nodoRec(6, 10, { coverImage: { large: 'http://inseguro/6.jpg' } }),
+            nodoRec(7, null as unknown as number),
+          ],
+        },
+      },
+    })) as ClienteAnilist['consultar'],
+  };
+  assert.deepEqual(await recomendaciones(cliente, 1), [
+    { anilistId: 6, titulo: 'Rec 6', portada: null, valoracion: 10 },
+    { anilistId: 7, titulo: 'Rec 7', portada: 'https://s4.anilist.co/7.jpg', valoracion: 0 },
+  ]);
+});
+
+test('recomendaciones con una respuesta sin datos devuelve lista vacía', async () => {
+  const cliente: ClienteAnilist = { consultar: (async () => ({ Media: null })) as ClienteAnilist['consultar'] };
+  assert.deepEqual(await recomendaciones(cliente, 1), []);
 });
