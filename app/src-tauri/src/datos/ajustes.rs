@@ -17,6 +17,8 @@ const NUMERICOS: &[(&str, f64, f64)] = &[
     ("anilist_repaso_version", 0.0, 1000.0),
     // Versión de las reglas de emparejado con que se reintentaron los vínculos `ninguno` (0 = nunca).
     ("anilist_reglas_emparejado", 0.0, 1000.0),
+    // Versión del repaso de vínculos automáticos por id de MyAnimeList (0 = nunca).
+    ("anilist_repaso_mal", 0.0, 1000.0),
     // Avisos de episodios nuevos: 1 o ausente = activos; 0 = desactivados.
     ("avisos_activos", 0.0, 1.0),
     // Cada cuánto se miran los avisos: posición en la lista de la app (15 min, 30 min, 1 h, 2 h, 6 h); ausente = 30 min.
@@ -91,6 +93,14 @@ fn populares_valido(valor: &str) -> bool {
     valor.len() <= MAX_POPULARES && serde_json::from_str::<serde_json::Value>(valor).is_ok_and(|v| v.is_object())
 }
 
+const CLAVE_CORREGIDOS: &str = "vinculos_corregidos";
+/// Vínculos con AniList que el repaso por malId corrigió; la lista la vacía el usuario desde Ajustes.
+const MAX_CORREGIDOS: usize = 256 * 1024;
+
+fn corregidos_valido(valor: &str) -> bool {
+    valor.len() <= MAX_CORREGIDOS && serde_json::from_str::<serde_json::Value>(valor).is_ok_and(|v| v.is_array())
+}
+
 const PREFIJO_IDIOMA: &str = "idioma:";
 
 fn invalido<T>(mensaje: impl Into<String>) -> Resultado<T> {
@@ -137,6 +147,13 @@ pub fn validar(clave: &str, valor: &str) -> Resultado<()> {
             invalido(format!("inicio_populares: debe ser un objeto JSON de hasta {MAX_POPULARES} bytes"))
         };
     }
+    if clave == CLAVE_CORREGIDOS {
+        return if corregidos_valido(valor) {
+            Ok(())
+        } else {
+            invalido(format!("vinculos_corregidos: debe ser un array JSON de hasta {MAX_CORREGIDOS} bytes"))
+        };
+    }
     if aid_de_idioma(clave).is_some() {
         return if valor == "SUB" || valor == "DUB" {
             Ok(())
@@ -152,6 +169,7 @@ fn validar_clave(clave: &str) -> Resultado<()> {
     if NUMERICOS.iter().any(|(c, _, _)| *c == clave) || clave == CLAVE_SERVIDOR
         || clave == CLAVE_CARPETA_RESPALDOS
         || clave == CLAVE_POPULARES
+        || clave == CLAVE_CORREGIDOS
         || aid_de_idioma(clave).is_some()
     {
         Ok(())
@@ -200,6 +218,29 @@ mod pruebas {
         guardar(&conn, "biblioteca_orden", "3").unwrap();
         assert_eq!(leer(&conn, "biblioteca_orden").unwrap(), Some("3".to_string()));
         assert!(guardar(&conn, "biblioteca_orden", "4").is_err());
+    }
+
+    #[test]
+    fn la_version_del_repaso_por_mal_es_un_numero_acotado() {
+        let conn = abrir_en_memoria().unwrap();
+        guardar(&conn, "anilist_repaso_mal", "1").unwrap();
+        assert_eq!(leer(&conn, "anilist_repaso_mal").unwrap(), Some("1".to_string()));
+        assert!(guardar(&conn, "anilist_repaso_mal", "-1").is_err());
+        assert!(guardar(&conn, "anilist_repaso_mal", "x").is_err());
+    }
+
+    #[test]
+    fn la_lista_de_vinculos_corregidos_es_un_array_json_acotado() {
+        let conn = abrir_en_memoria().unwrap();
+        assert_eq!(leer(&conn, "vinculos_corregidos").unwrap(), None);
+        let lista = r#"[{"aid":1,"titulo":"Bokura no","antes":{"anilistId":2,"titulo":"Bokura no Hero"},"despues":{"anilistId":1690,"titulo":"Bokurano"},"en":1}]"#;
+        guardar(&conn, "vinculos_corregidos", lista).unwrap();
+        assert_eq!(leer(&conn, "vinculos_corregidos").unwrap(), Some(lista.to_string()));
+        guardar(&conn, "vinculos_corregidos", "[]").unwrap();
+        assert!(guardar(&conn, "vinculos_corregidos", "{}").is_err());
+        assert!(guardar(&conn, "vinculos_corregidos", "[roto").is_err());
+        let enorme = format!(r#"["{}"]"#, "a".repeat(MAX_CORREGIDOS));
+        assert!(guardar(&conn, "vinculos_corregidos", &enorme).is_err());
     }
 
     #[test]
