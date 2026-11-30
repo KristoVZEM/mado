@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import Destacados from './Destacados.svelte';
 import type { ItemDestacado } from '../destacado.ts';
+import { fuentes, fuentesFondo } from '../fuentes.ts';
+import { backendVacio } from '../../pruebas/datos.ts';
+import { llamadasA, reiniciarTauri, responder } from '../../pruebas/tauriFalso.ts';
 
 vi.mock('../tmdbServicio.ts', () => ({ imagenesTmdb: vi.fn(async () => null) }));
 // Con «reducir movimiento» las transiciones duran 0 y el carrusel no pasa solo: happy-dom no sabe cancelar animaciones.
@@ -40,5 +43,36 @@ describe('Destacados al cambiar la lista', () => {
     expect(enPantalla()).toBe('Tres');
     await rerender(props([item(7, 'Siete'), item(8, 'Ocho')]));
     expect(enPantalla()).toBe('Ocho');
+  });
+});
+
+describe('Destacados: sinopsis en español', () => {
+  beforeEach(() => {
+    reiniciarTauri();
+    backendVacio();
+    vi.mocked(fuentes.episodios).mockClear();
+    vi.mocked(fuentesFondo.episodios).mockClear();
+  });
+
+  it('con la serie en la caché de episodios la enseña sin pedir nada a la fuente', async () => {
+    responder('episodios_leer', ({ slug }: { slug: string }) => ({
+      slug,
+      datos: JSON.stringify({ title: 'Uno', episodes: [], synopsis: `Sinopsis guardada de ${slug}.`, genres: ['Drama'] }),
+      consultadoEn: 0,
+    }));
+    render(Destacados, props([item(1, 'Uno'), item(2, 'Dos')]));
+    expect(await screen.findByText('Sinopsis guardada de s-1.')).toBeTruthy();
+    expect(fuentes.episodios).not.toHaveBeenCalled();
+    expect(fuentesFondo.episodios).not.toHaveBeenCalled();
+  });
+
+  it('sin caché la pide con prioridad baja y la guarda', async () => {
+    vi.mocked(fuentesFondo.episodios).mockImplementation(async (slug: string) => ({
+      title: slug, episodes: [], synopsis: `De la fuente: ${slug}.`, genres: [], status: '', anio: null,
+    }));
+    render(Destacados, props([item(1, 'Uno')]));
+    expect(await screen.findByText('De la fuente: s-1.')).toBeTruthy();
+    expect(fuentes.episodios).not.toHaveBeenCalled();
+    expect(llamadasA('episodios_guardar')).toContainEqual(expect.objectContaining({ slug: 's-1' }));
   });
 });

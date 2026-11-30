@@ -10,7 +10,7 @@
   import { ESTADOS, nombreEstado } from '../biblioteca.ts';
   import { alternarFavorito, esFavorito, estadoSerie, fijarEstado } from '../datos.ts';
   import { textoDeError } from '../errores.ts';
-  import { fuentes } from '../fuentes.ts';
+  import { datosEsDelCarrusel } from '../datosEsCarruselApp.ts';
   import { avisarCambio } from '../sync.svelte.ts';
 
   let {
@@ -31,7 +31,7 @@
   /** Capas de fondo que ya se pintaron: se conservan para que el fundido entre series sea limpio. */
   let pintadas = $state<Record<number, boolean>>({});
   let logosFallidos = $state<number[]>([]);
-  /** Sinopsis y géneros en español, de animeav1; `'fallo'` si no se pudieron pedir (entonces vale lo de AniList). */
+  /** Sinopsis y géneros en español, de la caché de episodios o de animeav1; `'fallo'` si no se pudieron pedir (entonces vale lo de AniList). */
   const pedidos = new Set<number>();
   let datosEs = $state<Record<number, { sinopsis: string | null; generos: string[] } | 'fallo'>>({});
   /** Favorito y estado de biblioteca de cada serie, para los botones. */
@@ -83,14 +83,9 @@
       }
       if (!pedidos.has(aid)) {
         pedidos.add(aid); // hasta que llega la respuesta no se enseña ni sinopsis ni géneros, para que no cambien de idioma
-        void fuentes
-          .episodios(it.destacado.slug)
-          .then((f) => {
-            datosEs[aid] = { sinopsis: f.synopsis || null, generos: f.genres };
-          })
-          .catch(() => {
-            datosEs[aid] = 'fallo';
-          });
+        void datosEsDelCarrusel(it.destacado.slug).then((d) => {
+          datosEs[aid] = d;
+        });
         void Promise.all([esFavorito(aid), estadoSerie(aid)])
           .then(([favorito, estado]) => {
             biblio[aid] = { favorito, estado: estado ?? 0 };
