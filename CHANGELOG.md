@@ -10,6 +10,29 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.16.3 — 2026-11-30
+
+Recomendaciones en cada Ficha y varios arreglos en Inicio y en la Biblioteca.
+
+### Nuevo
+
+- **«Si te gustó esta…» en la Ficha:** hasta ocho series que recomienda la comunidad de AniList, con su póster. Pulsa
+  una para abrirla. No hace falta tener cuenta de AniList.
+
+### Arreglado
+
+- **Una serie relacionada que en realidad es la misma ya no parece no hacer nada.** AniList divide algunas series en
+  varias partes que la web de episodios junta en una sola (por ejemplo, Steel Ball Run). Al pulsar esa parte, Mado
+  avisa de que ya estás en ella.
+- **El carrusel de Inicio muestra al instante la sinopsis y los géneros** de las series que ya habías abierto, y ya no
+  retrasa las series y los episodios que abres tú.
+- **Sin conexión, el menú «⋯» de la Biblioteca vuelve a ofrecer el episodio para continuar,** con la última lista de
+  episodios guardada.
+- **Abrir y cerrar una Ficha mientras se prepara un episodio ya no abre el reproductor por sorpresa.**
+- **Mientras se abre una serie desde la Biblioteca,** la opción de reproducir de las demás se ve desactivada.
+- **Mejor con lector de pantalla y teclado en la Biblioteca:** el aviso «Abriendo…» se anuncia, y el teclado ya no
+  pierde su sitio en el menú si no se puede calcular el episodio.
+
 ## 0.16.2 — 2026-11-30
 
 Mado avisa cuando la web de la que saca los episodios cambia y hace falta una versión nueva.
