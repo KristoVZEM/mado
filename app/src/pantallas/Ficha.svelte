@@ -80,7 +80,11 @@
 
   async function cargarAniList() {
     try {
-      const estadoV = await asegurarVinculo(serie, { anio: ficha?.anio ?? null, episodios: numeros.length || null });
+      const estadoV = await asegurarVinculo(serie, {
+        anio: ficha?.anio ?? null,
+        episodios: numeros.length || null,
+        malId: ficha?.malId ?? null,
+      });
       vinculo = await refrescarSiHaceFalta(estadoV.actual, serie.titulo);
       candidatos = estadoV.candidatos;
       if (vinculo?.media) void cargarTmdb(vinculo.media);

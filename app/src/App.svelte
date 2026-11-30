@@ -18,6 +18,7 @@
   import { asegurarVinculo } from './lib/anilistServicio.ts';
   import { estadoDatos, guardarAjuste, leerAjuste, pendientesEmparejar, reintentarNingunos } from './lib/datos.ts';
   import { crearEmparejador } from './lib/emparejado.ts';
+  import { malIdDeSerie } from './lib/malIdApp.ts';
   import { reintentarSiCambiaronLasReglas } from './lib/reglasEmparejado.ts';
   import { abrir, cerrarSuperior, nav, irABusqueda } from './lib/navegacion.svelte.ts';
   import { iniciarAvisos } from './lib/avisosApp.ts';
@@ -82,7 +83,9 @@
         await crearEmparejador({
           pendientes: pendientesEmparejar,
           emparejar: async (p) => {
-            const r = await asegurarVinculo({ aid: p.aid, slug: p.slug, titulo: p.titulo });
+            // El malId sale de la caché de episodios o de la fuente con prioridad baja; sin él, solo por título.
+            const malId = await malIdDeSerie(p.slug);
+            const r = await asegurarVinculo({ aid: p.aid, slug: p.slug, titulo: p.titulo }, { malId: malId ?? null });
             return r.actual ? 'ok' : 'error';
           },
           pausa: dormir,
