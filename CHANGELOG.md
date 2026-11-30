@@ -10,6 +10,21 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.17.0 — 2026-11-30
+
+Mado reconoce mucho mejor qué serie de AniList corresponde a cada una de la web de episodios.
+
+### Cambia
+
+- **Las series se emparejan con AniList por su número de MyAnimeList,** que la web de episodios trae en cada ficha, y
+  solo si falta se compara el título. Muchas series que antes se quedaban sin portada, notas ni datos de AniList
+  (por ejemplo, Gotoubun no Hanayome o Isekai Ojisan, que AniList escribe con guion) ahora los tienen.
+- **Al abrir Mado por primera vez tras actualizar, se revisan una sola vez las series que ya tenías emparejadas,** y se
+  corrigen las que apuntaban a otra obra (otra temporada o una serie con un nombre parecido). La revisión va en segundo
+  plano y puede tardar unos minutos.
+- **Si sincronizas con AniList, una serie mal emparejada pudo subir tu progreso a otra obra.** Cada corrección queda
+  anotada en el registro de Mado, para que puedas revisarla en AniList.
+
 ## 0.16.3 — 2026-11-30
 
 Recomendaciones en cada Ficha y varios arreglos en Inicio y en la Biblioteca.
