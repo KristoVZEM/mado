@@ -3,7 +3,7 @@ import { fireEvent, render } from '@testing-library/svelte';
 import Biblioteca from './Biblioteca.svelte';
 import type { EntradaBiblioteca, ResumenSerie } from '../lib/datos.ts';
 import { ajustes } from '../lib/ajustes.svelte.ts';
-import { irASeccion, nav } from '../lib/navegacion.svelte.ts';
+import { abrir, cerrarSuperior, irASeccion, nav } from '../lib/navegacion.svelte.ts';
 import { fuentes } from '../lib/fuentes.ts';
 import { backendVacio } from '../pruebas/datos.ts';
 import { llamadasA, reiniciarTauri, responder } from '../pruebas/tauriFalso.ts';
@@ -219,7 +219,7 @@ describe('Biblioteca', () => {
     expect(nav.superior).toBeNull();
     lenta.resolver(FICHA);
     await asentar();
-    expect(container.querySelector('.estado-apertura')).toBeNull();
+    expect(container.querySelector('.estado-apertura')?.textContent).toBe('');
     expect(nav.superior?.tipo).toBe('reproducir');
   });
 
@@ -282,5 +282,45 @@ describe('Biblioteca', () => {
     lento.resolver(null);
     await asentar();
     expect(opcion(container, 1, 'Pausado').getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('la región de estado de «Abriendo…» existe vacía desde el principio (si nace con texto, no se anuncia)', async () => {
+    const { container } = render(Biblioteca);
+    await asentar();
+    const estado = container.querySelector('[role="status"].estado-apertura');
+    expect(estado).not.toBeNull();
+    expect(estado!.textContent).toBe('');
+  });
+
+  it('si el usuario abre y cierra una Ficha mientras prepara, no se abre el reproductor', async () => {
+    const { container } = render(Biblioteca);
+    await asentar();
+    await menuDe(container, 1);
+    const lenta = pendiente<typeof FICHA>();
+    vi.mocked(fuentes.episodios).mockImplementationOnce(() => lenta.promesa);
+    await fireEvent.click(container.querySelector('li[data-aid="1"] [role="menuitem"]')!);
+    await asentar();
+    abrir({ tipo: 'ficha', anime: { aid: 2, slug: 'serie-2', title: 'Bleach' } });
+    cerrarSuperior();
+    lenta.resolver(FICHA);
+    await asentar();
+    expect(nav.superior).toBeNull();
+  });
+
+  it('mientras se abre una serie, el «Continuar» de las demás se ve inerte y los estados siguen activos', async () => {
+    const { container } = render(Biblioteca);
+    await asentar();
+    await menuDe(container, 1);
+    const lenta = pendiente<typeof FICHA>();
+    vi.mocked(fuentes.episodios).mockImplementationOnce(() => lenta.promesa);
+    await fireEvent.click(container.querySelector('li[data-aid="1"] [role="menuitem"]')!);
+    await asentar();
+    await menuDe(container, 3);
+    const reproducir3 = container.querySelector('li[data-aid="3"] [role="menuitem"]')!;
+    expect(reproducir3.textContent?.trim().startsWith('▶')).toBe(true);
+    expect(reproducir3.getAttribute('aria-disabled')).toBe('true');
+    expect(opcion(container, 3, 'Pausado').getAttribute('aria-disabled')).toBe('false');
+    lenta.resolver(FICHA);
+    await asentar();
   });
 });

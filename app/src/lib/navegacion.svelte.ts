@@ -49,7 +49,17 @@ export const nav = $state<Estado>({
 /** Fichas por las que se pasó hasta la actual; «Volver» las recorre hacia atrás. Detalle en `pila.ts`. */
 let pila: Superior[] = [];
 
+/** Sube con cada cambio de vista, aunque se vuelva a la misma. */
+let movimientos = 0;
+
+/**
+ * Una marca de la navegación: si cambió entre dos lecturas, el usuario se movió (aunque haya vuelto a la misma vista, p.
+ * ej. abrir y cerrar una Ficha). Sirve a lo que tarda en prepararse para no saltar a otra parte por sorpresa.
+ */
+export const marcaNavegacion = (): number => movimientos;
+
 export function irASeccion(seccion: Seccion): void {
+  movimientos++;
   pila = [];
   nav.superior = null;
   nav.seccion = seccion;
@@ -59,6 +69,7 @@ export function abrir(superior: Superior): void {
   // Se anota hasta dónde se había bajado en lo que se deja: al volver se recupera. Se hace antes de cambiar nada,
   // porque al desmontarse la pantalla la página se encoge y la posición se perdería.
   recordarDesplazamiento(claveDeVista(nav.superior, nav.seccion));
+  movimientos++;
   const vieneDelReproductor = nav.superior?.tipo === 'reproducir';
   pila = pilaAlAbrir(pila, nav.superior, superior);
   nav.superior = superior;
@@ -70,6 +81,7 @@ export function abrir(superior: Superior): void {
 
 /** «Volver» desde una ficha: a la ficha anterior si se llegó desde otra, o a la sección de origen. */
 export function cerrarSuperior(): void {
+  movimientos++;
   const r = pilaAlVolver(pila);
   pila = r.pila;
   nav.superior = r.destino;

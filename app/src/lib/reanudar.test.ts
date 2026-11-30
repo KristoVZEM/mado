@@ -122,3 +122,40 @@ test('si guardar la caché falla, se registra y la operación sigue', async () =
   assert.equal(registros.length, 1);
   assert.equal(registros[0][1], 'Error');
 });
+
+const sinRed = () => {
+  throw new Error('sin red');
+};
+
+test('principalDeSerie: sin red y con la guardada vieja, la usa en vez de no ofrecer nada, y no reintenta la fuente', async () => {
+  let intentos = 0;
+  const d = deps({
+    leerCache: async () => fila(ficha(1, 2, 3), MAX_EDAD_CACHE_MS + 1),
+    vistos: async () => [1],
+    pedir: async () => (intentos++, sinRed()),
+  });
+  assert.deepEqual(await principalDeSerie(d, SERIE), { tipo: 'ver', numero: 2 });
+  assert.equal(intentos, 1);
+});
+
+test('principalDeSerie: sin red, la guardada vieja con todo visto no vuelve a preguntar a la fuente', async () => {
+  let intentos = 0;
+  const d = deps({
+    leerCache: async () => fila(ficha(1, 2), MAX_EDAD_CACHE_MS + 1),
+    vistos: async () => [1, 2],
+    pedir: async () => (intentos++, sinRed()),
+  });
+  assert.equal((await principalDeSerie(d, SERIE))?.tipo, 'repetir');
+  assert.equal(intentos, 1);
+});
+
+test('principalDeSerie: sin red y sin guardada (o rota), lanza como antes', async () => {
+  await assert.rejects(principalDeSerie(deps({ pedir: async () => sinRed() }), SERIE), /sin red/);
+  const rota = deps({ leerCache: async () => fila('no es json', MAX_EDAD_CACHE_MS + 1), pedir: async () => sinRed() });
+  await assert.rejects(principalDeSerie(rota, SERIE), /sin red/);
+});
+
+test('prepararReproduccion: sin red no se conforma con la guardada vieja (reproducir necesita la fuente)', async () => {
+  const d = deps({ leerCache: async () => fila(ficha(1, 2, 3), MAX_EDAD_CACHE_MS + 1), pedir: async () => sinRed() });
+  await assert.rejects(prepararReproduccion(d, SERIE, 2), /sin red/);
+});
