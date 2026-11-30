@@ -5,7 +5,6 @@
   import { CATEGORIAS, categoriaPorDefecto, textoDeVersion, type CategoriaAjuste } from '../lib/ajustesCategorias.ts';
   import SeccionAnilist from './SeccionAnilist.svelte';
   import SeccionApariencia from './SeccionApariencia.svelte';
-  import SeccionCorregidos from './SeccionCorregidos.svelte';
   import SeccionAvisos from './SeccionAvisos.svelte';
   import SeccionDatos from './SeccionDatos.svelte';
   import SeccionImportar from './SeccionImportar.svelte';
@@ -55,7 +54,6 @@
       {:else}
         <h2>Cuentas</h2>
         <SeccionAnilist />
-        <SeccionCorregidos />
         <SeccionTmdb />
       {/if}
     </div>
