@@ -1,6 +1,6 @@
 import type { CandidatoAnilist } from './emparejar.ts';
 import type { ClienteAnilist } from './cliente.ts';
-import type { MediaAnilist, RelacionAnilist } from './tipos.ts';
+import type { MediaAnilist, RecomendacionAnilist, RelacionAnilist } from './tipos.ts';
 
 const FRAGMENTO = `fragment CamposMedia on Media {
   id idMal isAdult
@@ -152,4 +152,32 @@ export function aCandidato(m: MediaAnilist): CandidatoAnilist {
     anio: m.anio,
     episodios: m.episodios,
   };
+}
+
+const CONSULTA_RECOMENDACIONES = `query ($id: Int) {
+  Media(id: $id, type: ANIME) {
+    recommendations(sort: RATING_DESC, perPage: 10) {
+      nodes { rating mediaRecommendation { id type isAdult title { romaji } coverImage { large } } }
+    }
+  }
+}`;
+
+/**
+ * Lo que los usuarios de AniList recomiendan a partir de una obra, de más a menos votado. Solo anime, sin contenido
+ * adulto y con id y título; lo demás se descarta sin fallar.
+ */
+export async function recomendaciones(cliente: ClienteAnilist, anilistId: number): Promise<RecomendacionAnilist[]> {
+  const data = await cliente.consultar<any>(CONSULTA_RECOMENDACIONES, { id: anilistId });
+  const nodos = data?.Media?.recommendations?.nodes;
+  if (!Array.isArray(nodos)) return [];
+  const salida: RecomendacionAnilist[] = [];
+  for (const n of nodos) {
+    const m = n?.mediaRecommendation;
+    if (!m || m.isAdult === true || m.type !== 'ANIME') continue;
+    const id = ent(m.id);
+    const titulo = txt(m.title?.romaji);
+    if (id === null || id <= 0 || titulo === null) continue;
+    salida.push({ anilistId: id, titulo, portada: https(m.coverImage?.large), valoracion: ent(n.rating) ?? 0 });
+  }
+  return salida;
 }

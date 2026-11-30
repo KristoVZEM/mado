@@ -1,15 +1,29 @@
-<script lang="ts">
-  import type { RelacionAnilist } from '../datos.ts';
-  import { nombreRelacion } from '../relaciones.ts';
-
-  // Series relacionadas de la Ficha (precuelas, secuelas…), con el póster de AniList.
-  let { relaciones, alAbrir }: { relaciones: RelacionAnilist[]; alAbrir: (r: RelacionAnilist) => void } = $props();
+<script lang="ts" module>
+  /** Una obra de AniList como tarjeta: póster, título y, si la hay, una etiqueta (p. ej. «Secuela»). */
+  export interface ObraTarjeta {
+    anilistId: number;
+    titulo: string;
+    portada: string | null;
+    etiqueta?: string;
+  }
 </script>
 
-<section class="relacionadas" aria-label="Relacionadas">
-  <h2>Relacionadas</h2>
+<script lang="ts">
+  // Obras de AniList en la Ficha (relacionadas, recomendadas), con el póster de AniList.
+  let {
+    titulo,
+    obras,
+    aviso = '',
+    alAbrir,
+  }: { titulo: string; obras: ObraTarjeta[]; aviso?: string; alAbrir: (o: ObraTarjeta) => void } = $props();
+</script>
+
+<section class="relacionadas" aria-label={titulo}>
+  <h2>{titulo}</h2>
+  <!-- Siempre presente: una región viva que nace ya con texto no suele anunciarse. -->
+  <p class="aviso-obras" role="status">{aviso}</p>
   <ul class="tarjetas-rel">
-    {#each relaciones as r (r.anilistId)}
+    {#each obras as r (r.anilistId)}
       <li>
         <button class="rel" onclick={() => alAbrir(r)}>
           <span class="rel-marco">
@@ -20,7 +34,7 @@
             <span class="rel-contorno"></span>
           </span>
           <strong>{r.titulo}</strong>
-          <span class="rel-tipo">{nombreRelacion(r.tipo)}</span>
+          {#if r.etiqueta}<span class="rel-tipo">{r.etiqueta}</span>{/if}
         </button>
       </li>
     {/each}
@@ -34,6 +48,13 @@
     line-height: 1.2;
     font-weight: 700;
     letter-spacing: normal;
+  }
+  .aviso-obras {
+    margin: 8px 0 0;
+    color: var(--texto-suave);
+  }
+  .aviso-obras:empty {
+    margin: 0;
   }
   .tarjetas-rel {
     display: flex;

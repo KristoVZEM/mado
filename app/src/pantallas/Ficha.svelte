@@ -22,14 +22,17 @@
     seriesParaSync,
     vinculoConMedia,
     type FilaTmdb,
-    type RelacionAnilist,
     type VinculoConMedia,
   } from '../lib/datos.ts';
   import { asegurarVinculo, elegirVinculo, refrescarSiHaceFalta } from '../lib/anilistServicio.ts';
   import { esDudoso, textoProximo } from '../lib/anilist.ts';
   import EpisodiosFicha from '../lib/componentes/EpisodiosFicha.svelte';
   import EscogerObra from '../lib/componentes/EscogerObra.svelte';
-  import RelacionadasFicha from '../lib/componentes/RelacionadasFicha.svelte';
+  import ObrasFicha, { type ObraTarjeta } from '../lib/componentes/ObrasFicha.svelte';
+  import { destinoDeObra } from '../lib/destinoObra.ts';
+  import { filtrarRecomendaciones } from '../lib/recomendaciones.ts';
+  import { recomendacionesDe } from '../lib/recomendacionesApp.ts';
+  import { nombreRelacion } from '../lib/relaciones.ts';
   import Menu from '../lib/componentes/Menu.svelte';
   import { ajustes, asegurarAjustes } from '../lib/ajustes.svelte.ts';
   import { avisarFalloDeFuente, fuenteRecuperada } from '../lib/fuente.svelte.ts';
@@ -41,8 +44,6 @@
   import { avisarCambio, cargarCuenta, sync } from '../lib/sync.svelte.ts';
   import { ESTADOS, nombreEstado } from '../lib/biblioteca.ts';
   import {
-    confianza,
-    UMBRAL_AUTO,
     type Ficha,
     type Idioma,
     type MediaAnilist,
@@ -106,33 +107,49 @@
     }
   }
 
-  /** Abre una serie relacionada: la busca en animeav1 y, si hay una coincidencia firme, abre su Ficha. */
+  /** Relacionadas, con su tipo («Secuela», «Precuela»…) como etiqueta. */
+  const relacionadas = $derived<ObraTarjeta[]>(
+    (media?.relaciones ?? []).map((r) => ({ anilistId: r.anilistId, titulo: r.titulo, portada: r.portada, etiqueta: nombreRelacion(r.tipo) })),
+  );
+  /** «Si te gustó esta…»: lo que recomienda la comunidad de AniList, sin la propia obra ni las relacionadas. */
+  let recomendadas = $state<ObraTarjeta[]>([]);
+  $effect(() => {
+    const m = media;
+    recomendadas = [];
+    if (!m) return;
+    let vigente = true;
+    recomendacionesDe(m.anilistId).then(
+      (recs) => {
+        if (vigente) recomendadas = filtrarRecomendaciones(recs, m);
+      },
+      // Son opcionales: sin red o si AniList falla, la sección no sale y nada más.
+      (e) => console.error('recomendaciones', e instanceof Error ? e.name : e),
+    );
+    return () => {
+      vigente = false;
+    };
+  });
+  /** Aviso de cada sección al pulsar una obra (p. ej. «es esta misma serie»). */
+  let avisoObras = $state<{ seccion: 'relacionadas' | 'recomendadas'; texto: string } | null>(null);
 
-  async function abrirRelacionada(r: RelacionAnilist) {
+  /**
+   * Abre una obra de AniList (relacionada o recomendada): la busca en animeav1 y, si hay una coincidencia firme, abre
+   * su Ficha. Si esa coincidencia es esta misma serie (AniList parte en varias obras lo que animeav1 junta), lo dice en
+   * vez de reabrirla; sin coincidencia firme, busca el título en el Catálogo.
+   */
+  async function abrirObra(o: ObraTarjeta, seccion: 'relacionadas' | 'recomendadas') {
+    avisoObras = null;
     try {
-      const candidato = {
-        anilistId: r.anilistId,
-        tituloRomaji: r.titulo,
-        tituloIngles: null,
-        tituloNativo: null,
-        sinonimos: [],
-        anio: null,
-        episodios: null,
-      };
-      // Se abre el mejor resultado, no el primero que pase el umbral (las temporadas hermanas se parecen).
-      let mejor: { res: ResultadoBusqueda; c: number } | null = null;
-      for (const res of await fuentes.buscar(r.titulo)) {
-        const c = confianza({ titulo: res.title }, candidato);
-        if (!mejor || c > mejor.c) mejor = { res, c };
-      }
-      if (mejor && mejor.c >= UMBRAL_AUTO) {
-        abrir({ tipo: 'ficha', anime: mejor.res });
+      const destino = destinoDeObra(await fuentes.buscar(o.titulo), o, anime.slug);
+      if (destino.tipo === 'ficha') return abrir({ tipo: 'ficha', anime: destino.res });
+      if (destino.tipo === 'misma') {
+        avisoObras = { seccion, texto: `«${o.titulo}» es esta misma serie en animeav1.` };
         return;
       }
     } catch (e) {
       console.error(e);
     }
-    buscarEnCatalogo(r.titulo);
+    buscarEnCatalogo(o.titulo);
   }
 
   let sinopsisAbierta = $state(false);
@@ -509,8 +526,21 @@
       />
     {/if}
 
-    {#if media && media.relaciones.length > 0}
-      <RelacionadasFicha relaciones={media.relaciones} alAbrir={abrirRelacionada} />
+    {#if relacionadas.length > 0}
+      <ObrasFicha
+        titulo="Relacionadas"
+        obras={relacionadas}
+        aviso={avisoObras?.seccion === 'relacionadas' ? avisoObras.texto : ''}
+        alAbrir={(o) => abrirObra(o, 'relacionadas')}
+      />
+    {/if}
+    {#if recomendadas.length > 0}
+      <ObrasFicha
+        titulo="Si te gustó esta…"
+        obras={recomendadas}
+        aviso={avisoObras?.seccion === 'recomendadas' ? avisoObras.texto : ''}
+        alAbrir={(o) => abrirObra(o, 'recomendadas')}
+      />
     {/if}
   </div>
 </main>
