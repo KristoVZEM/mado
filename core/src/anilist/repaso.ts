@@ -6,7 +6,7 @@
 // cambiaron (p. ej. la penalización por temporada distinta): ese vínculo ya no es de fiar.
 
 import { aCandidato } from './consultas.ts';
-import { mejorParecido, UMBRAL_AUTO } from './emparejar.ts';
+import { CONFIANZA_CONFIRMADA, mejorParecido, UMBRAL_AUTO } from './emparejar.ts';
 import type { MediaAnilist } from './tipos.ts';
 
 /** Bonus máximo que pudo sumar la confianza: año exacto (+0,08) y mismo número de episodios (+0,05). */
@@ -35,6 +35,8 @@ export function planearRepaso(vinculos: readonly VinculoAutoRepaso[]): Rebaja[] 
   const rebajas: Rebaja[] = [];
   for (const v of vinculos) {
     if (v.confianza < UMBRAL_AUTO) continue;
+    // Exacto o confirmado por malId: el parecido de títulos no lo desmiente («Bokura no» es «Bokurano»).
+    if (v.confianza >= CONFIANZA_CONFIRMADA) continue;
     const despues = mejorParecido(v.titulo, aCandidato(v.media));
     if (despues < UMBRAL_AUTO - BONUS_MAXIMO) {
       rebajas.push({

@@ -36,6 +36,7 @@ test('extrae el título y los episodios con id y número', () => {
     genres: [],
     status: '',
     anio: null,
+    malId: null,
   });
 });
 
@@ -129,4 +130,16 @@ test('lanza FuenteCambio si el número del episodio es NaN', () => {
     nodes: [null, { type: 'data', data: [{ media: 1 }, { episodes: 2, title: 4 }, [3], { id: 5, number: -3 }, 'X', 101] }],
   };
   assert.throws(() => parseEpisodios(nan), FuenteCambio);
+});
+
+test('parseEpisodios lee el malId de la serie y lo deja en null si falta o no es válido', () => {
+  // [media] [episodes, title, malId] [] 3 'X' <valor>
+  const con = (valor: unknown) =>
+    parseEpisodios({ nodes: [null, { type: 'data', data: [{ media: 1 }, { episodes: 2, title: 4, malId: 5 }, [], 3, 'X', valor] }] });
+  assert.equal(con(61469).malId, 61469);
+  assert.equal(con('61469').malId, null);
+  assert.equal(con(0).malId, null);
+  assert.equal(con(1.5).malId, null);
+  const sinMal = parseEpisodios({ nodes: [null, { type: 'data', data: [{ media: 1 }, { episodes: 2, title: 3 }, [], 'X'] }] });
+  assert.equal(sinMal.malId, null);
 });

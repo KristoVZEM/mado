@@ -23,7 +23,7 @@ const BASE = {
   favoritos: [e(2, 'Bleach', 1, { vistoEn: 300, generos: ['Action'] }), e(4, 'Pokémon', null)],
 };
 
-const FICHA = { title: 'Serie', episodes: [1, 2, 3, 4, 5].map((n) => ({ id: n, number: n })), synopsis: '', genres: [], status: '', anio: null };
+const FICHA = { title: 'Serie', episodes: [1, 2, 3, 4, 5].map((n) => ({ id: n, number: n })), synopsis: '', genres: [], status: '', anio: null, malId: null };
 
 /** Una promesa que la prueba resuelve cuando quiere: para dejar una operación «en curso». */
 function pendiente<T = null>() {

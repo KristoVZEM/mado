@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 // `fuentesFondo`, esperaría detrás de todo. Se mira el código fuente porque los módulos importan Tauri y no cargan en Node.
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url));
-const DE_FONDO = ['lib/popularesInicio.ts', 'lib/avisosApp.ts', 'lib/datosEsCarruselApp.ts'];
+const DE_FONDO = ['lib/popularesInicio.ts', 'lib/avisosApp.ts', 'lib/datosEsCarruselApp.ts', 'lib/malIdApp.ts'];
 
 function archivos(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {

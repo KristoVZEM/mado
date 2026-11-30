@@ -1,4 +1,12 @@
-import { aCandidato, buscarCandidatos, decidir, type MediaAnilist } from '../../../core/src/index.ts';
+import {
+  aCandidato,
+  buscarCandidatos,
+  CONFIANZA_CONFIRMADA,
+  decidir,
+  elegirPorMal,
+  obrasPorMal,
+  type MediaAnilist,
+} from '../../../core/src/index.ts';
 import { clienteAnilist } from './anilistCliente.ts';
 import { esDudoso, necesitaRefresco } from './anilist.ts';
 import { fijarVinculo, guardarMedia, vinculoConMedia, type SerieRef, type VinculoConMedia } from './datos.ts';
@@ -13,12 +21,13 @@ const TREINTA_DIAS_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Devuelve el vínculo de la serie, buscándolo si no existe o no es firme. `extra` aporta año y número
- * de episodios (la Ficha los conoce; la pasada en segundo plano no). Nunca lanza: los fallos de red
- * dejan el estado como estaba.
+ * de episodios (la Ficha los conoce; la pasada en segundo plano no) y el id de MyAnimeList de la ficha de
+ * animeav1: con él se prueba primero el vínculo exacto y solo si no sale se busca por título. Nunca lanza:
+ * los fallos de red dejan el estado como estaba.
  */
 export async function asegurarVinculo(
   serie: SerieRef,
-  extra: { anio?: number | null; episodios?: number | null } = {},
+  extra: { anio?: number | null; episodios?: number | null; malId?: number | null } = {},
 ): Promise<EstadoVinculo> {
   let actual: VinculoConMedia | null = null;
   try {
@@ -31,6 +40,22 @@ export async function asegurarVinculo(
   const firme = v && (v.origen === 'manual' || (v.origen === 'auto' && !esDudoso(v)));
   const ningunoReciente = v?.origen === 'ninguno' && Date.now() - v.actualizado < TREINTA_DIAS_MS;
   const sinNovedad = firme || (ningunoReciente && extra.anio == null);
+  if (sinNovedad && !(ningunoReciente && extra.malId)) return { actual, candidatos: [] };
+
+  // Primero por malId: exacto, y no depende de cómo escriba cada web el título («Gotoubun» frente a «Go-toubun»).
+  if (extra.malId) {
+    try {
+      const obras = (await obrasPorMal(clienteAnilist, [extra.malId])).get(extra.malId) ?? [];
+      const elegida = elegirPorMal({ titulo: serie.titulo, anio: extra.anio, episodios: extra.episodios }, obras);
+      if (elegida) {
+        await guardarMedia(elegida);
+        await fijarVinculo(serie, elegida.anilistId, CONFIANZA_CONFIRMADA, 'auto');
+        return { actual: await vinculoConMedia(serie.aid), candidatos: [] };
+      }
+    } catch (e) {
+      console.error(e); // se sigue por título
+    }
+  }
   if (sinNovedad) return { actual, candidatos: [] };
 
   try {

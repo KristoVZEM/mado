@@ -12,6 +12,7 @@ const buena = {
   genres: ['Suspenso'],
   status: 'Finalizado',
   anio: 2006,
+  malId: 1535,
 };
 
 test('una ficha guardada vuelve tal cual', () => {
@@ -26,6 +27,7 @@ test('los campos decorativos que falten toman su valor vacío, pero título y ep
     genres: [],
     status: '',
     anio: null,
+    malId: null,
   });
   assert.equal(fichaDeCache(JSON.stringify({ episodes: [] })), null);
   assert.equal(fichaDeCache(JSON.stringify({ title: 'X' })), null);
@@ -70,4 +72,12 @@ test('una lista de episodios absurdamente larga no se acepta', () => {
 test('un año fuera de rango queda en null', () => {
   assert.equal(fichaDeCache(JSON.stringify({ ...buena, anio: 1500 }))?.anio, null);
   assert.equal(fichaDeCache(JSON.stringify({ ...buena, anio: 2100 }))?.anio, 2100);
+});
+
+test('conserva el malId válido; si falta o no es válido queda null (cachés de antes de guardarlo)', () => {
+  assert.equal(fichaDeCache(JSON.stringify({ ...buena, malId: 38101 }))?.malId, 38101);
+  const { malId: _, ...sinMal } = buena;
+  assert.equal(fichaDeCache(JSON.stringify(sinMal))?.malId, null);
+  assert.equal(fichaDeCache(JSON.stringify({ ...buena, malId: 'x' }))?.malId, null);
+  assert.equal(fichaDeCache(JSON.stringify({ ...buena, malId: -3 }))?.malId, null);
 });

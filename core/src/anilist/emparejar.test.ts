@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confianza, decidir, ordenar, UMBRAL_AUTO, type CandidatoAnilist } from './emparejar.ts';
+import { confianza, decidir, elegirPorMal, ordenar, UMBRAL_AUTO, type CandidatoAnilist } from './emparejar.ts';
+import type { MediaAnilist } from './tipos.ts';
 
 const c = (
   anilistId: number,
@@ -144,4 +145,26 @@ test('la serie madre del sitio no se toma por el spin-off de AniList, ni la temp
 test('«Ranma ½ (2024) 3rd Season» del sitio es «Ranma 1/2 (2024) 3rd Season» de AniList', () => {
   const ranma = c(200005, 'Ranma 1/2 (2024) 3rd Season', 'Ranma1/2 (2024) Season 3', [], 2026, null);
   assert.ok(confianza({ titulo: 'Ranma ½ (2024) 3rd Season' }, ranma) >= UMBRAL_AUTO);
+});
+
+const obra = (id: number, romaji: string, o: Partial<MediaAnilist> = {}): MediaAnilist => ({
+  anilistId: id, malId: null, tituloRomaji: romaji, tituloIngles: null, tituloNativo: null, sinopsis: null,
+  generos: [], formato: 'TV', estudio: null, puntuacion: null, episodios: 12, estado: null, portada: null,
+  banner: null, siguienteEp: null, siguienteEn: null, relaciones: [], sinonimos: [], anio: 2020, duracion: null, ...o,
+});
+
+test('elegirPorMal: una obra se elige aunque el título se parezca poco (Bokura no → Bokurano)', () => {
+  assert.equal(elegirPorMal({ titulo: 'Bokura no' }, [obra(1690, 'Bokurano')])?.anilistId, 1690);
+});
+
+test('elegirPorMal: con varias obras del mismo malId gana la de mejor confianza (Steel Ball Run)', () => {
+  const obras = [
+    obra(190327, 'JoJo no Kimyou na Bouken: Steel Ball Run - 1st STAGE', { episodios: 1, anio: 2026 }),
+    obra(210482, 'JoJo no Kimyou na Bouken: Steel Ball Run - 2nd & 3rd STAGE', { episodios: 11, anio: 2026 }),
+  ];
+  assert.equal(elegirPorMal({ titulo: 'Steel Ball Run: JoJo no Kimyou na Bouken', anio: 2026, episodios: 11 }, obras)?.anilistId, 210482);
+});
+
+test('elegirPorMal: sin obras es null', () => {
+  assert.equal(elegirPorMal({ titulo: 'X' }, []), null);
 });

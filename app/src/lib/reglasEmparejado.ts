@@ -1,9 +1,10 @@
 /**
  * Versión de las reglas de emparejado de títulos (`core/src/anilist/titulos.ts` y `emparejar.ts`). Se sube
  * cuando las reglas cambian de forma que una serie que antes no se encontró podría encontrarse ahora. 1 = las
- * reglas con ordinales, espacios, «½» y subtítulos largos.
+ * reglas con ordinales, espacios, «½» y subtítulos largos. 2 = primero por el malId de animeav1 (la búsqueda de
+ * AniList no encuentra «Gotoubun» ni «Ojisan», que allí se escriben con guion).
  */
-export const VERSION_REGLAS_EMPAREJADO = 1;
+export const VERSION_REGLAS_EMPAREJADO = 2;
 
 export interface DepsReglas {
   /** Versión con que se reintentaron los `ninguno` por última vez (0 = nunca). */

@@ -17,6 +17,8 @@ const NUMERICOS: &[(&str, f64, f64)] = &[
     ("anilist_repaso_version", 0.0, 1000.0),
     // Versión de las reglas de emparejado con que se reintentaron los vínculos `ninguno` (0 = nunca).
     ("anilist_reglas_emparejado", 0.0, 1000.0),
+    // Versión del repaso de vínculos automáticos por id de MyAnimeList (0 = nunca).
+    ("anilist_repaso_mal", 0.0, 1000.0),
     // Avisos de episodios nuevos: 1 o ausente = activos; 0 = desactivados.
     ("avisos_activos", 0.0, 1.0),
     // Cada cuánto se miran los avisos: posición en la lista de la app (15 min, 30 min, 1 h, 2 h, 6 h); ausente = 30 min.
@@ -200,6 +202,15 @@ mod pruebas {
         guardar(&conn, "biblioteca_orden", "3").unwrap();
         assert_eq!(leer(&conn, "biblioteca_orden").unwrap(), Some("3".to_string()));
         assert!(guardar(&conn, "biblioteca_orden", "4").is_err());
+    }
+
+    #[test]
+    fn la_version_del_repaso_por_mal_es_un_numero_acotado() {
+        let conn = abrir_en_memoria().unwrap();
+        guardar(&conn, "anilist_repaso_mal", "1").unwrap();
+        assert_eq!(leer(&conn, "anilist_repaso_mal").unwrap(), Some("1".to_string()));
+        assert!(guardar(&conn, "anilist_repaso_mal", "-1").is_err());
+        assert!(guardar(&conn, "anilist_repaso_mal", "x").is_err());
     }
 
     #[test]

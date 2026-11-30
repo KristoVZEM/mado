@@ -18,6 +18,8 @@
   import { asegurarVinculo } from './lib/anilistServicio.ts';
   import { estadoDatos, guardarAjuste, leerAjuste, pendientesEmparejar, reintentarNingunos } from './lib/datos.ts';
   import { crearEmparejador } from './lib/emparejado.ts';
+  import { malIdDeSerie } from './lib/malIdApp.ts';
+  import { repasarPorMalAlAbrir } from './lib/repasoMalApp.ts';
   import { reintentarSiCambiaronLasReglas } from './lib/reglasEmparejado.ts';
   import { abrir, cerrarSuperior, nav, irABusqueda } from './lib/navegacion.svelte.ts';
   import { iniciarAvisos } from './lib/avisosApp.ts';
@@ -68,7 +70,8 @@
       })
       .catch((e) => console.error('cierre de la ventana:', e));
     // La sincronización con la cuenta de AniList corre aparte del emparejador y comparte su limitador.
-    void dormir(8000).then(repasarVinculosAlAbrir).then(sincronizarAlAbrir).then(iniciarAvisos);
+    // El repaso por malId va antes de sincronizar: así la sincronización ya usa los vínculos corregidos.
+    void dormir(8000).then(repasarVinculosAlAbrir).then(repasarPorMalAlAbrir).then(sincronizarAlAbrir).then(iniciarAvisos);
     void (async () => {
       try {
         await dormir(5000); // no competir con el arranque
@@ -82,7 +85,9 @@
         await crearEmparejador({
           pendientes: pendientesEmparejar,
           emparejar: async (p) => {
-            const r = await asegurarVinculo({ aid: p.aid, slug: p.slug, titulo: p.titulo });
+            // El malId sale de la caché de episodios o de la fuente con prioridad baja; sin él, solo por título.
+            const malId = await malIdDeSerie(p.slug);
+            const r = await asegurarVinculo({ aid: p.aid, slug: p.slug, titulo: p.titulo }, { malId: malId ?? null });
             return r.actual ? 'ok' : 'error';
           },
           pausa: dormir,
