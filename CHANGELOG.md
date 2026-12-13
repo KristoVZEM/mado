@@ -10,6 +10,26 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.18.0 — 2026-12-13
+
+Mado avisa en unos segundos si tu proveedor de internet bloquea la web de episodios, y los avisos salen en tarjetas
+flotantes.
+
+### Nuevo
+
+- **Aviso de bloqueo del proveedor.** Si la web de episodios no contesta pero el resto de internet sí, Mado lo dice en
+  unos segundos: «Posible bloqueo de tu proveedor». En España pasa durante los partidos de fútbol y se levanta al
+  terminar. Antes solo decía que la web no respondía, y tardaba casi un minuto en decirlo.
+
+### Cambia
+
+- **Los avisos salen en tarjetas flotantes** en la esquina inferior derecha, más cortas, y ya no empujan la pantalla
+  hacia abajo. Si hay dos a la vez, se apilan. Nunca aparecen durante un episodio.
+- **El aviso de versión nueva también es una tarjeta,** con «Novedades», «Más tarde» y «Actualizar». Las novedades se
+  abren dentro de la tarjeta, y la descarga muestra una barra de progreso.
+- **Si no se puede conectar con la web de episodios, Mado deja de esperar mucho antes:** unos 17 segundos en vez de casi
+  un minuto.
+
 ## 0.17.0 — 2026-11-30
 
 Mado reconoce mucho mejor qué serie de AniList corresponde a cada una de la web de episodios.
