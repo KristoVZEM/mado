@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { check } from '@tauri-apps/plugin-updater';
 import Armazon from './Armazon.svelte';
+import { actualizacion } from './lib/actualizacion.svelte.ts';
 import { fuente } from './lib/fuente.svelte.ts';
 import { asentar } from './pruebas/vigilar.ts';
 
@@ -10,6 +11,7 @@ const vacio = createRawSnippet(() => ({ render: () => '<div class="pantalla"></d
 
 beforeEach(() => {
   Object.assign(fuente, { causa: null, descartado: false, probando: false });
+  Object.assign(actualizacion, { estado: 'inactivo', version: '', porcentaje: null, descartado: false, mensaje: '', notas: null });
   vi.mocked(check).mockClear();
 });
 
@@ -55,5 +57,16 @@ describe('aviso de la fuente en el armazón', () => {
     render(Armazon, { props: { children: vacio } });
     await fireEvent.click(screen.getByRole('button', { name: 'Cerrar el aviso' }));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('con versión nueva y la fuente caída, las dos tarjetas van juntas en la pila flotante, fuera del contenido', () => {
+    Object.assign(actualizacion, { estado: 'disponible', version: '0.18.0', descartado: false, notas: null });
+    fuente.causa = 'bloqueo';
+    const { container } = render(Armazon, { props: { children: vacio } });
+    const pila = container.querySelector('.pila-avisos')!;
+    expect(pila.querySelectorAll('.tarjeta-aviso')).toHaveLength(2);
+    expect(pila.textContent).toContain('Mado 0.18.0 está lista');
+    expect(pila.textContent).toContain('Posible bloqueo de tu proveedor');
+    expect(container.querySelector('.contenido .tarjeta-aviso')).toBeNull();
   });
 });

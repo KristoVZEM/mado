@@ -42,13 +42,29 @@
     {/each}
   </nav>
   <div class="contenido">
-    <AvisoActualizacion />
     {@render children()}
   </div>
-  <AvisoFuente />
+  <!-- Pila de avisos globales: tarjetas flotantes en la esquina, una encima de otra si coinciden. -->
+  <div class="pila-avisos">
+    <AvisoActualizacion />
+    <AvisoFuente />
+  </div>
 </div>
 
 <style>
+  /* Fija abajo a la derecha. Por encima del contenido y de la cabecera; por debajo de los menús desplegables (30). El hueco
+     entre tarjetas no recoge clics: solo las tarjetas (`pointer-events: auto` en app.css). */
+  .pila-avisos {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 25;
+    width: min(360px, calc(100vw - 32px));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    pointer-events: none;
+  }
   .armazon {
     min-height: 100vh;
     background: var(--fondo);

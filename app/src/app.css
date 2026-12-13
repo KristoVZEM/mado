@@ -275,3 +275,75 @@ option {
     transition: none;
   }
 }
+
+/*
+ * Tarjetas flotantes de aviso (versión nueva, fuente). Se apilan en la esquina inferior derecha dentro de la pila del
+ * armazón: avisan sin empujar ni tapar la pantalla. Cuerpo con título y una línea; acciones abajo a la derecha.
+ */
+.tarjeta-aviso {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 8px;
+  padding: 14px 14px 12px 16px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-left: 3px solid var(--acento);
+  border-radius: var(--radio-grande);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  animation: tarjeta-aviso-entrar 200ms ease-out;
+}
+
+.tarjeta-aviso .cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tarjeta-aviso .detalle {
+  color: var(--texto-suave);
+  font-size: 0.875rem;
+}
+
+.tarjeta-aviso .cerrar {
+  align-self: start;
+  min-height: 0;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--texto-suave);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.tarjeta-aviso .cerrar:hover:not(:disabled) {
+  background: none;
+  color: var(--texto);
+}
+
+/* Las acciones (y lo que se despliega, como las novedades) ocupan toda la fila. */
+.tarjeta-aviso .acciones,
+.tarjeta-aviso .ancho {
+  grid-column: 1 / -1;
+}
+
+.tarjeta-aviso .acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@keyframes tarjeta-aviso-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tarjeta-aviso {
+    animation: none;
+  }
+}

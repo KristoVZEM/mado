@@ -4,7 +4,7 @@
   import { fuente, reintentarFuente } from '../fuente.svelte.ts';
   import { textoAvisoFuente } from '../fuente.ts';
 
-  /** Respuesta de «Buscar versión nueva»; si hay versión, ya la anuncia su propio aviso. */
+  /** Respuesta de «Buscar versión nueva»; si hay versión, ya la anuncia su propia tarjeta. */
   let notaVersion = $state('');
 
   async function buscarVersion() {
@@ -17,9 +17,9 @@
   const texto = $derived(fuente.causa ? textoAvisoFuente(fuente.causa) : null);
 </script>
 
-<!-- Tarjeta flotante en la esquina: avisa sin empujar ni tapar la pantalla, que sigue funcionando con lo guardado. -->
+<!-- Tarjeta de la pila de avisos del armazón (estilo `.tarjeta-aviso` en app.css). -->
 {#if texto && !fuente.descartado}
-  <div class="aviso-fuente" role="alert">
+  <div class="tarjeta-aviso" role="alert">
     <div class="cuerpo">
       <strong>{texto.titulo}</strong>
       <span class="detalle">{texto.detalle}</span>
@@ -38,63 +38,3 @@
     </div>
   </div>
 {/if}
-
-<style>
-  .aviso-fuente {
-    position: fixed;
-    right: 24px;
-    bottom: 24px;
-    /* Por encima del contenido y de la cabecera; por debajo de los menús desplegables (30). */
-    z-index: 25;
-    width: min(340px, calc(100vw - 32px));
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 10px 8px;
-    padding: 14px 14px 12px 16px;
-    background: var(--superficie);
-    border: 1px solid var(--borde);
-    border-left: 3px solid var(--acento);
-    border-radius: var(--radio-grande);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
-    animation: entrar 200ms ease-out;
-  }
-  .cuerpo {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .detalle {
-    color: var(--texto-suave);
-    font-size: 0.875rem;
-  }
-  .cerrar {
-    align-self: start;
-    min-height: 0;
-    padding: 0 6px;
-    border: 0;
-    background: none;
-    color: var(--texto-suave);
-    font-size: 1.125rem;
-    line-height: 1;
-  }
-  .cerrar:hover {
-    color: var(--texto);
-  }
-  .acciones {
-    grid-column: 1 / -1;
-    display: flex;
-    justify-content: flex-end;
-  }
-  @keyframes entrar {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .aviso-fuente {
-      animation: none;
-    }
-  }
-</style>
