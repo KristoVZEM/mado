@@ -18,7 +18,9 @@
   exige la aprobación del mantenedor cada vez que el flujo la usa. La cuenta del mantenedor tiene verificación en dos
   pasos.
 - Cada release se crea como borrador y la publica una persona después de revisarla. El instalador incluye una atestación
-  de procedencia que se puede comprobar con `gh attestation verify`, y un `SHA256SUMS`.
+  de procedencia que se puede comprobar con `gh attestation verify`, y la página de la release muestra la suma SHA-256 de
+  cada archivo. El flujo comprueba que las sumas del instalador y de su firma coinciden con las calculadas al
+  compilar.
 - El instalador no está firmado con un certificado de Windows (de pago), así que SmartScreen puede avisar al ejecutarlo.
 - Si sospechas que la clave de firma se ha comprometido, usa el aviso privado de más abajo.
 
