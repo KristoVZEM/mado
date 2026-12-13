@@ -61,19 +61,19 @@ export function registrarFallo(
   return { causa: nuevas.length >= SERIES_PARA_AVISO_CAMBIO ? 'cambio' : null, claves: nuevas };
 }
 
-const LOCAL = 'Biblioteca, Historial y Emisión siguen funcionando.';
-
-/** Texto del aviso que se ve en toda la app mientras la fuente no se puede usar. */
-export function textoAvisoFuente(causa: CausaFuente): string {
-  // Corto a propósito: el botón «Buscar versión nueva» ya dice qué hacer.
-  if (causa === 'cambio') return 'La fuente cambió y esta versión de Mado ya no la entiende.';
-  if (causa === 'bloqueo') {
-    return (
-      'Tu proveedor de internet parece estar bloqueando la fuente: el resto de internet sí responde. ' +
-      `En España pasa durante los partidos de fútbol y se levanta al terminar. ${LOCAL}`
-    );
+/**
+ * Texto de la tarjeta flotante que avisa mientras la fuente no se puede usar: un título y una línea. Corto a propósito:
+ * la tarjeta no tapa la pantalla, así que no hace falta decir que lo guardado sigue funcionando, y el botón dice qué hacer.
+ */
+export function textoAvisoFuente(causa: CausaFuente): { titulo: string; detalle: string } {
+  switch (causa) {
+    case 'cambio':
+      return { titulo: 'La fuente cambió', detalle: 'Esta versión de Mado ya no la entiende.' };
+    case 'bloqueo':
+      return { titulo: 'Posible bloqueo de tu proveedor', detalle: 'Suele pasar durante los partidos de fútbol.' };
+    case 'desafio':
+      return { titulo: 'La fuente pide un desafío de Cloudflare', detalle: 'Prueba a cambiar de red y reintenta.' };
+    case 'red':
+      return { titulo: 'La fuente no responde', detalle: 'Revisa la conexión o prueba con otra red.' };
   }
-  return causa === 'desafio'
-    ? `La fuente está pidiendo un desafío de Cloudflare. ${LOCAL} Prueba a cambiar de red y reintenta.`
-    : `La fuente no responde ahora. ${LOCAL} Revisa la conexión o prueba con otra red.`;
 }

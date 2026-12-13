@@ -101,8 +101,4 @@
   .aviso-actualizacion + :global(.pantalla) {
     padding-top: 24px;
   }
-  /* Con los dos avisos a la vez, el segundo no repite el hueco de la cabecera. */
-  .aviso-actualizacion + :global(.aviso-fuente) {
-    margin-top: 8px;
-  }
 </style>

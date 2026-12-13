@@ -60,10 +60,19 @@ test('un SinServidor solo es cambio de formato si todos sus servidores fallaron 
   }
 });
 
-test('el texto del cambio es corto y dice qué pasó y que hace falta otra versión', () => {
-  const t = textoAvisoFuente('cambio');
-  assert.equal(t, 'La fuente cambió y esta versión de Mado ya no la entiende.');
-  assert.ok(t.length <= 80, `demasiado largo: ${t.length}`);
+test('el texto del cambio dice qué pasó y que hace falta otra versión', () => {
+  assert.deepEqual(textoAvisoFuente('cambio'), {
+    titulo: 'La fuente cambió',
+    detalle: 'Esta versión de Mado ya no la entiende.',
+  });
+});
+
+test('todos los avisos son cortos: un título y una línea que caben en la tarjeta flotante', () => {
+  for (const causa of ['red', 'bloqueo', 'desafio', 'cambio'] as const) {
+    const { titulo, detalle } = textoAvisoFuente(causa);
+    assert.ok(titulo.length <= 40, `${causa}: título demasiado largo (${titulo.length})`);
+    assert.ok(detalle.length <= 50, `${causa}: detalle demasiado largo (${detalle.length})`);
+  }
 });
 
 test('un desafío y una falta de respuesta son bloqueos de la fuente; lo demás no', () => {
@@ -74,15 +83,12 @@ test('un desafío y una falta de respuesta son bloqueos de la fuente; lo demás 
   }
 });
 
-test('cada causa tiene su texto, que dice qué sigue funcionando y qué probar', () => {
+test('sin respuesta y desafío tienen su texto, y los dos dicen qué probar', () => {
   const red = textoAvisoFuente('red');
   const desafio = textoAvisoFuente('desafio');
-  assert.notEqual(red, desafio);
-  for (const t of [red, desafio]) {
-    assert.match(t, /Biblioteca, Historial y Emisión siguen funcionando/);
-    assert.match(t, /de red|otra red/);
-  }
-  assert.match(desafio, /Cloudflare/);
+  assert.notDeepEqual(red, desafio);
+  for (const t of [red, desafio]) assert.match(t.detalle, /de red|otra red/);
+  assert.match(desafio.titulo, /Cloudflare/);
 });
 
 test('solo un fallo de conexión (sin respuesta) puede ser un bloqueo del proveedor; un 5xx o un desafío no', () => {
@@ -102,12 +108,11 @@ test('con el bloqueo detectado, otro fallo de conexión lo mantiene; otro error 
   assert.equal(sigueBloqueada(null, new SinConexion('x')), false);
 });
 
-test('el texto del bloqueo culpa al proveedor, explica cuándo pasa y dice qué sigue funcionando', () => {
-  const t = textoAvisoFuente('bloqueo');
-  assert.notEqual(t, textoAvisoFuente('red'));
-  assert.match(t, /proveedor de internet/);
-  assert.match(t, /partidos de fútbol/);
-  assert.match(t, /Biblioteca, Historial y Emisión siguen funcionando/);
+test('el texto del bloqueo apunta al proveedor y dice cuándo suele pasar', () => {
+  const { titulo, detalle } = textoAvisoFuente('bloqueo');
+  assert.notDeepEqual({ titulo, detalle }, textoAvisoFuente('red'));
+  assert.match(titulo, /proveedor/);
+  assert.match(detalle, /partidos de fútbol/);
   // Sin consejos para saltarse el bloqueo (VPN, proxy): el repo es público y la decisión fue no recomendarlo.
-  assert.doesNotMatch(t, /VPN|proxy/i);
+  assert.doesNotMatch(`${titulo} ${detalle}`, /VPN|proxy/i);
 });

@@ -18,7 +18,8 @@ describe('aviso de la fuente en el armazón', () => {
     fuente.causa = 'cambio';
     render(Armazon, { props: { children: vacio } });
     const aviso = screen.getByRole('alert');
-    expect(aviso.textContent).toMatch(/La fuente cambió y esta versión de Mado ya no la entiende/);
+    expect(aviso.textContent).toMatch(/La fuente cambió/);
+    expect(aviso.textContent).toMatch(/Esta versión de Mado ya no la entiende/);
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
     await fireEvent.click(screen.getByRole('button', { name: 'Buscar versión nueva' }));
     await asentar();
@@ -44,7 +45,7 @@ describe('aviso de la fuente en el armazón', () => {
   it('con un bloqueo del proveedor lo dice y ofrece reintentar', () => {
     fuente.causa = 'bloqueo';
     render(Armazon, { props: { children: vacio } });
-    expect(screen.getByRole('alert').textContent).toMatch(/proveedor de internet parece estar bloqueando la fuente/);
+    expect(screen.getByRole('alert').textContent).toMatch(/Posible bloqueo de tu proveedor/);
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Buscar versión nueva' })).toBeNull();
   });
