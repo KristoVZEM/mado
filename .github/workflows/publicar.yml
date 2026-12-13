@@ -100,19 +100,30 @@ jobs:
           uploadUpdaterJson: true
           args: --bundles nsis --config src-tauri/tauri.release.conf.json
 
-      - name: Sumas de comprobación
-        working-directory: app/src-tauri/target/release/bundle/nsis
-        run: |
-          ls -la
-          sha256sum *-setup.exe *-setup.exe.sig > SHA256SUMS
-          cat SHA256SUMS
-
       - name: Atestación de procedencia del instalador
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
 
-      - name: Subir SHA256SUMS al borrador
+      - name: Comprobar que la subida llegó intacta
+        # GitHub calcula la suma SHA-256 de cada archivo que recibe y la enseña en la página de la release, así que no se
+        # publica un SHA256SUMS aparte. Aquí se compara con la suma calculada en esta máquina: si el instalador o su firma
+        # se dañaron al subir, el flujo falla y no hay nada que publicar. La etiqueta llega por una variable de entorno.
+        working-directory: app/src-tauri/target/release/bundle/nsis
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" app/src-tauri/target/release/bundle/nsis/SHA256SUMS --clobber
+          ETIQUETA: ${{ github.ref_name }}
+        run: |
+          remotas=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
+            --jq '.[] | select(.tag_name == env.ETIQUETA) | .assets[] | "\(.name) \(.digest)"')
+          fallos=0
+          for f in *-setup.exe *-setup.exe.sig; do
+            local_="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            remota=$(printf '%s\n' "$remotas" | awk -v n="$f" '$1 == n { print $2 }')
+            echo "$f  local=$local_  github=${remota:-(no está)}"
+            if [ "$local_" != "$remota" ]; then
+              echo "::error::$f: la suma que da GitHub no coincide con la calculada al compilar."
+              fallos=1
+            fi
+          done
+          exit $fallos

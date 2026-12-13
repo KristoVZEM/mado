@@ -195,8 +195,8 @@ Más detalle en [core/README.md](core/README.md) y [app/README.md](app/README.md
 
 Si prefieres no ejecutar un binario ajeno, compílalo tú mismo como se explica a continuación.
 
-Cada release trae un `SHA256SUMS` con la suma del instalador. Además, el instalador lleva una atestación de
-procedencia de GitHub, que permite comprobar que salió de este repositorio:
+La página de cada release muestra la suma SHA-256 de cada archivo, calculada por GitHub. Además, el instalador lleva
+una atestación de procedencia de GitHub, que permite comprobar que salió de este repositorio:
 
 ```
 gh attestation verify Mado_X.Y.Z_x64-setup.exe --repo KristoVZEM/mado
