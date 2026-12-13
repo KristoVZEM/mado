@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Desafio, FuenteCambio, SinRed, SinServidor } from '../../../core/src/errors.ts';
+import { Desafio, FuenteCambio, SinConexion, SinRed, SinServidor } from '../../../core/src/errors.ts';
 import {
   SERIES_PARA_AVISO_CAMBIO,
   causaDeFalloDeFuente,
   esCambioDeFormato,
+  puedeSerBloqueo,
   registrarFallo,
+  sigueBloqueada,
   textoAvisoFuente,
 } from './fuente.ts';
 
@@ -81,4 +83,31 @@ test('cada causa tiene su texto, que dice qué sigue funcionando y qué probar',
     assert.match(t, /de red|otra red/);
   }
   assert.match(desafio, /Cloudflare/);
+});
+
+test('solo un fallo de conexión (sin respuesta) puede ser un bloqueo del proveedor; un 5xx o un desafío no', () => {
+  assert.equal(puedeSerBloqueo(new SinConexion('tiempo agotado')), true);
+  for (const otro of [new SinRed('HTTP 502'), new Desafio('x'), new FuenteCambio('x'), new SinServidor('x', []), null]) {
+    assert.equal(puedeSerBloqueo(otro), false);
+  }
+  // Para la cuenta de fallos sigue siendo un fallo de red: el bloqueo se decide después, comprobando el resto de internet.
+  assert.equal(causaDeFalloDeFuente(new SinConexion('x')), 'red');
+});
+
+test('con el bloqueo detectado, otro fallo de conexión lo mantiene; otro error o sin bloqueo, no', () => {
+  assert.equal(sigueBloqueada('bloqueo', new SinConexion('x')), true);
+  assert.equal(sigueBloqueada('bloqueo', new SinRed('HTTP 502')), false);
+  assert.equal(sigueBloqueada('bloqueo', new Desafio('x')), false);
+  assert.equal(sigueBloqueada('red', new SinConexion('x')), false);
+  assert.equal(sigueBloqueada(null, new SinConexion('x')), false);
+});
+
+test('el texto del bloqueo culpa al proveedor, explica cuándo pasa y dice qué sigue funcionando', () => {
+  const t = textoAvisoFuente('bloqueo');
+  assert.notEqual(t, textoAvisoFuente('red'));
+  assert.match(t, /proveedor de internet/);
+  assert.match(t, /partidos de fútbol/);
+  assert.match(t, /Biblioteca, Historial y Emisión siguen funcionando/);
+  // Sin consejos para saltarse el bloqueo (VPN, proxy): el repo es público y la decisión fue no recomendarlo.
+  assert.doesNotMatch(t, /VPN|proxy/i);
 });

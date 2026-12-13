@@ -41,6 +41,14 @@ describe('aviso de la fuente en el armazón', () => {
     expect(screen.queryByRole('button', { name: 'Buscar versión nueva' })).toBeNull();
   });
 
+  it('con un bloqueo del proveedor lo dice y ofrece reintentar', () => {
+    fuente.causa = 'bloqueo';
+    render(Armazon, { props: { children: vacio } });
+    expect(screen.getByRole('alert').textContent).toMatch(/proveedor de internet parece estar bloqueando la fuente/);
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Buscar versión nueva' })).toBeNull();
+  });
+
   it('la × cierra el aviso', async () => {
     fuente.causa = 'cambio';
     render(Armazon, { props: { children: vacio } });

@@ -1,4 +1,4 @@
-import { Desafio, FuenteCambio, SinRed } from './errors.ts';
+import { Desafio, FuenteCambio, SinConexion, SinRed } from './errors.ts';
 
 export const BASE = 'https://animeav1.com';
 export const UA =
@@ -127,7 +127,7 @@ export function createHttp(opts: HttpOptions = {}): HttpConPrioridad {
         const err =
           e instanceof SinRed
             ? e
-            : new SinRed(`sin respuesta de ${sinQuery(url)}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+            : new SinConexion(`sin respuesta de ${sinQuery(url)}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
         if (intento >= retries) throw err;
         await sleep(backoffMs * 2 ** intento);
       }

@@ -5,6 +5,14 @@ export class SinRed extends Error {
   name = 'SinRed';
 }
 
+/**
+ * Un `SinRed` en el que ni siquiera llegó una respuesta HTTP: tiempo agotado, conexión rechazada o cortada. Distinguirlo
+ * de un 5xx (el servidor contestó, aunque mal) permite sospechar de un bloqueo de la red si el resto de internet responde.
+ */
+export class SinConexion extends SinRed {
+  name = 'SinConexion';
+}
+
 /** Cloudflare pide un desafío. No se intenta evadir: la interfaz entra en modo degradado. */
 export class Desafio extends Error {
   name = 'Desafio';

@@ -1,5 +1,8 @@
-import { causaDeFalloDeFuente, registrarFallo, type CausaFuente } from './fuente.ts';
+import { fetch as fetchDeTauri } from '@tauri-apps/plugin-http';
+import { limitadorAnilist } from './anilistCliente.ts';
+import { causaDeFalloDeFuente, puedeSerBloqueo, registrarFallo, sigueBloqueada, type CausaFuente } from './fuente.ts';
 import { fuentes } from './fuentes.ts';
+import { respondeInternet } from './sondaRed.ts';
 
 /** Estado de la fuente para el aviso global. `causa` es `null` mientras todo va bien. */
 export const fuente = $state<{ causa: CausaFuente | null; descartado: boolean; probando: boolean }>({
@@ -11,18 +14,49 @@ export const fuente = $state<{ causa: CausaFuente | null; descartado: boolean; p
 /** Series (o `busqueda`/`catalogo`) que fallaron por formato desde el último acierto de la fuente. */
 let fallosDeFormato: readonly string[] = [];
 
+/** ¿Responde el resto de internet? Pasa por el limitador de AniList, que es a quien pregunta. */
+const hayInternet = () =>
+  respondeInternet({ fetch: fetchDeTauri as typeof fetch, esperarTurno: () => limitadorAnilist.esperar() });
+
+const NOTA_BLOQUEO = 'fuente: no contesta pero AniList sí; probable bloqueo del proveedor de internet';
+
+let sondeando = false;
+
+/**
+ * La fuente no llegó a contestar: si el resto de internet sí, el aviso pasa de «no responde» a «bloqueo del proveedor».
+ * Una sola comprobación a la vez; mientras dura, el aviso ya dice «no responde».
+ */
+async function comprobarBloqueo(): Promise<void> {
+  if (sondeando) return;
+  sondeando = true;
+  try {
+    const conInternet = await hayInternet();
+    // Mientras se preguntaba, la fuente pudo volver o fallar por otra cosa: solo se cambia un «no responde».
+    if (conInternet && fuente.causa === 'red') {
+      fuente.causa = 'bloqueo';
+      fuente.descartado = false;
+      console.warn(NOTA_BLOQUEO);
+    }
+  } finally {
+    sondeando = false;
+  }
+}
+
 /**
  * Una pantalla encontró un error al pedir algo a la fuente. Red y desafío avisan al momento; un cambio de formato solo
  * cuando falla en varias series seguidas (`registrarFallo`). `clave` es lo que se pidió: el `slug` de la serie,
- * `busqueda` o `catalogo`. Otros errores se ignoran.
+ * `busqueda` o `catalogo`. Otros errores se ignoran. Si la fuente no llegó a contestar, se mira después si el resto de
+ * internet sí (`comprobarBloqueo`).
  */
 export function avisarFalloDeFuente(e: unknown, clave?: string): void {
+  if (sigueBloqueada(fuente.causa, e)) return;
   const r = registrarFallo(fallosDeFormato, e, clave);
   fallosDeFormato = r.claves;
   if (r.causa === null || r.causa === fuente.causa) return;
   fuente.causa = r.causa;
   // Una causa nueva se enseña aunque se cerrara el aviso de la anterior.
   fuente.descartado = false;
+  if (r.causa === 'red' && puedeSerBloqueo(e)) void comprobarBloqueo();
 }
 
 /** Una petición a la fuente salió bien: el aviso se quita, la cuenta de fallos de formato vuelve a cero. */
@@ -32,15 +66,23 @@ export function fuenteRecuperada(): void {
   fallosDeFormato = [];
 }
 
-/** Botón «Reintentar»: una búsqueda corta. Si la fuente contesta (aunque sea con otro error), ya no está bloqueada. */
+/**
+ * Botón «Reintentar»: una búsqueda corta. Si la fuente contesta (aunque sea con otro error), ya no está bloqueada. Si
+ * sigue sin contestar, se vuelve a mirar el resto de internet: el aviso dice lo que pasa ahora, no lo de antes.
+ */
 export async function reintentarFuente(): Promise<void> {
   fuente.probando = true;
   try {
     await fuentes.buscar('one piece');
     fuenteRecuperada();
   } catch (e) {
-    if (causaDeFalloDeFuente(e)) fuente.causa = causaDeFalloDeFuente(e);
-    else fuenteRecuperada();
+    const causa = causaDeFalloDeFuente(e);
+    if (!causa) fuenteRecuperada();
+    else if (puedeSerBloqueo(e)) {
+      const bloqueo = await hayInternet();
+      if (bloqueo && fuente.causa !== 'bloqueo') console.warn(NOTA_BLOQUEO);
+      fuente.causa = bloqueo ? 'bloqueo' : 'red';
+    } else fuente.causa = causa;
   } finally {
     fuente.probando = false;
   }

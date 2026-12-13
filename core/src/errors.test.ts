@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SinRed, Desafio, SinServidor, FuenteCambio } from './errors.ts';
+import { SinConexion, SinRed, Desafio, SinServidor, FuenteCambio } from './errors.ts';
 
 test('cada error es un Error con su propia clase y nombre', () => {
   const casos = [
     [new SinRed('x'), SinRed, 'SinRed'],
+    [new SinConexion('x'), SinConexion, 'SinConexion'],
     [new Desafio('x'), Desafio, 'Desafio'],
     [new FuenteCambio('x'), FuenteCambio, 'FuenteCambio'],
     [new SinServidor('x'), SinServidor, 'SinServidor'],
@@ -20,6 +21,11 @@ test('cada error es un Error con su propia clase y nombre', () => {
 test('las clases no se confunden entre sí', () => {
   assert.equal(new SinRed('x') instanceof Desafio, false);
   assert.equal(new FuenteCambio('x') instanceof SinRed, false);
+});
+
+test('SinConexion es un SinRed (todo lo que trata SinRed lo cubre), pero no al revés', () => {
+  assert.ok(new SinConexion('x') instanceof SinRed);
+  assert.equal(new SinRed('x') instanceof SinConexion, false);
 });
 
 test('SinServidor guarda las causas y SinRed la causa original', () => {

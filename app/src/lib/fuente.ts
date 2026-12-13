@@ -1,16 +1,34 @@
-import { Desafio, FuenteCambio, SinRed, SinServidor } from '../../../core/src/errors.ts';
+import { Desafio, FuenteCambio, SinConexion, SinRed, SinServidor } from '../../../core/src/errors.ts';
 
 /**
- * Por qué la fuente (animeav1) no se puede usar ahora: no responde, Cloudflare pide un desafío, o su formato cambió y
- * esta versión de la app ya no lo entiende.
+ * Por qué la fuente (animeav1) no se puede usar ahora: no responde, no responde ella pero el resto de internet sí (un
+ * bloqueo del proveedor), Cloudflare pide un desafío, o su formato cambió y esta versión de la app ya no lo entiende.
  */
-export type CausaFuente = 'red' | 'desafio' | 'cambio';
+export type CausaFuente = 'red' | 'bloqueo' | 'desafio' | 'cambio';
 
-/** `null` si el error no es un bloqueo de la fuente (un cambio de formato no lo es: ese se cuenta con `registrarFallo`). */
-export function causaDeFalloDeFuente(e: unknown): Exclude<CausaFuente, 'cambio'> | null {
+/**
+ * `null` si el error no es un bloqueo de la fuente (un cambio de formato no lo es: ese se cuenta con `registrarFallo`).
+ * Nunca devuelve `bloqueo`: para eso hace falta comprobar que el resto de internet responde (`puedeSerBloqueo`).
+ */
+export function causaDeFalloDeFuente(e: unknown): 'red' | 'desafio' | null {
   if (e instanceof Desafio) return 'desafio';
   if (e instanceof SinRed) return 'red';
   return null;
+}
+
+/**
+ * La fuente no llegó a contestar (tiempo agotado o conexión cortada), no contestó mal. Si además el resto de internet
+ * responde, lo probable es que el proveedor esté cortando el acceso a su dirección: en España pasa durante los partidos
+ * de fútbol, cuando se bloquean direcciones de Cloudflare que comparten muchas webs. Un 5xx no cuenta: ahí el servidor
+ * respondió.
+ */
+export function puedeSerBloqueo(e: unknown): boolean {
+  return e instanceof SinConexion;
+}
+
+/** Con el bloqueo ya detectado, otro fallo de conexión no lo rebaja a «no responde» (ni hace falta comprobarlo otra vez). */
+export function sigueBloqueada(actual: CausaFuente | null, e: unknown): boolean {
+  return actual === 'bloqueo' && puedeSerBloqueo(e);
 }
 
 /**
@@ -49,6 +67,12 @@ const LOCAL = 'Biblioteca, Historial y Emisión siguen funcionando.';
 export function textoAvisoFuente(causa: CausaFuente): string {
   // Corto a propósito: el botón «Buscar versión nueva» ya dice qué hacer.
   if (causa === 'cambio') return 'La fuente cambió y esta versión de Mado ya no la entiende.';
+  if (causa === 'bloqueo') {
+    return (
+      'Tu proveedor de internet parece estar bloqueando la fuente: el resto de internet sí responde. ' +
+      `En España pasa durante los partidos de fútbol y se levanta al terminar. ${LOCAL}`
+    );
+  }
   return causa === 'desafio'
     ? `La fuente está pidiendo un desafío de Cloudflare. ${LOCAL} Prueba a cambiar de red y reintenta.`
     : `La fuente no responde ahora. ${LOCAL} Revisa la conexión o prueba con otra red.`;
