@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { fetch as fetchDeTauri } from '@tauri-apps/plugin-http';
 import { createHttp, crearFuentes } from '../../../core/src/index.ts';
 import { ajustes } from './ajustes.svelte.ts';
+import { conTopeDeConexion } from './conexion.ts';
 import { esperaMs } from './datosAjustes.ts';
 
 /**
@@ -9,9 +10,16 @@ import { esperaMs } from './datosAjustes.ts';
  * (cortesía con la fuente). MP4Upload se resuelve cargando el embed en un WebView oculto (comando `resolve_webview`).
  */
 const http = createHttp({
-  fetch: fetchDeTauri as typeof fetch,
+  // Con tope de conexión: si el proveedor bloquea la fuente, cada intento falla en segundos (ver `conexion.ts`).
+  fetch: conTopeDeConexion(fetchDeTauri),
   // La espera se lee en cada petición: cambiarla en Ajustes vale desde la siguiente.
   timeoutMs: () => esperaMs(ajustes.espera),
+  // Con el primer intento sin conexión de algo que pidió el usuario, se pregunta ya a AniList, mientras siguen los
+  // reintentos: el aviso de bloqueo sale en segundos. Las tareas de fondo no avisan. Importación diferida porque
+  // `fuente.svelte.ts` usa este módulo.
+  alFallarIntento: (e, prioridad) => {
+    if (prioridad === 'alta') void import('./fuente.svelte.ts').then((m) => m.sospecharBloqueo(e));
+  },
 });
 
 /** Lo que el usuario acaba de pedir (abrir una serie, reproducir, buscar): prioridad alta en la cola. */

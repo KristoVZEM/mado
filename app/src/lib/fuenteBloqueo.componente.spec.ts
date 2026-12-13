@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetch } from '@tauri-apps/plugin-http';
 import { SinConexion, SinRed } from '../../../core/src/errors.ts';
-import { avisarFalloDeFuente, fuente, fuenteRecuperada, reintentarFuente } from './fuente.svelte.ts';
+import { avisarFalloDeFuente, fuente, fuenteRecuperada, reintentarFuente, sospecharBloqueo } from './fuente.svelte.ts';
 import { fuentes } from './fuentes.ts';
 import { URL_SONDA } from './sondaRed.ts';
 
@@ -89,6 +89,52 @@ describe('bloqueo del proveedor', () => {
   it('Reintentar con la fuente de vuelta quita el aviso de bloqueo', async () => {
     fuente.causa = 'bloqueo';
     await reintentarFuente();
+    expect(fuente.causa).toBeNull();
+  });
+});
+
+describe('sospecha de bloqueo con el primer intento fallido (en paralelo con los reintentos)', () => {
+  it('sin aviso todavía, si AniList contesta sale ya la tarjeta de bloqueo', async () => {
+    sospecharBloqueo(new SinConexion('connect timeout'));
+    await vi.waitFor(() => expect(fuente.causa).toBe('bloqueo'));
+    expect(llamadasSonda()).toBe(1);
+  });
+
+  it('un intento que contestó con un 5xx no hace sospechar', async () => {
+    sospecharBloqueo(new SinRed('HTTP 502'));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fuente.causa).toBeNull();
+    expect(llamadasSonda()).toBe(0);
+  });
+
+  it('no pisa un desafío ni un cambio de formato, y con el bloqueo ya avisado no vuelve a preguntar', async () => {
+    for (const causa of ['desafio', 'cambio', 'bloqueo'] as const) {
+      fuente.causa = causa;
+      sospecharBloqueo(new SinConexion('x'));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(fuente.causa).toBe(causa);
+    }
+    expect(llamadasSonda()).toBe(0);
+  });
+
+  it('si el reintento sale bien mientras se pregunta a AniList, no aparece el aviso', async () => {
+    let contestar!: () => void;
+    fetchFalso.mockImplementation(
+      () => new Promise<Response>((r) => (contestar = () => r(new Response('{}', { status: 200 })))),
+    );
+    sospecharBloqueo(new SinConexion('x'));
+    await vi.waitFor(() => expect(llamadasSonda()).toBe(1));
+    fuenteRecuperada();
+    contestar();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fuente.causa).toBeNull();
+  });
+
+  it('si AniList tampoco contesta, no avisa todavía: lo hará el fallo final («no responde»)', async () => {
+    sinInternet();
+    sospecharBloqueo(new SinConexion('x'));
+    await vi.waitFor(() => expect(llamadasSonda()).toBe(1));
+    await new Promise((r) => setTimeout(r, 0));
     expect(fuente.causa).toBeNull();
   });
 });

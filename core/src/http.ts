@@ -21,6 +21,12 @@ export interface HttpOptions {
   retries?: number;
   /** Espera antes del reintento n: backoffMs * 2^n. */
   backoffMs?: number;
+  /**
+   * Cada intento que falla por red (también los que aún se van a reintentar), con la prioridad de la petición. Sirve
+   * para reaccionar antes de que se agoten los reintentos: por ejemplo, sospechar un bloqueo con el primer fallo de
+   * conexión. No debe lanzar; si lanza, se ignora.
+   */
+  alFallarIntento?: (e: SinRed, prioridad: Prioridad) => void;
 }
 
 /** Quita el query y el fragmento: una URL de vídeo puede llevar un token en el query que no debe llegar a los mensajes. */
@@ -128,6 +134,11 @@ export function createHttp(opts: HttpOptions = {}): HttpConPrioridad {
           e instanceof SinRed
             ? e
             : new SinConexion(`sin respuesta de ${sinQuery(url)}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+        try {
+          opts.alFallarIntento?.(err, prioridad);
+        } catch {
+          // Quien escucha no puede romper la petición.
+        }
         if (intento >= retries) throw err;
         await sleep(backoffMs * 2 ** intento);
       }

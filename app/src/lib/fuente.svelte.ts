@@ -22,17 +22,24 @@ const NOTA_BLOQUEO = 'fuente: no contesta pero AniList sí; probable bloqueo del
 
 let sondeando = false;
 
+/** Sube cada vez que la fuente contesta bien: una comprobación empezada antes ya no vale. */
+let recuperaciones = 0;
+
+/** Sin aviso, o con «no responde»: lo que el bloqueo puede sustituir. Un desafío o un cambio de formato mandan más. */
+const puedePasarABloqueo = () => fuente.causa === null || fuente.causa === 'red';
+
 /**
- * La fuente no llegó a contestar: si el resto de internet sí, el aviso pasa de «no responde» a «bloqueo del proveedor».
- * Una sola comprobación a la vez; mientras dura, el aviso ya dice «no responde».
+ * La fuente no llegó a contestar: si el resto de internet sí, el aviso pasa a «bloqueo del proveedor». Una sola
+ * comprobación a la vez.
  */
 async function comprobarBloqueo(): Promise<void> {
   if (sondeando) return;
   sondeando = true;
+  const antes = recuperaciones;
   try {
     const conInternet = await hayInternet();
-    // Mientras se preguntaba, la fuente pudo volver o fallar por otra cosa: solo se cambia un «no responde».
-    if (conInternet && fuente.causa === 'red') {
+    // Mientras se preguntaba, la fuente pudo volver (y ya no hay nada que avisar) o fallar por otra cosa.
+    if (conInternet && recuperaciones === antes && puedePasarABloqueo()) {
       fuente.causa = 'bloqueo';
       fuente.descartado = false;
       console.warn(NOTA_BLOQUEO);
@@ -40,6 +47,16 @@ async function comprobarBloqueo(): Promise<void> {
   } finally {
     sondeando = false;
   }
+}
+
+/**
+ * Un intento de algo que pidió el usuario no llegó a conectar con la fuente, aunque la petición aún se reintente: se
+ * pregunta ya a AniList, en paralelo con los reintentos, para avisar del bloqueo en segundos y no al agotarlos. Si la
+ * fuente acaba contestando, la pantalla llama a `fuenteRecuperada` y el aviso se va.
+ */
+export function sospecharBloqueo(e: unknown): void {
+  if (!puedeSerBloqueo(e) || !puedePasarABloqueo()) return;
+  void comprobarBloqueo();
 }
 
 /**
@@ -61,6 +78,7 @@ export function avisarFalloDeFuente(e: unknown, clave?: string): void {
 
 /** Una petición a la fuente salió bien: el aviso se quita, la cuenta de fallos de formato vuelve a cero. */
 export function fuenteRecuperada(): void {
+  recuperaciones++;
   fuente.causa = null;
   fuente.descartado = false;
   fallosDeFormato = [];

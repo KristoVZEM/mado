@@ -356,3 +356,58 @@ test('una petición de fondo que se reintenta conserva su prioridad en cada inte
   assert.equal(orden.filter((u) => u.endsWith('/fondo')).length, 2);
   assert.ok(orden.indexOf('https://x.test/alta') < orden.lastIndexOf('https://x.test/fondo'));
 });
+
+test('alFallarIntento avisa de cada intento fallido por red, también de los que se reintentan, con su prioridad', async () => {
+  const reloj = relojFalso();
+  const avisos: [string, string][] = [];
+  let llamadas = 0;
+  const http = createHttp({
+    ...reloj,
+    gapMs: 0,
+    retries: 2,
+    backoffMs: 0,
+    alFallarIntento: (e, prioridad) => avisos.push([e.name, prioridad]),
+    fetch: async () => {
+      llamadas++;
+      if (llamadas === 1) throw new TypeError('connect timeout');
+      if (llamadas === 2) return new Response('x', { status: 502 });
+      return new Response('ok');
+    },
+  });
+  const res = await http.conPrioridad('baja').get('https://x.test/');
+  assert.equal(res.status, 200);
+  // El primero no llegó a conectar (SinConexion); el segundo contestó con un 5xx (SinRed). El tercero salió bien.
+  assert.deepEqual(avisos, [
+    ['SinConexion', 'baja'],
+    ['SinRed', 'baja'],
+  ]);
+});
+
+test('alFallarIntento no avisa de un desafío, y si lanza no rompe la petición', async () => {
+  const reloj = relojFalso();
+  let avisos = 0;
+  const conDesafio = createHttp({
+    ...reloj,
+    gapMs: 0,
+    alFallarIntento: () => avisos++,
+    fetch: async () => new Response('x', { status: 403, headers: { server: 'cloudflare' } }),
+  });
+  await assert.rejects(conDesafio.get('https://x.test/'), Desafio);
+  assert.equal(avisos, 0);
+
+  let llamadas = 0;
+  const conOyenteRoto = createHttp({
+    ...reloj,
+    gapMs: 0,
+    retries: 1,
+    backoffMs: 0,
+    alFallarIntento: () => {
+      throw new Error('oyente roto');
+    },
+    fetch: async () => {
+      if (llamadas++ === 0) throw new TypeError('fallo de red');
+      return new Response('ok');
+    },
+  });
+  assert.equal((await conOyenteRoto.get('https://x.test/')).status, 200);
+});
