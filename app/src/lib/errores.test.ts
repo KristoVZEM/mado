@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mensajeDeError, textoDeError } from './errores.ts';
-import { Desafio, FuenteCambio, SinRed, SinServidor } from '../../../core/src/errors.ts';
+import { Desafio, FuenteCambio, SinConexion, SinRed, SinServidor } from '../../../core/src/errors.ts';
 
 test('cada error del núcleo tiene su propio mensaje, todos en español', () => {
   const mensajes = [
@@ -45,4 +45,15 @@ test('textoDeError usa el texto de un rechazo de invoke y traduce el resto', () 
 test('el desafío de Cloudflare y la falta de respuesta sugieren cambiar de red', () => {
   assert.match(mensajeDeError(new Desafio('x')), /cambiar de red/);
   assert.match(mensajeDeError(new SinRed('x')), /otra red/);
+});
+
+test('con el bloqueo del proveedor detectado, un fallo de conexión lo nombra en vez de pedir revisar la conexión', () => {
+  const bloqueo = mensajeDeError(new SinConexion('x'), 'bloqueo');
+  assert.equal(bloqueo, 'Sin respuesta de la fuente: posible bloqueo de tu proveedor.');
+  assert.doesNotMatch(bloqueo, /Revisa la conexión|otra red|VPN|proxy/i);
+  // Sin bloqueo detectado, o con un 5xx (el servidor contestó), el mensaje de siempre.
+  for (const causa of [undefined, null, 'red', 'desafio', 'cambio'] as const) {
+    assert.equal(mensajeDeError(new SinConexion('x'), causa), mensajeDeError(new SinRed('x')));
+  }
+  assert.equal(mensajeDeError(new SinRed('HTTP 502'), 'bloqueo'), mensajeDeError(new SinRed('x')));
 });

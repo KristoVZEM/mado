@@ -7,8 +7,7 @@
   import { entradasDe, nombreEstado } from '../lib/biblioteca.ts';
   import { MIN_BUSQUEDA, seriesDeBiblioteca } from '../lib/busquedaLocal.ts';
   import { listarBiblioteca, type EntradaBiblioteca } from '../lib/datos.ts';
-  import { mensajeDeError } from '../lib/errores.ts';
-  import { avisarFalloDeFuente, fuenteRecuperada } from '../lib/fuente.svelte.ts';
+  import { avisarFalloDeFuente, fuenteRecuperada, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
   import { fuentes } from '../lib/fuentes.ts';
   import { LISTADOS, sinRepetidos, tituloDe } from '../lib/listados.ts';
   import { abrir, nav } from '../lib/navegacion.svelte.ts';
@@ -85,7 +84,7 @@
     } catch (e) {
       if (numero !== ultimaBusqueda) return;
       console.error(e);
-      error = mensajeDeError(e);
+      error = mensajeDeFalloDeFuente(e);
       avisarFalloDeFuente(e, 'busqueda');
       nav.catalogo.resultados = [];
     } finally {
@@ -132,7 +131,7 @@
     });
     if (fallo !== undefined) {
       console.error(fallo);
-      errorListado = mensajeDeError(fallo);
+      errorListado = mensajeDeFalloDeFuente(fallo);
       avisarFalloDeFuente(fallo, 'catalogo');
     } else {
       fuenteRecuperada();
@@ -160,7 +159,7 @@
       fuenteRecuperada();
     } catch (e) {
       console.error(e);
-      errorListado = mensajeDeError(e);
+      errorListado = mensajeDeFalloDeFuente(e);
       avisarFalloDeFuente(e, 'catalogo');
     } finally {
       cargandoMas = false;

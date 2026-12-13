@@ -3,8 +3,8 @@
   import { abrir, irASeccion, marcaNavegacion, nav } from '../lib/navegacion.svelte.ts';
   import { alternarFavorito, estadoDatos, fijarEstado, listarBiblioteca, resumenesVinculados, type ResumenSerie } from '../lib/datos.ts';
   import { etiquetaNuevo } from '../lib/destacado.ts';
-  import { mensajeDeError, textoDeError } from '../lib/errores.ts';
-  import { avisarFalloDeFuente } from '../lib/fuente.svelte.ts';
+  import { textoDeError } from '../lib/errores.ts';
+  import { avisarFalloDeFuente, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
   import { avisarCambio } from '../lib/sync.svelte.ts';
   import { ajustes, asegurarAjustes, guardarAjusteSilencioso } from '../lib/ajustes.svelte.ts';
   import { nombreEstado, PESTANAS, pestanaVecina, type Pestana } from '../lib/biblioteca.ts';
@@ -231,7 +231,7 @@
       abrir({ tipo: 'reproducir', anime: { aid: e.aid, slug: e.slug, title: e.titulo }, ...r });
     } catch (err) {
       console.error(err);
-      aviso = mensajeDeError(err);
+      aviso = mensajeDeFalloDeFuente(err);
       avisarFalloDeFuente(err, e.slug);
     } finally {
       abriendo = null;

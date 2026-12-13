@@ -1,5 +1,6 @@
 import { fetch as fetchDeTauri } from '@tauri-apps/plugin-http';
 import { limitadorAnilist } from './anilistCliente.ts';
+import { mensajeDeError } from './errores.ts';
 import { causaDeFalloDeFuente, puedeSerBloqueo, registrarFallo, sigueBloqueada, type CausaFuente } from './fuente.ts';
 import { fuentes } from './fuentes.ts';
 import { respondeInternet } from './sondaRed.ts';
@@ -74,6 +75,15 @@ export function avisarFalloDeFuente(e: unknown, clave?: string): void {
   // Una causa nueva se enseña aunque se cerrara el aviso de la anterior.
   fuente.descartado = false;
   if (r.causa === 'red' && puedeSerBloqueo(e)) void comprobarBloqueo();
+}
+
+/**
+ * Mensaje de una pantalla para un fallo al pedir algo a la fuente: el de `mensajeDeError`, pero sin contradecir a la
+ * tarjeta cuando ya se detectó un bloqueo del proveedor (con la comprobación en paralelo, casi siempre antes de que la
+ * petición se rinda).
+ */
+export function mensajeDeFalloDeFuente(e: unknown): string {
+  return mensajeDeError(e, fuente.causa);
 }
 
 /** Una petición a la fuente salió bien: el aviso se quita, la cuenta de fallos de formato vuelve a cero. */
