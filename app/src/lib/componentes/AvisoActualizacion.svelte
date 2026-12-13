@@ -8,19 +8,15 @@
   const elementos = $derived(actualizacion.notas ? agruparListas(bloquesDeNotas(actualizacion.notas)) : []);
 </script>
 
-<!-- Aviso global de versión nueva. Vive en el armazón, que el Reproductor no usa: nunca aparece durante un episodio. -->
+<!-- Aviso de versión nueva: tarjeta de la pila de avisos del armazón (estilo `.tarjeta-aviso` en app.css). El armazón
+     no está en el Reproductor: nunca aparece durante un episodio. -->
 {#if actualizacion.estado === 'disponible' && !actualizacion.descartado}
-  <div class="aviso-actualizacion" role="status">
-    <span>{avisoDeVersion(actualizacion.version)}</span>
-    {#if elementos.length > 0}
-      <button aria-expanded={verNotas} aria-controls="novedades-version" onclick={() => (verNotas = !verNotas)}>Novedades</button>
-    {/if}
-    <button class="principal" onclick={() => instalarActualizacion()}>Actualizar</button>
-    <button onclick={aplazarActualizacion}>Más tarde</button>
+  <div class="tarjeta-aviso" role="status">
+    <div class="cuerpo"><strong>{avisoDeVersion(actualizacion.version)}</strong></div>
     {#if verNotas && elementos.length > 0}
       <!-- Texto plano: las notas vienen de un archivo remoto sin firmar y nunca se pintan como marcado. Sin `aria-live`
            propio para que abrirlas no las lea en voz alta de golpe. -->
-      <div class="novedades" id="novedades-version" aria-live="off">
+      <div class="novedades ancho" id="novedades-version" aria-live="off">
         {#each elementos as e, i (i)}
           {#if e.tipo === 'titulo'}
             <h3>{e.texto}</h3>
@@ -36,43 +32,50 @@
         {/each}
       </div>
     {/if}
+    <div class="acciones">
+      {#if elementos.length > 0}
+        <button aria-expanded={verNotas} aria-controls="novedades-version" onclick={() => (verNotas = !verNotas)}>Novedades</button>
+      {/if}
+      <button onclick={aplazarActualizacion}>Más tarde</button>
+      <button class="principal" onclick={() => instalarActualizacion()}>Actualizar</button>
+    </div>
   </div>
 {:else if actualizacion.estado === 'descargando'}
-  <div class="aviso-actualizacion" role="status">
-    <span>Descargando la actualización{actualizacion.porcentaje === null ? '…' : `: ${actualizacion.porcentaje} %`}</span>
+  <div class="tarjeta-aviso" role="status">
+    <div class="cuerpo">
+      <strong>Descargando la actualización</strong>
+      {#if actualizacion.porcentaje !== null}<span class="detalle">{actualizacion.porcentaje} %</span>{/if}
+    </div>
+    {#if actualizacion.porcentaje !== null}
+      <progress class="ancho" value={actualizacion.porcentaje} max="100" aria-hidden="true"></progress>
+    {/if}
   </div>
 {:else if actualizacion.estado === 'descargada'}
-  <div class="aviso-actualizacion" role="status">
-    <span>La actualización está descargada y lista para instalar.</span>
-    <button class="principal" onclick={() => instalarActualizacion()}>Instalar y reiniciar</button>
+  <div class="tarjeta-aviso" role="status">
+    <div class="cuerpo">
+      <strong>Actualización descargada</strong>
+      <span class="detalle">Lista para instalar.</span>
+    </div>
+    <div class="acciones">
+      <button class="principal" onclick={() => instalarActualizacion()}>Instalar y reiniciar</button>
+    </div>
   </div>
 {:else if actualizacion.estado === 'fallo'}
-  <div class="aviso-actualizacion" role="alert">
-    <span>{actualizacion.mensaje}</span>
-    <button class="principal" onclick={() => instalarActualizacion()}>Reintentar</button>
-    <button onclick={aplazarActualizacion}>Cerrar</button>
+  <div class="tarjeta-aviso" role="alert">
+    <div class="cuerpo">
+      <strong>No se pudo actualizar</strong>
+      <span class="detalle">{actualizacion.mensaje}</span>
+    </div>
+    <div class="acciones">
+      <button onclick={aplazarActualizacion}>Cerrar</button>
+      <button class="principal" onclick={() => instalarActualizacion()}>Reintentar</button>
+    </div>
   </div>
 {/if}
 
 <style>
-  .aviso-actualizacion {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin: 72px var(--margen) 0;
-    padding: 10px 14px;
-    background: var(--superficie);
-    border: 1px solid var(--borde);
-    border-left: 3px solid var(--acento);
-    border-radius: var(--radio);
-  }
-  .aviso-actualizacion span {
-    flex: 1;
-  }
-  /* Las novedades ocupan su propia fila, con tope de alto para no empujar toda la pantalla. */
+  /* Las novedades, con tope de alto para que la tarjeta no crezca hasta salirse de la ventana. */
   .novedades {
-    flex: 1 0 100%;
     max-height: 240px;
     overflow-y: auto;
     padding: 10px 2px 2px;
@@ -97,12 +100,8 @@
   .novedades li {
     margin: 2px 0;
   }
-  /* Con el aviso puesto, él ya deja el hueco de la cabecera. */
-  .aviso-actualizacion + :global(.pantalla) {
-    padding-top: 24px;
-  }
-  /* Con los dos avisos a la vez, el segundo no repite el hueco de la cabecera. */
-  .aviso-actualizacion + :global(.aviso-fuente) {
-    margin-top: 8px;
+  progress {
+    width: 100%;
+    height: 4px;
   }
 </style>

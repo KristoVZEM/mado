@@ -7,7 +7,7 @@
   import { imagenesTmdb } from '../lib/tmdbServicio.ts';
   import { fuentes } from '../lib/fuentes.ts';
   import { cargarEpisodios as cargarEpisodiosDeApp } from '../lib/episodiosApp.ts';
-  import { mensajeDeError, textoDeError } from '../lib/errores.ts';
+  import { textoDeError } from '../lib/errores.ts';
   import { abrir, buscarEnCatalogo, cerrarSuperior } from '../lib/navegacion.svelte.ts';
   import {
     alternarFavorito,
@@ -35,7 +35,7 @@
   import { nombreRelacion } from '../lib/relaciones.ts';
   import Menu from '../lib/componentes/Menu.svelte';
   import { ajustes, asegurarAjustes } from '../lib/ajustes.svelte.ts';
-  import { avisarFalloDeFuente, fuenteRecuperada } from '../lib/fuente.svelte.ts';
+  import { avisarFalloDeFuente, fuenteRecuperada, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
   import { ordenarEpisodios } from '../lib/ajustes.ts';
   import { idiomaGuardado } from '../lib/continuar.ts';
   import { completarSiTermino } from '../lib/completar.ts';
@@ -255,7 +255,7 @@
       fuenteRecuperada();
     } else {
       console.error(r.error);
-      error = r.ficha ? `Se muestra la última lista guardada. ${mensajeDeError(r.error)}` : mensajeDeError(r.error);
+      error = r.ficha ? `Se muestra la última lista guardada. ${mensajeDeFalloDeFuente(r.error)}` : mensajeDeFalloDeFuente(r.error);
       avisarFalloDeFuente(r.error, anime.slug);
     }
     cargando = false;

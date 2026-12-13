@@ -45,7 +45,7 @@ describe('AvisoActualizacion', () => {
     hayVersion(versionNueva([]));
     await buscarActualizacion(false);
     render(AvisoActualizacion);
-    expect(screen.getByRole('status').textContent).toContain('Mado 0.12.1 está lista.');
+    expect(screen.getByRole('status').textContent).toContain('Mado 0.12.1 está lista');
     expect(screen.getByRole('button', { name: 'Actualizar' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Más tarde' })).toBeTruthy();
   });

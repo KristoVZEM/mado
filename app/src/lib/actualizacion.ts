@@ -54,9 +54,12 @@ export function mensajeDeError(e: unknown): string {
 
 const VERSION_VALIDA = /^[0-9A-Za-z.+-]{1,32}$/;
 
-/** Aviso de versión nueva. La versión llega de un archivo remoto: si no parece una versión, no se muestra. */
+/**
+ * Título de la tarjeta de versión nueva (sin punto final: es un título). La versión llega de un archivo remoto: si no
+ * parece una versión, no se muestra.
+ */
 export function avisoDeVersion(version: string): string {
-  return VERSION_VALIDA.test(version) ? `Mado ${version} está lista.` : 'Hay una versión nueva de Mado.';
+  return VERSION_VALIDA.test(version) ? `Mado ${version} está lista` : 'Hay una versión nueva de Mado';
 }
 
 /** Porcentaje (entero, de 0 a 100) de la descarga; `null` si no se conoce el tamaño total. */

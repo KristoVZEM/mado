@@ -50,10 +50,10 @@ test('sin release publicada el mensaje es el de «al día», no el de un error',
 });
 
 test('el aviso nombra la versión; una versión rara no se cuela en la interfaz', () => {
-  assert.equal(avisoDeVersion('0.12.0'), 'Mado 0.12.0 está lista.');
-  assert.equal(avisoDeVersion('0.12.1-beta.2'), 'Mado 0.12.1-beta.2 está lista.');
+  assert.equal(avisoDeVersion('0.12.0'), 'Mado 0.12.0 está lista');
+  assert.equal(avisoDeVersion('0.12.1-beta.2'), 'Mado 0.12.1-beta.2 está lista');
   for (const rara of ['<img src=x onerror=alert(1)>', '', 'a'.repeat(40), '1.0 y más']) {
-    assert.equal(avisoDeVersion(rara), 'Hay una versión nueva de Mado.');
+    assert.equal(avisoDeVersion(rara), 'Hay una versión nueva de Mado');
   }
 });
 

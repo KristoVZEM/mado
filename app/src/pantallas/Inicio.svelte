@@ -31,7 +31,7 @@
   } from '../lib/destacado.ts';
   import { popularesDeInicio } from '../lib/popularesInicio.ts';
   import { mensajeDeError, textoDeError } from '../lib/errores.ts';
-  import { avisarFalloDeFuente } from '../lib/fuente.svelte.ts';
+  import { avisarFalloDeFuente, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
   import { prepararReproduccion } from '../lib/reanudar.ts';
   import { depsReanudar } from '../lib/reanudarApp.ts';
   import { precargarImagenes, urlsDeInicio } from '../lib/precargaInicio.ts';
@@ -194,7 +194,7 @@
       abrir({ tipo: 'reproducir', anime: { aid: p.aid, slug: p.slug, title: p.titulo }, ...r });
     } catch (e) {
       console.error(e);
-      error = mensajeDeError(e);
+      error = mensajeDeFalloDeFuente(e);
       avisarFalloDeFuente(e, p.slug);
     } finally {
       abriendo = null;

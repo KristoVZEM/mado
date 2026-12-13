@@ -1,10 +1,16 @@
-import { Desafio, FuenteCambio, SinRed, SinServidor } from '../../../core/src/errors.ts';
+import { Desafio, FuenteCambio, SinConexion, SinRed, SinServidor } from '../../../core/src/errors.ts';
+import type { CausaFuente } from './fuente.ts';
 
 /**
  * Mensaje legible para el usuario. No incluye el texto interno del error: puede llevar rutas o
  * tokens. El detalle va al registro de la app (donde se anota el error original).
+ * `causaFuente` es la del aviso de la fuente: con un bloqueo del proveedor ya detectado, un fallo de conexión no
+ * sugiere revisar la conexión, que está bien (lo contrario de lo que dice la tarjeta).
  */
-export function mensajeDeError(e: unknown): string {
+export function mensajeDeError(e: unknown, causaFuente?: CausaFuente | null): string {
+  if (e instanceof SinConexion && causaFuente === 'bloqueo') {
+    return 'Sin respuesta de la fuente: posible bloqueo de tu proveedor.';
+  }
   if (e instanceof SinRed) {
     return 'Sin respuesta de la fuente. Revisa la conexión o prueba con otra red.';
   }

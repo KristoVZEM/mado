@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertNoChallenge, createHttp, leerJson, UA } from './http.ts';
-import { Desafio, FuenteCambio, SinRed } from './errors.ts';
+import { Desafio, FuenteCambio, SinConexion, SinRed } from './errors.ts';
 
 test('una respuesta 200 pasa', () => {
   assert.doesNotThrow(() => assertNoChallenge(new Response('ok', { status: 200 })));
@@ -95,6 +95,8 @@ test('agota los reintentos y lanza SinRed con la causa original', async () => {
   });
   await assert.rejects(http.get('https://x.test/'), (e: unknown) => {
     assert.ok(e instanceof SinRed);
+    // No llegó ninguna respuesta: es un fallo de conexión, no un servidor que contesta mal.
+    assert.ok(e instanceof SinConexion);
     assert.equal(e.cause, original);
     return true;
   });
@@ -115,7 +117,12 @@ test('un 5xx sin Cloudflare se reintenta y acaba en SinRed', async () => {
       return new Response('x', { status: 502 });
     },
   });
-  await assert.rejects(http.get('https://x.test/'), SinRed);
+  await assert.rejects(http.get('https://x.test/'), (e: unknown) => {
+    assert.ok(e instanceof SinRed);
+    // El servidor contestó (aunque mal): no es un fallo de conexión.
+    assert.equal(e instanceof SinConexion, false);
+    return true;
+  });
   assert.equal(llamadas, 2);
 });
 
@@ -152,7 +159,7 @@ test('un 503 con server cloudflare se reintenta y acaba en SinRed', async () => 
   assert.equal(llamadas, 3);
 });
 
-test('el timeout aborta una petición que no responde y lanza SinRed', async () => {
+test('el timeout aborta una petición que no responde y lanza SinConexion', async () => {
   const reloj = relojFalso();
   const http = createHttp({
     ...reloj,
@@ -164,7 +171,7 @@ test('el timeout aborta una petición que no responde y lanza SinRed', async () 
         init!.signal!.addEventListener('abort', () => rechazar(init!.signal!.reason));
       }),
   });
-  await assert.rejects(http.get('https://x.test/'), SinRed);
+  await assert.rejects(http.get('https://x.test/'), SinConexion);
 });
 
 test('el timeout puede ser una función que se consulta en cada petición', async () => {
@@ -348,4 +355,59 @@ test('una petición de fondo que se reintenta conserva su prioridad en cada inte
   assert.equal(orden[0], 'https://x.test/fondo');
   assert.equal(orden.filter((u) => u.endsWith('/fondo')).length, 2);
   assert.ok(orden.indexOf('https://x.test/alta') < orden.lastIndexOf('https://x.test/fondo'));
+});
+
+test('alFallarIntento avisa de cada intento fallido por red, también de los que se reintentan, con su prioridad', async () => {
+  const reloj = relojFalso();
+  const avisos: [string, string][] = [];
+  let llamadas = 0;
+  const http = createHttp({
+    ...reloj,
+    gapMs: 0,
+    retries: 2,
+    backoffMs: 0,
+    alFallarIntento: (e, prioridad) => avisos.push([e.name, prioridad]),
+    fetch: async () => {
+      llamadas++;
+      if (llamadas === 1) throw new TypeError('connect timeout');
+      if (llamadas === 2) return new Response('x', { status: 502 });
+      return new Response('ok');
+    },
+  });
+  const res = await http.conPrioridad('baja').get('https://x.test/');
+  assert.equal(res.status, 200);
+  // El primero no llegó a conectar (SinConexion); el segundo contestó con un 5xx (SinRed). El tercero salió bien.
+  assert.deepEqual(avisos, [
+    ['SinConexion', 'baja'],
+    ['SinRed', 'baja'],
+  ]);
+});
+
+test('alFallarIntento no avisa de un desafío, y si lanza no rompe la petición', async () => {
+  const reloj = relojFalso();
+  let avisos = 0;
+  const conDesafio = createHttp({
+    ...reloj,
+    gapMs: 0,
+    alFallarIntento: () => avisos++,
+    fetch: async () => new Response('x', { status: 403, headers: { server: 'cloudflare' } }),
+  });
+  await assert.rejects(conDesafio.get('https://x.test/'), Desafio);
+  assert.equal(avisos, 0);
+
+  let llamadas = 0;
+  const conOyenteRoto = createHttp({
+    ...reloj,
+    gapMs: 0,
+    retries: 1,
+    backoffMs: 0,
+    alFallarIntento: () => {
+      throw new Error('oyente roto');
+    },
+    fetch: async () => {
+      if (llamadas++ === 0) throw new TypeError('fallo de red');
+      return new Response('ok');
+    },
+  });
+  assert.equal((await conOyenteRoto.get('https://x.test/')).status, 200);
 });
