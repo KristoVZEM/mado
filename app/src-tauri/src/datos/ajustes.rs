@@ -73,7 +73,7 @@ const CLAVE_SERVIDOR: &str = "servidor_ultimo";
 const CLAVE_CARPETA_RESPALDOS: &str = "carpeta_respaldos";
 
 /// Vacía, o una ruta absoluta de hasta 1024 caracteres sin caracteres de control.
-fn carpeta_valida(valor: &str) -> bool {
+pub(crate) fn carpeta_valida(valor: &str) -> bool {
     valor.is_empty()
         || (valor.chars().count() <= 1024 && !valor.chars().any(char::is_control) && std::path::Path::new(valor).is_absolute())
 }
