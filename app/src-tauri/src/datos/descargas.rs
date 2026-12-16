@@ -100,7 +100,10 @@ pub fn listar(conn: &Connection) -> Resultado<Vec<FilaDescarga>> {
     Ok(filas)
 }
 
-/// La que toca: primero la que estaba a medias, luego la pendiente más antigua.
+/// La que toca: la que esté `descargando` y, si no hay, la pendiente más antigua. Tras reiniciar la app no queda
+/// ninguna `descargando` (`reanudar_al_arrancar`). Dentro de una sesión, la activa que el servicio para por el
+/// streaming o por «pausar todo» vuelve a `pendiente` con su `orden`: sigue siendo la primera salvo que se reanude una
+/// más antigua.
 pub fn siguiente(conn: &Connection) -> Resultado<Option<FilaDescarga>> {
     Ok(conn
         .query_row(
@@ -174,8 +177,9 @@ pub fn carpetas_ajenas(conn: &Connection, aid: i64, raiz: &str) -> Resultado<Vec
     Ok(v)
 }
 
-/// Al abrir la app nada está bajando todavía: lo que quedó `descargando` vuelve a la cola (conserva lo hecho).
-pub fn pendientes_a_pausa(conn: &Connection) -> Resultado<()> {
+/// Al abrir la app (o tras restaurar una copia) nada está bajando todavía: lo que quedó `descargando` vuelve a
+/// `pendiente`, conservando lo hecho, y la cola lo retoma en su orden.
+pub fn reanudar_al_arrancar(conn: &Connection) -> Resultado<()> {
     conn.execute("UPDATE descargas SET estado = 'pendiente' WHERE estado = 'descargando'", [])?;
     Ok(())
 }
@@ -289,7 +293,7 @@ mod pruebas {
         let conn = abrir_en_memoria().unwrap();
         encolar(&conn, &[nueva(1, 1.0)], 0).unwrap();
         empezar(&conn, 1, 1.0, "HLS", None, None).unwrap();
-        pendientes_a_pausa(&conn).unwrap();
+        reanudar_al_arrancar(&conn).unwrap();
         assert_eq!(leer(&conn, 1, 1.0).unwrap().unwrap().estado, "pendiente");
     }
 

@@ -28,10 +28,21 @@ pub fn sanear(texto: &str) -> String {
     if s.is_empty() {
         return "Sin título".to_string();
     }
-    if RESERVADOS.iter().any(|r| r.eq_ignore_ascii_case(&s)) {
-        return format!("{s}_");
+    // Windows reserva el nombre aunque lleve extensión (`CON.2024`, `nul.txt`) y aunque haya espacios antes del punto:
+    // cuenta lo que va antes del primer `.`.
+    let fin_raiz = s.find('.').unwrap_or(s.len());
+    if RESERVADOS.iter().any(|r| r.eq_ignore_ascii_case(s[..fin_raiz].trim_end())) {
+        let con_marca = format!("{}_{}", &s[..fin_raiz], &s[fin_raiz..]);
+        let acotado: String = con_marca.chars().take(MAX_COMPONENTE).collect();
+        return acotado.trim_end_matches(['.', ' ']).to_string();
     }
     s
+}
+
+/// Un componente que Windows no reinterpreta: sin `:` (flujos alternativos de NTFS, unidades) ni punto o espacio final
+/// (Windows los quita al abrir, y el nombre en disco dejaría de coincidir con el de la fila).
+fn sin_trampas_de_windows(s: &str) -> bool {
+    !s.contains(':') && !s.ends_with(['.', ' '])
 }
 
 /// `3.0` → `03`, `100.0` → `100`, `12.5` → `12.5`, `12.1` → `12.1`. Nunca se rellena a 3 cifras: así no se mezclan
@@ -71,7 +82,7 @@ fn es_componente_simple(s: &str) -> bool {
 }
 
 /// `raiz\carpeta\archivo`, solo si `raiz` es absoluta, `carpeta` y `archivo` son un único componente normal (sin `..`,
-/// unidades ni separadores) y el archivo es `.mp4` o `.mp4.part`.
+/// unidades, separadores, `:` ni punto o espacio final) y el archivo es `.mp4` o `.mp4.part`.
 pub fn ruta_en_raiz(raiz: &Path, carpeta: &str, archivo: &str) -> Result<PathBuf, String> {
     if !raiz.is_absolute() {
         return Err("la carpeta de descargas no es una ruta absoluta".into());
@@ -80,7 +91,7 @@ pub fn ruta_en_raiz(raiz: &Path, carpeta: &str, archivo: &str) -> Result<PathBuf
     if !raiz.components().all(|c| matches!(c, Component::Prefix(_) | Component::RootDir | Component::Normal(_))) {
         return Err("la carpeta de descargas contiene componentes no válidos".into());
     }
-    if !es_componente_simple(carpeta) || !es_componente_simple(archivo) {
+    if ![carpeta, archivo].iter().all(|c| es_componente_simple(c) && sin_trampas_de_windows(c)) {
         return Err("ruta de descarga no válida".into());
     }
     let minus = archivo.to_ascii_lowercase();
@@ -117,6 +128,19 @@ mod pruebas {
         assert_eq!(sanear("進撃の巨人"), "進撃の巨人");
         assert_eq!(sanear(&"x".repeat(300)).chars().count(), MAX_COMPONENTE);
         assert_eq!(sanear(".."), "Sin título");
+    }
+
+    #[test]
+    fn sanear_cubre_reservados_con_extension() {
+        assert_eq!(sanear("CON.2024"), "CON_.2024");
+        assert_eq!(sanear("nul.txt"), "nul_.txt");
+        assert_eq!(sanear("Com1.a.b"), "Com1_.a.b");
+        assert_eq!(sanear("CON .x"), "CON _.x", "Windows ignora el espacio antes del punto");
+        assert_eq!(sanear("CONSOLE.txt"), "CONSOLE.txt");
+        assert_eq!(sanear("a.CON"), "a.CON", "solo cuenta lo que va antes del primer punto");
+        let largo = format!("CON.{}", "x".repeat(200));
+        assert!(sanear(&largo).starts_with("CON_."));
+        assert_eq!(sanear(&largo).chars().count(), MAX_COMPONENTE);
     }
 
     #[test]
@@ -167,6 +191,18 @@ mod pruebas {
         assert!(ruta_en_raiz(Path::new("relativa"), "Frieren", "x.mp4").is_err());
         assert!(ruta_en_raiz(Path::new("C:\\Videos\\..\\Windows"), "Frieren", "x.mp4").is_err());
         assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4.part").is_ok());
+    }
+
+    #[test]
+    fn ruta_en_raiz_rechaza_dos_puntos_y_punto_o_espacio_final() {
+        let raiz = Path::new("C:\\Videos\\Mado");
+        assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4:oculto").is_err(), "flujo alternativo de NTFS");
+        assert!(ruta_en_raiz(raiz, "Frieren", "x:y.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "Frie:ren", "x.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "Frieren.", "x.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "Frieren ", "x.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4 ").is_err());
+        assert!(ruta_en_raiz(raiz, "Frieren (2)", "Frieren (2) - 03 (DUB).mp4").is_ok());
     }
 
     #[test]
