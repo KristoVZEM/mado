@@ -1,6 +1,7 @@
 //! Descargas: cola persistente, motor HTTP y nombres de archivo. Ver `SPEC.md` (temporal) y `contexts/mado.md`.
 #![allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
 
+pub mod m3u8;
 pub mod nombres;
 
 use serde::{Deserialize, Serialize};
