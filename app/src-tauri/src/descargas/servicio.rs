@@ -81,7 +81,8 @@ pub enum Orden {
     ResolutorListo,
     /// `Err(motivo)` en snake_case, ya clasificado por la ventana.
     Resuelto { id: u64, resultado: Result<Resolucion, String> },
-    Restaurando(bool),
+    /// `resp` se contesta cuando la tarea activa ya paró y la fila quedó suelta (solo al empezar a restaurar).
+    Restaurando { activo: bool, resp: Option<oneshot::Sender<()>> },
     CarpetaCambiada,
 }
 
@@ -779,6 +780,8 @@ impl Servicio {
             }
             Orden::ResolutorListo => {
                 self.resolutor_listo = true;
+                // Una ventana recién montada nunca es el Reproductor: una recarga no deja la cola pausada.
+                self.streaming = false;
                 // Tras recargar la ventana: se repite la petición pendiente con el mismo `id`.
                 // Si la tarea ya dejó de esperarla (plazo agotado), no se repite.
                 if let Some((_, resp, p)) = &self.pendiente
@@ -786,6 +789,8 @@ impl Servicio {
                 {
                     self.emitir_resolver(p);
                 }
+                // La ventana recibe el estado actual al arrancar.
+                self.cambio();
             }
             Orden::Resuelto { id, resultado } => {
                 if self.pendiente.as_ref().is_some_and(|(p, _, _)| *p == id) {
@@ -796,7 +801,7 @@ impl Servicio {
                     log::info!("[descargas] respuesta de resolución descartada (id {id} sin petición)");
                 }
             }
-            Orden::Restaurando(b) => {
+            Orden::Restaurando { activo: b, resp } => {
                 self.restaurando = b;
                 if b {
                     self.parar(Causa::PausaCola).await;
@@ -804,6 +809,9 @@ impl Servicio {
                     log::error!("[descargas] no se pudo preparar la cola restaurada: {e}");
                 }
                 self.cambio();
+                if let Some(r) = resp {
+                    let _ = r.send(());
+                }
             }
             Orden::CarpetaCambiada => self.cambio(),
         }
@@ -829,7 +837,7 @@ impl Servicio {
         titulo: String,
         reemplazar: bool,
     ) -> Result<usize, String> {
-        let numeros: Vec<f64> = numeros.into_iter().map(|n| n + 0.0).collect();
+        let numeros = validar_numeros(numeros)?;
         if numeros.is_empty() {
             return Ok(0);
         }
@@ -1216,7 +1224,7 @@ async fn episodio(
                 continue;
             }
         };
-        // 4. La URL que entrega la ventana no se cree: se valida por host y servidor.
+        // 4. La URL que entrega la ventana no se cree: se valida por host y el tipo se decide por la URL.
         let (url, servidor) = validar_resuelta(&res.servidor, &res.url, &res.user_agent).map_err(|e| {
             log::warn!("[descargas] resolución rechazada: {e}");
             Accion::ErrorEpisodio(Motivo::FuenteCambio)
@@ -1426,6 +1434,15 @@ fn completar(c: &Comun, fila: &FilaDescarga, parcial: &Path, final_: &Path, byte
     })
 }
 
+/// Número de episodio pedido por la ventana: finito, no negativo y acotado. Normaliza -0.0 a 0.0. Se valida antes de
+/// nombrar archivos (`nombre_archivo` asume números válidos) para que un valor raro no tumbe el servicio.
+pub(crate) fn validar_numeros(numeros: Vec<f64>) -> Result<Vec<f64>, String> {
+    numeros
+        .into_iter()
+        .map(|n| if n.is_finite() && (0.0..=100_000.0).contains(&n) { Ok(n + 0.0) } else { Err("número de episodio inválido".to_string()) })
+        .collect()
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -1492,6 +1509,17 @@ mod pruebas {
         assert_eq!(tras_episodio(&error, Some(Causa::PausaEpisodio)), T::Error(Motivo::Servidor));
         assert_eq!(tras_episodio(&cola, Some(Causa::PausaEpisodio)), T::Pausada);
         assert_eq!(tras_episodio(&cola, Some(Causa::PausaCola)), T::PausarCola(Motivo::SinRed));
+    }
+
+    #[test]
+    fn validar_numeros_rechaza_lo_raro_y_normaliza_el_cero_negativo() {
+        for malo in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0, 100_000.5, 1e300] {
+            assert_eq!(validar_numeros(vec![1.0, malo]), Err("número de episodio inválido".to_string()), "{malo}");
+        }
+        let v = validar_numeros(vec![-0.0, 1.5, 100_000.0]).unwrap();
+        assert!(v[0].is_sign_positive() && v[0] == 0.0);
+        assert_eq!(&v[1..], [1.5, 100_000.0]);
+        assert_eq!(validar_numeros(vec![]), Ok(vec![]));
     }
 
     #[test]

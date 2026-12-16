@@ -419,9 +419,26 @@ pub fn restaurar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) ->
     use crate::descargas::{avisar, servicio::Orden};
     let dir = carpeta_de_datos(&app)?;
     // El servicio suelta la base y la cola mientras dura la restauración.
-    avisar(&app, Orden::Restaurando(true));
+    // Se espera (con plazo) a que la tarea activa pare y suelte la fila antes de tomar el cerrojo de la base.
+    let (tx, mut rx) = tokio::sync::oneshot::channel();
+    avisar(&app, Orden::Restaurando { activo: true, resp: Some(tx) });
+    // Sondeo en vez de `block_on`: este comando corre dentro del runtime asíncrono y `block_on` ahí entra en pánico.
+    let limite = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match rx.try_recv() {
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty) if std::time::Instant::now() < limite => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
+                log::warn!("[datos] la cola no confirmó su parada a tiempo; se restaura igualmente");
+                break;
+            }
+            // Contestó, o el servicio ya no existe: nada más que esperar.
+            _ => break,
+        }
+    }
     let resultado = restaurar_y_conservar_locales(&datos, &ruta, &dir);
-    avisar(&app, Orden::Restaurando(false));
+    avisar(&app, Orden::Restaurando { activo: false, resp: None });
     match resultado {
         Ok(previa) => {
             avisar(&app, Orden::CarpetaCambiada);
