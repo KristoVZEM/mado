@@ -58,6 +58,25 @@ test('cada clave de ajuste que usa la app la admite Rust', () => {
   assert.deepEqual(rechazadas, []);
 });
 
+test('la app nunca guarda las claves que solo escribe Rust', () => {
+  const rs = readFileSync(AJUSTES_RS, 'utf8');
+  const reservadas = [...rs.matchAll(/const CLAVE_(?:CARPETA_DESCARGAS|DESCARGAS_PAUSADAS): &str = "([a-z_]+)";/g)].map((m) => m[1]);
+  assert.equal(reservadas.length, 2, 'no encuentro las claves reservadas en ajustes.rs');
+  // Solo las llamadas que escriben: `leerAjuste` sí puede leerlas.
+  const escritura = /\b(?:guardarAjuste|guardarAjusteSilencioso)\(\s*(?:'([^']+)'|`([^`]+)`|([A-Z_][A-Z0-9_]*))/g;
+  const guardadas: Array<{ clave: string; archivo: string }> = [];
+  for (const f of archivos(RAIZ)) {
+    const texto = readFileSync(f, 'utf8');
+    const archivo = relative(RAIZ, f).split(sep).join('/');
+    for (const m of texto.matchAll(escritura)) {
+      let clave = m[1] ?? m[2];
+      if (m[3]) clave = texto.match(new RegExp(`const ${m[3]}\\s*=\\s*'([^']+)'`))?.[1];
+      if (clave && reservadas.includes(clave)) guardadas.push({ clave, archivo });
+    }
+  }
+  assert.deepEqual(guardadas, []);
+});
+
 test('la guarda ve las claves que se pasan con una constante', () => {
   assert.ok(usadas().some((u) => u.clave === 'inicio_populares' && u.archivo === 'lib/popularesInicio.ts'));
   assert.ok(usadas().some((u) => u.clave === 'anilist_agenda_cargada'));
