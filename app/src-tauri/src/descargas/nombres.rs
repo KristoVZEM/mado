@@ -34,14 +34,16 @@ pub fn sanear(texto: &str) -> String {
     s
 }
 
-/// `3.0` → `03`, `100.0` → `100`, `12.5` → `12.5`. Nunca se rellena a 3 cifras: así no se mezclan `05` y `005`.
+/// `3.0` → `03`, `100.0` → `100`, `12.5` → `12.5`, `12.1` → `12.1`. Nunca se rellena a 3 cifras: así no se mezclan
+/// `05` y `005`. Precondición: `numero` es finito y ≥ 0 (lo valida quien llama, p. ej. `datos::descargas::encolar`).
 pub fn numero_en_nombre(numero: f64) -> String {
-    if numero.fract() == 0.0 {
-        return format!("{:02}", numero as i64);
+    debug_assert!(numero.is_finite() && numero >= 0.0);
+    // Display de f64 da la forma más corta que vuelve a leer el mismo valor ("12.1", no "12.09999999999999964").
+    let texto = format!("{numero}");
+    match texto.split_once('.') {
+        Some((entero, decimales)) => format!("{entero:0>2}.{decimales}"),
+        None => format!("{texto:0>2}"),
     }
-    let entero = numero.trunc() as i64;
-    let decimales = format!("{}", numero.fract()); // "0.5", "0.25"
-    format!("{entero:02}{}", decimales.trim_start_matches('0'))
 }
 
 pub fn nombre_archivo(carpeta: &str, numero: f64, idioma: Idioma) -> String {
@@ -120,6 +122,9 @@ mod pruebas {
         assert_eq!(numero_en_nombre(1071.0), "1071");
         assert_eq!(numero_en_nombre(12.5), "12.5");
         assert_eq!(numero_en_nombre(7.25), "07.25");
+        assert_eq!(numero_en_nombre(12.1), "12.1");
+        assert_eq!(numero_en_nombre(7.1), "07.1");
+        assert_eq!(numero_en_nombre(0.3), "00.3");
     }
 
     #[test]
