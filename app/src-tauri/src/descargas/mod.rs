@@ -3,6 +3,7 @@
 
 pub mod m3u8;
 pub mod nombres;
+pub mod politica;
 
 use serde::{Deserialize, Serialize};
 
