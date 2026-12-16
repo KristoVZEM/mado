@@ -165,7 +165,8 @@ mod pruebas {
         assert!(ruta_en_raiz(raiz, "Frieren", "x.exe").is_err());
         assert!(ruta_en_raiz(raiz, "Frieren", "..\\x.mp4").is_err());
         assert!(ruta_en_raiz(Path::new("relativa"), "Frieren", "x.mp4").is_err());
-        assert!(ruta_en_raiz(Path::new("C:\\Videos\\..\\Windows"), "Frieren", "x.mp4").is_err());        assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4.part").is_ok());
+        assert!(ruta_en_raiz(Path::new("C:\\Videos\\..\\Windows"), "Frieren", "x.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4.part").is_ok());
     }
 
     #[test]

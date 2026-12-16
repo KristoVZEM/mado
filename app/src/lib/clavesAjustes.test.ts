@@ -69,7 +69,7 @@ test('la app nunca guarda las claves que solo escribe Rust', () => {
     const texto = readFileSync(f, 'utf8');
     const archivo = relative(RAIZ, f).split(sep).join('/');
     for (const m of texto.matchAll(escritura)) {
-      let clave = m[1] ?? m[2];
+      let clave: string | undefined = m[1] ?? m[2];
       if (m[3]) clave = texto.match(new RegExp(`const ${m[3]}\\s*=\\s*'([^']+)'`))?.[1];
       if (clave && reservadas.includes(clave)) guardadas.push({ clave, archivo });
     }
