@@ -1,0 +1,166 @@
+//! Nombres en disco: saneado para Windows, número del episodio y rutas que nunca salen de la raíz.
+
+use super::Idioma;
+use std::path::{Component, Path, PathBuf};
+
+pub const MAX_COMPONENTE: usize = 100;
+const RESERVADOS: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2",
+    "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// Un componente de ruta válido en Windows: sin `<>:"/\|?*` ni controles, espacios colapsados, sin punto ni espacio
+/// al final, sin nombres reservados y con longitud acotada.
+pub fn sanear(texto: &str) -> String {
+    let limpio: String = texto
+        .chars()
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let mut s = limpio.split_whitespace().collect::<Vec<_>>().join(" ");
+    s = s.chars().take(MAX_COMPONENTE).collect();
+    let s = s.trim_end_matches(['.', ' ']).to_string();
+    if s.is_empty() {
+        return "Sin título".to_string();
+    }
+    if RESERVADOS.iter().any(|r| r.eq_ignore_ascii_case(&s)) {
+        return format!("{s}_");
+    }
+    s
+}
+
+/// `3.0` → `03`, `100.0` → `100`, `12.5` → `12.5`. Nunca se rellena a 3 cifras: así no se mezclan `05` y `005`.
+pub fn numero_en_nombre(numero: f64) -> String {
+    if numero.fract() == 0.0 {
+        return format!("{:02}", numero as i64);
+    }
+    let entero = numero.trunc() as i64;
+    let decimales = format!("{}", numero.fract()); // "0.5", "0.25"
+    format!("{entero:02}{}", decimales.trim_start_matches('0'))
+}
+
+pub fn nombre_archivo(carpeta: &str, numero: f64, idioma: Idioma) -> String {
+    let dub = if idioma == Idioma::Dub { " (DUB)" } else { "" };
+    format!("{carpeta} - {}{dub}.mp4", numero_en_nombre(numero))
+}
+
+/// El título saneado, o con ` (2)`, ` (3)`… si `ocupada` dice que ese nombre ya es de otro.
+pub fn elegir_carpeta(titulo: &str, ocupada: impl Fn(&str) -> bool) -> String {
+    let base = sanear(titulo);
+    if !ocupada(&base) {
+        return base;
+    }
+    (2..)
+        .map(|n| format!("{base} ({n})"))
+        .find(|c| !ocupada(c))
+        .expect("rango infinito")
+}
+
+fn es_componente_simple(s: &str) -> bool {
+    let mut partes = Path::new(s).components();
+    matches!((partes.next(), partes.next()), (Some(Component::Normal(_)), None))
+}
+
+/// `raiz\carpeta\archivo`, solo si `raiz` es absoluta, `carpeta` y `archivo` son un único componente normal (sin `..`,
+/// unidades ni separadores) y el archivo es `.mp4` o `.mp4.part`.
+pub fn ruta_en_raiz(raiz: &Path, carpeta: &str, archivo: &str) -> Result<PathBuf, String> {
+    if !raiz.is_absolute() {
+        return Err("la carpeta de descargas no es una ruta absoluta".into());
+    }
+    if !es_componente_simple(carpeta) || !es_componente_simple(archivo) {
+        return Err("ruta de descarga no válida".into());
+    }
+    let minus = archivo.to_ascii_lowercase();
+    if !(minus.ends_with(".mp4") || minus.ends_with(".mp4.part")) {
+        return Err("solo se escriben archivos .mp4".into());
+    }
+    Ok(raiz.join(carpeta).join(archivo))
+}
+
+pub fn ruta_parcial(final_: &Path) -> PathBuf {
+    let mut s = final_.as_os_str().to_owned();
+    s.push(".part");
+    PathBuf::from(s)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn sanear_quita_lo_que_windows_no_admite() {
+        assert_eq!(
+            sanear("Re:Zero <kara> \"Hajimeru\" / Isekai?*|"),
+            "Re Zero kara Hajimeru Isekai"
+        );
+        assert_eq!(sanear("  Fin con punto... "), "Fin con punto");
+        assert_eq!(sanear("a\u{0007}b\tc"), "a b c");
+        assert_eq!(sanear("CON"), "CON_");
+        assert_eq!(sanear("lpt9"), "lpt9_");
+        assert_eq!(sanear("Console"), "Console");
+        assert_eq!(sanear(""), "Sin título");
+        assert_eq!(sanear("...."), "Sin título");
+        assert_eq!(sanear("進撃の巨人"), "進撃の巨人");
+        assert_eq!(sanear(&"x".repeat(300)).chars().count(), MAX_COMPONENTE);
+        assert_eq!(sanear(".."), "Sin título");
+    }
+
+    #[test]
+    fn numero_con_dos_cifras_minimo_sin_relleno_a_tres() {
+        assert_eq!(numero_en_nombre(3.0), "03");
+        assert_eq!(numero_en_nombre(0.0), "00");
+        assert_eq!(numero_en_nombre(99.0), "99");
+        assert_eq!(numero_en_nombre(100.0), "100");
+        assert_eq!(numero_en_nombre(1071.0), "1071");
+        assert_eq!(numero_en_nombre(12.5), "12.5");
+        assert_eq!(numero_en_nombre(7.25), "07.25");
+    }
+
+    #[test]
+    fn nombre_de_archivo_con_dub() {
+        assert_eq!(nombre_archivo("Frieren", 3.0, Idioma::Sub), "Frieren - 03.mp4");
+        assert_eq!(nombre_archivo("Frieren", 3.0, Idioma::Dub), "Frieren - 03 (DUB).mp4");
+    }
+
+    #[test]
+    fn elegir_carpeta_salta_las_ocupadas_sin_distinguir_mayusculas() {
+        let ocupadas = ["frieren", "Frieren (2)"];
+        let ocupada = |c: &str| ocupadas.iter().any(|o| o.eq_ignore_ascii_case(c));
+        assert_eq!(elegir_carpeta("Frieren", ocupada), "Frieren (3)");
+        assert_eq!(elegir_carpeta("Dandadan", ocupada), "Dandadan");
+    }
+
+    #[test]
+    fn ruta_en_raiz_acepta_lo_normal_y_unc() {
+        let r = ruta_en_raiz(Path::new("C:\\Videos\\Mado"), "Frieren", "Frieren - 03.mp4").unwrap();
+        assert_eq!(r, Path::new("C:\\Videos\\Mado\\Frieren\\Frieren - 03.mp4"));
+        let u = ruta_en_raiz(Path::new("\\\\nas\\anime"), "Frieren", "Frieren - 03.mp4").unwrap();
+        assert_eq!(u, Path::new("\\\\nas\\anime\\Frieren\\Frieren - 03.mp4"));
+    }
+
+    #[test]
+    fn ruta_en_raiz_rechaza_escapes_y_extensiones_raras() {
+        let raiz = Path::new("C:\\Videos\\Mado");
+        assert!(ruta_en_raiz(raiz, "..", "x.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "a\\..\\..", "x.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "C:\\Windows", "x.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "Frieren", "x.exe").is_err());
+        assert!(ruta_en_raiz(raiz, "Frieren", "..\\x.mp4").is_err());
+        assert!(ruta_en_raiz(Path::new("relativa"), "Frieren", "x.mp4").is_err());
+        assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4.part").is_ok());
+    }
+
+    #[test]
+    fn ruta_parcial_anade_part() {
+        assert_eq!(
+            ruta_parcial(Path::new("C:\\a\\b - 03.mp4")),
+            Path::new("C:\\a\\b - 03.mp4.part")
+        );
+    }
+}
