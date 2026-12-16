@@ -19,6 +19,9 @@ let fallosDeFormato: readonly string[] = [];
 const hayInternet = () =>
   respondeInternet({ fetch: fetchDeTauri as typeof fetch, esperarTurno: () => limitadorAnilist.esperar() });
 
+/** Lo mismo para quien resuelve fuera de esta pantalla (las descargas): ¿el fallo es de la fuente o de la red? */
+export const comprobarInternet = hayInternet;
+
 const NOTA_BLOQUEO = 'fuente: no contesta pero AniList sí; probable bloqueo del proveedor de internet';
 
 let sondeando = false;
