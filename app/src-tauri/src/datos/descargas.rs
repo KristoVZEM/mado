@@ -61,22 +61,30 @@ fn invalido<T>(m: &str) -> Resultado<T> {
 
 /// Encola las que no existan ya (clave `aid, numero`). Devuelve cuántas entraron.
 pub fn encolar(conn: &Connection, nuevas: &[NuevaDescarga], ahora_ms: i64) -> Resultado<usize> {
-    let mut orden: i64 = conn.query_row("SELECT COALESCE(MAX(orden), 0) FROM descargas", [], |f| f.get(0))?;
-    let mut entraron = 0;
-    for n in nuevas {
+    // `+ 0.0` convierte -0.0 en 0.0, para que no haya dos claves distintas para el mismo episodio.
+    let numeros: Vec<f64> = nuevas.iter().map(|n| n.numero + 0.0).collect();
+    for (n, numero) in nuevas.iter().zip(&numeros) {
         if n.idioma != "SUB" && n.idioma != "DUB" {
             return invalido("idioma: debe ser SUB o DUB");
         }
-        if !n.numero.is_finite() || n.numero < 0.0 {
+        if !numero.is_finite() || *numero < 0.0 {
             return invalido("número de episodio inválido");
         }
+    }
+    // Todo o nada: si una fila falla (CHECK, NOT NULL…) no se queda ninguna.
+    let tx = conn.unchecked_transaction()?;
+    let mut orden: i64 = tx.query_row("SELECT COALESCE(MAX(orden), 0) FROM descargas", [], |f| f.get(0))?;
+    let mut entraron = 0;
+    for (n, numero) in nuevas.iter().zip(&numeros) {
         orden += 1;
-        entraron += conn.execute(
-            "INSERT OR IGNORE INTO descargas (aid, numero, idioma, slug, titulo, raiz, carpeta, archivo, estado, orden, creada_en)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pendiente', ?9, ?10)",
-            params![n.aid, n.numero, n.idioma, n.slug, n.titulo, n.raiz, n.carpeta, n.archivo, orden, ahora_ms],
+        entraron += tx.execute(
+            "INSERT INTO descargas (aid, numero, idioma, slug, titulo, raiz, carpeta, archivo, estado, orden, creada_en)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pendiente', ?9, ?10)
+             ON CONFLICT(aid, numero) DO NOTHING",
+            params![n.aid, numero, n.idioma, n.slug, n.titulo, n.raiz, n.carpeta, n.archivo, orden, ahora_ms],
         )?;
     }
+    tx.commit()?;
     Ok(entraron)
 }
 
@@ -194,6 +202,38 @@ mod pruebas {
         assert_eq!(l.iter().map(|f| f.numero).collect::<Vec<_>>(), vec![1.0, 2.0, 3.0]);
         assert!(l.iter().all(|f| f.estado == "pendiente" && f.bytes == 0 && f.hechos == 0));
         assert!(l[0].orden < l[1].orden && l[1].orden < l[2].orden);
+    }
+
+    #[test]
+    fn encolar_es_atomico_y_valida_todo_antes_de_insertar() {
+        let conn = abrir_en_memoria().unwrap();
+        let mut mala = nueva(1, 2.0);
+        mala.idioma = "XX".into();
+        assert!(encolar(&conn, &[nueva(1, 1.0), mala], 10).is_err());
+        assert!(listar(&conn).unwrap().is_empty());
+        let mut sin_slug = nueva(1, 2.0);
+        sin_slug.slug = String::new();
+        assert!(encolar(&conn, &[nueva(1, 1.0), sin_slug], 10).is_err(), "un CHECK violado no se ignora");
+        assert!(listar(&conn).unwrap().is_empty(), "el fallo no deja filas a medias");
+    }
+
+    #[test]
+    fn encolar_guarda_el_cero_negativo_como_cero() {
+        let conn = abrir_en_memoria().unwrap();
+        assert_eq!(encolar(&conn, &[nueva(1, -0.0)], 10).unwrap(), 1);
+        let f = leer(&conn, 1, 0.0).unwrap().unwrap();
+        assert!(f.numero.is_sign_positive());
+    }
+
+    #[test]
+    fn los_motivos_de_politica_coinciden_con_los_de_la_tabla() {
+        use crate::descargas::politica::Motivo;
+        let todos = [
+            Motivo::SinRed, Motivo::Bloqueo, Motivo::FuenteCambio, Motivo::Servidor,
+            Motivo::Disco, Motivo::SinCarpeta, Motivo::SinServidor,
+        ];
+        assert_eq!(MOTIVOS.len(), todos.len());
+        assert!(todos.iter().all(|m| MOTIVOS.contains(&m.como_texto())));
     }
 
     #[test]
