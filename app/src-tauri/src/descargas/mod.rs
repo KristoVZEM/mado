@@ -3,6 +3,7 @@
 
 pub mod destino;
 pub mod m3u8;
+pub mod motor;
 pub mod nombres;
 pub mod politica;
 
