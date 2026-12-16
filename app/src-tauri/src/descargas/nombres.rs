@@ -37,6 +37,8 @@ pub fn sanear(texto: &str) -> String {
 /// `3.0` → `03`, `100.0` → `100`, `12.5` → `12.5`, `12.1` → `12.1`. Nunca se rellena a 3 cifras: así no se mezclan
 /// `05` y `005`. Precondición: `numero` es finito y ≥ 0 (lo valida quien llama, p. ej. `datos::descargas::encolar`).
 pub fn numero_en_nombre(numero: f64) -> String {
+    // `+ 0.0` convierte -0.0 en 0.0 (si no, saldría "-0").
+    let numero = numero + 0.0;
     debug_assert!(numero.is_finite() && numero >= 0.0);
     // Display de f64 da la forma más corta que vuelve a leer el mismo valor ("12.1", no "12.09999999999999964").
     let texto = format!("{numero}");
@@ -73,6 +75,10 @@ fn es_componente_simple(s: &str) -> bool {
 pub fn ruta_en_raiz(raiz: &Path, carpeta: &str, archivo: &str) -> Result<PathBuf, String> {
     if !raiz.is_absolute() {
         return Err("la carpeta de descargas no es una ruta absoluta".into());
+    }
+    // Ni `..` ni `.` en la raíz: solo prefijo, raíz y componentes normales.
+    if !raiz.components().all(|c| matches!(c, Component::Prefix(_) | Component::RootDir | Component::Normal(_))) {
+        return Err("la carpeta de descargas contiene componentes no válidos".into());
     }
     if !es_componente_simple(carpeta) || !es_componente_simple(archivo) {
         return Err("ruta de descarga no válida".into());
@@ -117,6 +123,7 @@ mod pruebas {
     fn numero_con_dos_cifras_minimo_sin_relleno_a_tres() {
         assert_eq!(numero_en_nombre(3.0), "03");
         assert_eq!(numero_en_nombre(0.0), "00");
+        assert_eq!(numero_en_nombre(-0.0), "00");
         assert_eq!(numero_en_nombre(99.0), "99");
         assert_eq!(numero_en_nombre(100.0), "100");
         assert_eq!(numero_en_nombre(1071.0), "1071");
@@ -158,7 +165,7 @@ mod pruebas {
         assert!(ruta_en_raiz(raiz, "Frieren", "x.exe").is_err());
         assert!(ruta_en_raiz(raiz, "Frieren", "..\\x.mp4").is_err());
         assert!(ruta_en_raiz(Path::new("relativa"), "Frieren", "x.mp4").is_err());
-        assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4.part").is_ok());
+        assert!(ruta_en_raiz(Path::new("C:\\Videos\\..\\Windows"), "Frieren", "x.mp4").is_err());        assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4.part").is_ok());
     }
 
     #[test]
