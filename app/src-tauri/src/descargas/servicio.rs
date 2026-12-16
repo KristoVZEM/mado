@@ -1240,7 +1240,7 @@ async fn episodio(
                 Servidor::Mp4Upload => (intento_mp4(c, fila, &motor, &url, &parcial, parada).await, false),
             };
             match r {
-                Ok(bytes) => return completar(c, fila, &parcial, &final_, bytes),
+                Ok(bytes) => return completar(c, fila, &parcial, &final_, bytes).await,
                 Err(f) => {
                     if avanzo {
                         intentos = 0;
@@ -1423,8 +1423,8 @@ async fn intento_mp4(c: &Comun, fila: &FilaDescarga, motor: &Motor, url: &Url, p
 }
 
 /// Renombra sin sobrescribir y marca `completa`.
-fn completar(c: &Comun, fila: &FilaDescarga, parcial: &Path, final_: &Path, bytes: u64) -> Result<(), Accion> {
-    terminar(parcial, final_).map_err(|f| {
+async fn completar(c: &Comun, fila: &FilaDescarga, parcial: &Path, final_: &Path, bytes: u64) -> Result<(), Accion> {
+    terminar(parcial, final_).await.map_err(|f| {
         log::warn!("[descargas] no se pudo renombrar el .part: {f:?}");
         Accion::PausarCola(Motivo::Disco)
     })?;

@@ -238,12 +238,42 @@ fn abrir_parcial(parcial: &Path, hechos: usize, bytes: u64) -> Result<File, Fall
     Ok(f)
 }
 
+const INTENTOS_RENOMBRAR: u32 = 3;
+const ESPERA_RENOMBRAR: Duration = Duration::from_millis(200);
+
 /// Renombra `.part` → `.mp4` sin sobrescribir (en Windows `fs::rename` reemplazaría el destino).
-pub fn terminar(parcial: &Path, final_: &Path) -> Result<(), Fallo> {
-    if final_.exists() {
-        return Err(Fallo::Disco("el archivo final ya existe".into()));
+pub async fn terminar(parcial: &Path, final_: &Path) -> Result<(), Fallo> {
+    terminar_con(parcial, final_, |a, b| std::fs::rename(a, b), ESPERA_RENOMBRAR).await
+}
+
+/// Un antivirus o el indexador pueden retener el archivo un instante en Windows (`PermissionDenied` o violación de
+/// uso compartido): se reintenta hasta `INTENTOS_RENOMBRAR` veces. Si el destino existe no se reintenta nunca.
+async fn terminar_con(
+    parcial: &Path,
+    final_: &Path,
+    mut renombrar: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+    espera: Duration,
+) -> Result<(), Fallo> {
+    let mut intento = 1;
+    loop {
+        if final_.exists() {
+            return Err(Fallo::Disco("el archivo final ya existe".into()));
+        }
+        match renombrar(parcial, final_) {
+            Ok(()) => return Ok(()),
+            Err(e) if intento < INTENTOS_RENOMBRAR && es_transitorio(&e) => {
+                log::info!("[descargas] renombrado retenido ({e}); intento {intento}");
+                intento += 1;
+                tokio::time::sleep(espera).await;
+            }
+            Err(e) => return Err(disco(e)),
+        }
     }
-    std::fs::rename(parcial, final_).map_err(disco)
+}
+
+fn es_transitorio(e: &std::io::Error) -> bool {
+    // 32 = ERROR_SHARING_VIOLATION, 5 = ERROR_ACCESS_DENIED.
+    e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 5))
 }
 
 #[cfg(test)]
@@ -488,11 +518,80 @@ mod pruebas {
         let (p, f) = (dir.0.join("a.mp4.part"), dir.0.join("a.mp4"));
         std::fs::write(&p, b"nuevo").unwrap();
         std::fs::write(&f, b"viejo").unwrap();
-        assert!(matches!(terminar(&p, &f), Err(Fallo::Disco(_))));
+        assert!(matches!(rt().block_on(terminar(&p, &f)), Err(Fallo::Disco(_))));
         assert_eq!(std::fs::read(&f).unwrap(), b"viejo");
         std::fs::remove_file(&f).unwrap();
-        terminar(&p, &f).unwrap();
+        rt().block_on(terminar(&p, &f)).unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"nuevo");
         assert!(!p.exists());
+    }
+
+    #[test]
+    fn terminar_reintenta_si_el_renombrado_esta_retenido_y_no_si_el_destino_existe() {
+        use std::io::{Error, ErrorKind};
+        let dir = tempdir::Carpeta::nueva();
+        let (p, f) = (dir.0.join("a.mp4.part"), dir.0.join("a.mp4"));
+        std::fs::write(&p, b"nuevo").unwrap();
+        let ms = Duration::from_millis(1);
+        // Dos fallos transitorios y luego éxito.
+        let mut llamadas = 0;
+        let r = rt().block_on(terminar_con(&p, &f, |a, b| {
+            llamadas += 1;
+            if llamadas < 3 { Err(Error::from(ErrorKind::PermissionDenied)) } else { std::fs::rename(a, b) }
+        }, ms));
+        assert_eq!((r, llamadas), (Ok(()), 3));
+        assert_eq!(std::fs::read(&f).unwrap(), b"nuevo");
+        // Siempre retenido: se rinde al tercer intento.
+        std::fs::remove_file(&f).unwrap();
+        std::fs::write(&p, b"nuevo").unwrap();
+        let mut llamadas = 0;
+        let r = rt().block_on(terminar_con(&p, &f, |_, _| { llamadas += 1; Err(Error::from(ErrorKind::PermissionDenied)) }, ms));
+        assert!(matches!(r, Err(Fallo::Disco(_))));
+        assert_eq!(llamadas, 3);
+        // Un error que no es transitorio no se reintenta.
+        let mut llamadas = 0;
+        let r = rt().block_on(terminar_con(&p, &f, |_, _| { llamadas += 1; Err(Error::from(ErrorKind::NotFound)) }, ms));
+        assert!(matches!(r, Err(Fallo::Disco(_))));
+        assert_eq!(llamadas, 1);
+        // Destino existente: falla sin llamar a renombrar.
+        std::fs::write(&f, b"viejo").unwrap();
+        let mut llamadas = 0;
+        let r = rt().block_on(terminar_con(&p, &f, |_, _| { llamadas += 1; Ok(()) }, ms));
+        assert!(matches!(r, Err(Fallo::Disco(_))));
+        assert_eq!(llamadas, 0);
+    }
+
+    #[test]
+    fn la_anotacion_intermedia_coincide_con_el_disco() {
+        let (s, m, dir) = montar(12);
+        let parcial = dir.0.join("x.mp4.part");
+        let mut anotados: Vec<(usize, u64, u64)> = Vec::new();
+        rt().block_on(async {
+            let l = m.pedir_lista(&url(&s, "/lista")).await.unwrap();
+            m.bajar_hls(&l, &parcial, 0, 0, &Control::default(), &mut |_, _| {}, &mut |h, b| {
+                anotados.push((h, b, std::fs::metadata(&parcial).unwrap().len()));
+            })
+            .await
+        })
+        .unwrap();
+        assert!(anotados.iter().any(|(h, _, _)| *h == 10), "{anotados:?}");
+        assert!(anotados.iter().all(|(_, b, disco)| b == disco), "los bytes anotados son los del disco: {anotados:?}");
+    }
+
+    #[test]
+    fn pausar_a_mitad_deja_anotado_lo_que_hay_en_disco() {
+        let (s, m, dir) = montar(12);
+        let parcial = dir.0.join("x.mp4.part");
+        let c = Control::default();
+        let c2 = c.clone();
+        let mut anotados = Vec::new();
+        let r = rt().block_on(async {
+            let l = m.pedir_lista(&url(&s, "/lista")).await.unwrap();
+            m.bajar_hls(&l, &parcial, 0, 0, &c, &mut |h, _| if h == 5 { c2.pausar() }, &mut |h, b| anotados.push((h, b))).await
+        });
+        assert_eq!(r, Err(Fallo::Pausada));
+        let (h, b) = *anotados.last().unwrap();
+        assert_eq!(h, 5);
+        assert_eq!(b, std::fs::metadata(&parcial).unwrap().len());
     }
 }
