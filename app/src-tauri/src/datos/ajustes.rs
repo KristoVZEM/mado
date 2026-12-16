@@ -210,6 +210,33 @@ pub fn guardar_interna(conn: &Connection, clave: &str, valor: &str) -> Resultado
     Ok(())
 }
 
+/// Quita una clave reservada (para Rust): la que una copia restaurada trae pero esta máquina no tenía.
+pub fn borrar_interna(conn: &Connection, clave: &str) -> Resultado<()> {
+    if !RESERVADAS.contains(&clave) {
+        return invalido(format!("ajuste reservado desconocido: {clave}"));
+    }
+    conn.execute("DELETE FROM ajustes WHERE clave = ?1", params![clave])?;
+    Ok(())
+}
+
+/// Los valores de las claves reservadas de esta máquina (`None` = no estaba). Falla si no se pueden leer: restaurar
+/// sin saberlos dejaría que la copia se los lleve.
+pub fn leer_locales(conn: &Connection) -> Resultado<Vec<(&'static str, Option<String>)>> {
+    RESERVADAS.iter().map(|&clave| Ok((clave, leer(conn, clave)?))).collect()
+}
+
+/// Devuelve las claves reservadas a lo que valían en esta máquina: las que estaban se reescriben y las que no, se
+/// quitan (la copia restaurada no decide la carpeta ni la pausa de este equipo).
+pub fn reaplicar_locales(conn: &Connection, locales: &[(&'static str, Option<String>)]) -> Resultado<()> {
+    for (clave, valor) in locales {
+        match valor {
+            Some(v) => guardar_interna(conn, clave, v)?,
+            None => borrar_interna(conn, clave)?,
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -319,6 +346,49 @@ mod pruebas {
             assert!(validar(clave, bajo).is_err(), "{clave} rechaza {bajo}");
             assert!(validar(clave, alto).is_err(), "{clave} rechaza {alto}");
         }
+    }
+
+    fn base_de_ajustes() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);").unwrap();
+        conn
+    }
+
+    #[test]
+    fn borrar_interna_solo_acepta_claves_reservadas() {
+        let conn = base_de_ajustes();
+        conn.execute("INSERT INTO ajustes VALUES ('tema', 'oscuro')", []).unwrap();
+        guardar_interna(&conn, CLAVE_DESCARGAS_PAUSADAS, "1").unwrap();
+        assert!(borrar_interna(&conn, "tema").is_err());
+        assert_eq!(leer(&conn, "tema").unwrap(), Some("oscuro".to_string()));
+        borrar_interna(&conn, CLAVE_DESCARGAS_PAUSADAS).unwrap();
+        assert_eq!(leer(&conn, CLAVE_DESCARGAS_PAUSADAS).unwrap(), None);
+    }
+
+    #[test]
+    fn restaurar_no_cambia_lo_local_si_no_habia_valor() {
+        // Esta máquina no tenía ni carpeta ni pausa; la copia restaurada trae las dos.
+        let conn = base_de_ajustes();
+        let locales = leer_locales(&conn).unwrap();
+        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, r"D:/Anime").unwrap();
+        guardar_interna(&conn, CLAVE_DESCARGAS_PAUSADAS, "1").unwrap();
+        conn.execute("INSERT INTO ajustes VALUES ('tema', 'oscuro')", []).unwrap();
+        reaplicar_locales(&conn, &locales).unwrap();
+        assert_eq!(leer(&conn, CLAVE_CARPETA_DESCARGAS).unwrap(), None);
+        assert_eq!(leer(&conn, CLAVE_DESCARGAS_PAUSADAS).unwrap(), None);
+        assert_eq!(leer(&conn, "tema").unwrap(), Some("oscuro".to_string()), "lo demás de la copia se queda");
+    }
+
+    #[test]
+    fn restaurar_conserva_el_valor_local_aunque_la_copia_traiga_otro() {
+        let conn = base_de_ajustes();
+        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, r"E:/A").unwrap();
+        let locales = leer_locales(&conn).unwrap();
+        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, r"D:/B").unwrap();
+        guardar_interna(&conn, CLAVE_DESCARGAS_PAUSADAS, "1").unwrap();
+        reaplicar_locales(&conn, &locales).unwrap();
+        assert_eq!(leer(&conn, CLAVE_CARPETA_DESCARGAS).unwrap(), Some(r"E:/A".to_string()));
+        assert_eq!(leer(&conn, CLAVE_DESCARGAS_PAUSADAS).unwrap(), None);
     }
 
     #[test]

@@ -422,33 +422,48 @@ pub fn restaurar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) ->
     avisar(&app, Orden::Restaurando(true));
     let resultado = restaurar_y_conservar_locales(&datos, &ruta, &dir);
     avisar(&app, Orden::Restaurando(false));
-    if resultado.is_ok() {
-        avisar(&app, Orden::CarpetaCambiada);
+    match resultado {
+        Ok(previa) => {
+            avisar(&app, Orden::CarpetaCambiada);
+            Ok(previa)
+        }
+        Err(FalloRestaurar::Restaurar(m)) => Err(m),
+        Err(FalloRestaurar::Locales(m)) => {
+            // La base quedó con la carpeta y la pausa de la copia: la cola se detiene (y queda pausada) en vez de
+            // bajar a una carpeta que no eligió esta máquina. No se avisa de cambio de carpeta.
+            avisar(&app, Orden::PausarTodo(true));
+            Err(m)
+        }
     }
-    resultado
+}
+
+enum FalloRestaurar {
+    /// No se restauró (o se deshizo): los datos siguen como estaban.
+    Restaurar(String),
+    /// Se restauró, pero no se pudo devolver la carpeta y la pausa de esta máquina.
+    Locales(String),
 }
 
 /// La carpeta de descargas y la pausa de la cola son de esta máquina: la copia no las trae ni las pisa. Se leen de la
-/// base actual antes de restaurar y se vuelven a escribir después (si no estaban, siguen sin estar).
-fn restaurar_y_conservar_locales(datos: &State<'_, Datos>, ruta: &str, dir: &Path) -> Result<String, String> {
-    let mut guardia = datos.0.lock().map_err(|_| "la base de datos quedó en un estado inconsistente".to_string())?;
+/// base actual antes de restaurar y se devuelven después (las que no estaban, se quitan).
+fn restaurar_y_conservar_locales(datos: &State<'_, Datos>, ruta: &str, dir: &Path) -> Result<String, FalloRestaurar> {
+    let mut guardia = datos
+        .0
+        .lock()
+        .map_err(|_| FalloRestaurar::Restaurar("la base de datos quedó en un estado inconsistente".to_string()))?;
     let conn = match guardia.as_mut() {
         Ok(conn) => conn,
-        Err(motivo) => return Err(motivo.clone()),
+        Err(motivo) => return Err(FalloRestaurar::Restaurar(motivo.clone())),
     };
-    let locales: Vec<(&str, Option<String>)> = [ajustes::CLAVE_CARPETA_DESCARGAS, ajustes::CLAVE_DESCARGAS_PAUSADAS]
-        .into_iter()
-        .map(|clave| (clave, ajustes::leer(conn, clave).ok().flatten()))
-        .collect();
+    let locales = ajustes::leer_locales(conn).map_err(|e| FalloRestaurar::Restaurar(para_interfaz(&e)))?;
     let previa = respaldo::restaurar(conn, Path::new(ruta), &dir.join(super::NOMBRE_BASE), &dir.join("copias"))
         .map(|p| p.to_string_lossy().into_owned())
-        .map_err(|e| para_interfaz(&e))?;
-    for (clave, valor) in locales {
-        if let Some(valor) = valor
-            && let Err(e) = ajustes::guardar_interna(conn, clave, &valor)
-        {
-            log::warn!("[datos] no se pudo conservar {clave} tras restaurar: {e}");
-        }
+        .map_err(|e| FalloRestaurar::Restaurar(para_interfaz(&e)))?;
+    if let Err(e) = ajustes::reaplicar_locales(conn, &locales) {
+        log::error!("[datos] no se pudo conservar la carpeta y la pausa de descargas tras restaurar: {e}");
+        return Err(FalloRestaurar::Locales(
+            "Copia restaurada, pero no se pudo conservar la carpeta de descargas; revisa Ajustes.".to_string(),
+        ));
     }
     Ok(previa)
 }
