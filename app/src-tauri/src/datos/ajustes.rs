@@ -78,6 +78,24 @@ fn carpeta_valida(valor: &str) -> bool {
         || (valor.chars().count() <= 1024 && !valor.chars().any(char::is_control) && std::path::Path::new(valor).is_absolute())
 }
 
+/// Carpeta de descargas: solo la escribe Rust (`elegir_carpeta_descargas`); la ventana la lee. Vacía = Vídeos\Mado.
+#[allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
+pub const CLAVE_CARPETA_DESCARGAS: &str = "descargas_carpeta";
+/// «Pausar todo» de la cola de descargas: 1 = pausada. Solo la escribe el motor.
+#[allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
+pub const CLAVE_DESCARGAS_PAUSADAS: &str = "descargas_pausadas";
+const RESERVADAS: [&str; 2] = [CLAVE_CARPETA_DESCARGAS, CLAVE_DESCARGAS_PAUSADAS];
+
+fn validar_reservada(clave: &str, valor: &str) -> Resultado<()> {
+    match clave {
+        CLAVE_CARPETA_DESCARGAS if carpeta_valida(valor) => Ok(()),
+        CLAVE_CARPETA_DESCARGAS => invalido("descargas_carpeta: debe ser una ruta absoluta"),
+        CLAVE_DESCARGAS_PAUSADAS if valor == "0" || valor == "1" => Ok(()),
+        CLAVE_DESCARGAS_PAUSADAS => invalido("descargas_pausadas: 0 o 1"),
+        _ => invalido(format!("ajuste reservado desconocido: {clave}")),
+    }
+}
+
 fn servidor_valido(valor: &str) -> bool {
     !valor.is_empty()
         && valor.len() <= 32
@@ -154,6 +172,7 @@ fn validar_clave(clave: &str) -> Resultado<()> {
     if NUMERICOS.iter().any(|(c, _, _)| *c == clave) || clave == CLAVE_SERVIDOR
         || clave == CLAVE_CARPETA_RESPALDOS
         || clave == CLAVE_POPULARES
+        || RESERVADAS.contains(&clave)
         || aid_de_idioma(clave).is_some()
     {
         Ok(())
@@ -182,10 +201,41 @@ pub fn guardar(conn: &Connection, clave: &str, valor: &str) -> Resultado<()> {
     Ok(())
 }
 
+/// Para Rust: escribe una clave reservada (`guardar`, la de la ventana, no la acepta).
+#[allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
+pub fn guardar_interna(conn: &Connection, clave: &str, valor: &str) -> Resultado<()> {
+    validar_reservada(clave, valor)?;
+    conn.execute(
+        "INSERT INTO ajustes (clave, valor) VALUES (?1, ?2)
+         ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor",
+        params![clave, valor],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use crate::datos::abrir_en_memoria;
+
+    #[test]
+    fn la_ventana_no_puede_escribir_las_claves_de_descargas() {
+        let conn = abrir_en_memoria().unwrap();
+        assert!(guardar(&conn, "descargas_carpeta", "C:\\Windows").is_err());
+        assert!(guardar(&conn, "descargas_pausadas", "1").is_err());
+        guardar_interna(&conn, "descargas_carpeta", "C:\\Videos\\Mado").unwrap();
+        guardar_interna(&conn, "descargas_pausadas", "1").unwrap();
+        assert_eq!(leer(&conn, "descargas_carpeta").unwrap().as_deref(), Some("C:\\Videos\\Mado"));
+        assert_eq!(leer(&conn, "descargas_pausadas").unwrap().as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn guardar_interna_tambien_valida() {
+        let conn = abrir_en_memoria().unwrap();
+        assert!(guardar_interna(&conn, "descargas_carpeta", "relativa").is_err());
+        assert!(guardar_interna(&conn, "descargas_pausadas", "2").is_err());
+        assert!(guardar_interna(&conn, "volumen", "50").is_err(), "solo para claves reservadas");
+    }
 
     #[test]
     fn el_client_id_de_anilist_es_un_entero_positivo() {

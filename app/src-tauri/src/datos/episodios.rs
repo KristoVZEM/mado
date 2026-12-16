@@ -6,7 +6,8 @@ use super::{Error, Resultado};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-/// Series que se recuerdan: al guardar de más se borran las visitadas hace más tiempo.
+/// Series que se recuerdan: al guardar de más se borran las visitadas hace más tiempo. Las series con
+/// descargas no cuentan para este tope: no se expulsan nunca.
 pub const MAX_SERIES: i64 = 500;
 const MAX_SLUG: usize = 200;
 /// Una ficha real pesa unos pocos KB (incluso con cientos de episodios); más de 200 000 bytes no es una ficha.
@@ -55,7 +56,8 @@ pub fn guardar(conn: &Connection, slug: &str, datos: &str, ahora_ms: i64) -> Res
     )?;
     conn.execute(
         "DELETE FROM episodios_cache WHERE slug NOT IN
-            (SELECT slug FROM episodios_cache ORDER BY consultado_en DESC, slug LIMIT ?1)",
+            (SELECT slug FROM episodios_cache ORDER BY consultado_en DESC, slug LIMIT ?1)
+          AND slug NOT IN (SELECT slug FROM descargas)",
         params![MAX_SERIES],
     )?;
     Ok(())
@@ -124,6 +126,21 @@ mod pruebas {
         assert_eq!(leer(&conn, "serie-4").unwrap(), None);
         assert!(leer(&conn, "serie-5").unwrap().is_some());
         assert!(leer(&conn, &format!("serie-{}", MAX_SERIES + 4)).unwrap().is_some());
+    }
+
+    #[test]
+    fn la_poda_no_expulsa_series_con_descargas() {
+        let conn = abrir_en_memoria().unwrap();
+        conn.execute(
+            "INSERT INTO descargas (aid, numero, idioma, slug, titulo, raiz, carpeta, archivo, estado, orden, creada_en)
+             VALUES (1, 1, 'SUB', 'serie-0', 'S', 'C:\\R', 'S', 'S - 01.mp4', 'completa', 1, 0)",
+            [],
+        ).unwrap();
+        for i in 0..(MAX_SERIES + 5) {
+            guardar(&conn, &format!("serie-{i}"), FICHA, 1_000 + i).unwrap();
+        }
+        assert!(leer(&conn, "serie-0").unwrap().is_some(), "serie-0 tiene descargas: no se expulsa");
+        assert!(leer(&conn, "serie-1").unwrap().is_none(), "serie-1 era la más vieja sin descargas");
     }
 
     #[test]

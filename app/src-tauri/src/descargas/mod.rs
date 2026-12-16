@@ -1,0 +1,32 @@
+//! Descargas: cola persistente, motor HTTP y nombres de archivo. Ver `SPEC.md` (temporal) y `contexts/mado.md`.
+#![allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
+
+pub mod m3u8;
+pub mod nombres;
+pub mod politica;
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Idioma {
+    #[serde(rename = "SUB")]
+    Sub,
+    #[serde(rename = "DUB")]
+    Dub,
+}
+
+impl Idioma {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            Idioma::Sub => "SUB",
+            Idioma::Dub => "DUB",
+        }
+    }
+    pub fn de_texto(s: &str) -> Option<Idioma> {
+        match s {
+            "SUB" => Some(Idioma::Sub),
+            "DUB" => Some(Idioma::Dub),
+            _ => None,
+        }
+    }
+}
