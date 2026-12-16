@@ -87,7 +87,7 @@ impl Motor {
         if esperado.is_some_and(|l| l > tope) {
             return Err(Fallo::Formato("respuesta demasiado grande".into()));
         }
-        let mut cuerpo = Vec::new();
+        let mut cuerpo = Vec::with_capacity(esperado.unwrap_or(0) as usize);
         while let Some(trozo) = r.chunk().await.map_err(|_| Fallo::SinRespuesta)? {
             control.comprobar()?;
             cuerpo.extend_from_slice(&trozo);
@@ -119,7 +119,8 @@ impl Motor {
         anotar: &mut (dyn FnMut(usize, u64) + Send),
     ) -> Result<u64, Fallo> {
         let mut archivo = abrir_parcial(parcial, desde_hechos, desde_bytes)?;
-        let mut bytes = desde_bytes;
+        // Con `desde_hechos == 0` el archivo se recrea vacío y se vuelve a bajar el init: `desde_bytes` se ignora.
+        let mut bytes = if desde_hechos == 0 { 0 } else { desde_bytes };
         if desde_hechos == 0 {
             let init = self.obtener(&lista.init, MAX_SEGMENTO, control).await?;
             if init.get(4..8) != Some(b"ftyp") {
@@ -174,21 +175,48 @@ impl Motor {
         if esperado.is_some_and(|l| l > MAX_EPISODIO) {
             return Err(Fallo::Formato("el episodio supera el tope".into()));
         }
-        let mut archivo = File::create(parcial).map_err(disco)?;
+        // Los primeros 8 bytes se acumulan hasta poder comprobar `ftyp` sin depender de cómo llegue el cuerpo en
+        // trozos; el `.part` solo se crea cuando la firma es válida.
+        let mut prefijo: Vec<u8> = Vec::with_capacity(8);
+        let mut archivo: Option<File> = None;
         let mut bytes = 0u64;
         while let Some(trozo) = r.chunk().await.map_err(|_| Fallo::SinRespuesta)? {
             control.comprobar()?;
-            if bytes == 0 && trozo.get(4..8) != Some(b"ftyp") {
-                return Err(Fallo::Formato("no es un MP4".into()));
+            let mut resto: &[u8] = &trozo;
+            if archivo.is_none() {
+                let falta = 8 - prefijo.len();
+                let toma = falta.min(resto.len());
+                prefijo.extend_from_slice(&resto[..toma]);
+                resto = &resto[toma..];
+                if prefijo.len() < 8 {
+                    continue;
+                }
+                if &prefijo[4..8] != b"ftyp" {
+                    return Err(Fallo::Formato("no es un MP4".into()));
+                }
+                let mut f = File::create(parcial).map_err(disco)?;
+                f.write_all(&prefijo).map_err(disco)?;
+                bytes = 8;
+                archivo = Some(f);
             }
-            archivo.write_all(&trozo).map_err(disco)?;
-            bytes += trozo.len() as u64;
+            if let Some(f) = archivo.as_mut() {
+                f.write_all(resto).map_err(disco)?;
+            }
+            bytes += resto.len() as u64;
             if bytes > MAX_EPISODIO {
                 return Err(Fallo::Formato("el episodio supera el tope".into()));
             }
             progreso(0, bytes);
         }
-        if esperado.is_some_and(|l| l != bytes) || bytes == 0 {
+        // Cuerpo vacío: corte. Cuerpo no vacío de menos de 8 bytes que terminó limpio: no es un MP4.
+        let Some(archivo) = archivo else {
+            return Err(if prefijo.is_empty() || esperado.is_some_and(|l| l != prefijo.len() as u64) {
+                Fallo::SinRespuesta
+            } else {
+                Fallo::Formato("no es un MP4".into())
+            });
+        };
+        if esperado.is_some_and(|l| l != bytes) {
             return Err(Fallo::SinRespuesta);
         }
         archivo.sync_all().map_err(disco)?;
@@ -229,7 +257,7 @@ mod pruebas {
     use std::sync::Mutex;
 
     #[derive(Clone)]
-    enum Respuesta { Ok(Vec<u8>), Codigo(u16), Redirige(String), Corta, Lenta(Vec<u8>) }
+    enum Respuesta { Ok(Vec<u8>), Codigo(u16), Redirige(String), Corta, Lenta(Vec<u8>), Trozos(Vec<Vec<u8>>) }
 
     struct Servidor { puerto: u16, rutas: Arc<Mutex<HashMap<String, Respuesta>>>, vistas: Arc<Mutex<Vec<(String, String)>>> }
 
@@ -255,6 +283,11 @@ mod pruebas {
                     Respuesta::Codigo(k) => { let _ = c.write_all(cab(k, 0).as_bytes()); }
                     Respuesta::Redirige(a) => { let _ = c.write_all(format!("HTTP/1.1 302 X\r\nlocation: {a}\r\ncontent-length: 0\r\n\r\n").as_bytes()); }
                     Respuesta::Corta => { let _ = c.write_all(cab(200, 1000).as_bytes()); let _ = c.write_all(&[0u8; 10]); }
+                    Respuesta::Trozos(ts) => {
+                        let total: usize = ts.iter().map(Vec::len).sum();
+                        let _ = c.write_all(cab(200, total).as_bytes());
+                        for t in ts { let _ = c.write_all(&t); let _ = c.flush(); std::thread::sleep(Duration::from_millis(100)); }
+                    }
                     Respuesta::Lenta(b) => { let _ = c.write_all(cab(200, b.len()).as_bytes()); std::thread::sleep(Duration::from_secs(3)); let _ = c.write_all(&b); }
                 }
             }
@@ -409,6 +442,45 @@ mod pruebas {
         assert_eq!(rt().block_on(m.bajar_mp4(&url(&s, "/v.mp4"), &p, &Control::default(), &mut |_, _| {})), Ok(40));
         s.rutas.lock().unwrap().insert("/v.mp4".into(), Respuesta::Ok(b"<html>".to_vec()));
         assert!(matches!(rt().block_on(m.bajar_mp4(&url(&s, "/v.mp4"), &p, &Control::default(), &mut |_, _| {})), Err(Fallo::Formato(_))));
+    }
+
+    #[test]
+    fn reintentar_desde_cero_ignora_desde_bytes_y_el_contador_cuadra_con_el_disco() {
+        let (s, m, dir) = montar(2);
+        s.rutas.lock().unwrap().insert("/s0".into(), Respuesta::Codigo(403));
+        let p = dir.0.join("x.part");
+        let l = rt().block_on(m.pedir_lista(&url(&s, "/lista"))).unwrap();
+        let mut anotados = Vec::new();
+        let r = rt().block_on(m.bajar_hls(&l, &p, 0, 0, &Control::default(), &mut |_, _| {}, &mut |h, b| anotados.push((h, b))));
+        assert_eq!(r, Err(Fallo::Http(403)));
+        assert_eq!(anotados.last(), Some(&(0, 40)));
+        s.rutas.lock().unwrap().insert("/s0".into(), Respuesta::Ok(seg(0)));
+        let mut anotados = Vec::new();
+        let total = rt().block_on(m.bajar_hls(&l, &p, 0, 40, &Control::default(), &mut |_, _| {}, &mut |h, b| anotados.push((h, b)))).unwrap();
+        let mut esperado = init();
+        for i in 0..2 { esperado.extend(seg(i)); }
+        assert_eq!(std::fs::read(&p).unwrap(), esperado);
+        assert_eq!(total, esperado.len() as u64);
+        assert_eq!(anotados.last(), Some(&(2, std::fs::metadata(&p).unwrap().len())));
+    }
+
+    #[test]
+    fn mp4_con_primer_trozo_de_menos_de_8_bytes_vale() {
+        let (s, m, dir) = montar(1);
+        let todo = init();
+        s.rutas.lock().unwrap().insert("/v.mp4".into(), Respuesta::Trozos(vec![todo[..3].to_vec(), todo[3..].to_vec()]));
+        let p = dir.0.join("m.part");
+        assert_eq!(rt().block_on(m.bajar_mp4(&url(&s, "/v.mp4"), &p, &Control::default(), &mut |_, _| {})), Ok(40));
+        assert_eq!(std::fs::read(&p).unwrap(), todo);
+    }
+
+    #[test]
+    fn mp4_que_no_es_mp4_no_deja_part() {
+        let (s, m, dir) = montar(1);
+        s.rutas.lock().unwrap().insert("/v.mp4".into(), Respuesta::Ok(b"<html>no es un mp4</html>".to_vec()));
+        let p = dir.0.join("m.part");
+        assert!(matches!(rt().block_on(m.bajar_mp4(&url(&s, "/v.mp4"), &p, &Control::default(), &mut |_, _| {})), Err(Fallo::Formato(_))));
+        assert!(!p.exists());
     }
 
     #[test]
