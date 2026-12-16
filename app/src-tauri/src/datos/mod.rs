@@ -10,6 +10,7 @@ pub mod avisos;
 pub mod biblioteca;
 pub mod comandos;
 pub mod copia;
+pub mod descargas;
 pub mod progreso;
 pub mod respaldo;
 pub mod sync;
@@ -227,9 +228,37 @@ CREATE TABLE episodios_cache (
 );
 ";
 
+/// Esquema de la versión 11: descargas. Sin `REFERENCES anime`: una cascada al reemplazar `anime` borraría filas y
+/// dejaría los `.mp4` huérfanos en el disco. `raiz` es absoluta; `carpeta` y `archivo`, relativos a ella.
+const V11: &str = "
+CREATE TABLE descargas (
+    aid           INTEGER NOT NULL,
+    numero        REAL    NOT NULL,
+    idioma        TEXT    NOT NULL CHECK (idioma IN ('SUB','DUB')),
+    slug          TEXT    NOT NULL CHECK (length(slug) BETWEEN 1 AND 200),
+    titulo        TEXT    NOT NULL,
+    raiz          TEXT    NOT NULL,
+    carpeta       TEXT    NOT NULL,
+    archivo       TEXT    NOT NULL,
+    estado        TEXT    NOT NULL CHECK (estado IN ('pendiente','descargando','pausada','error','completa')),
+    motivo        TEXT    CHECK (motivo IS NULL OR motivo IN
+                      ('sin_red','bloqueo','fuente_cambio','servidor','disco','sin_carpeta','sin_servidor')),
+    orden         INTEGER NOT NULL,
+    servidor      TEXT,
+    huella        TEXT,
+    hechos        INTEGER NOT NULL DEFAULT 0,
+    total         INTEGER,
+    bytes         INTEGER NOT NULL DEFAULT 0,
+    creada_en     INTEGER NOT NULL,
+    completada_en INTEGER,
+    PRIMARY KEY (aid, numero)
+);
+CREATE INDEX descargas_orden ON descargas(estado, orden);
+";
+
 // Ojo: una migración que reconstruya tablas (patrón de 12 pasos de SQLite) debe desactivar `PRAGMA foreign_keys` FUERA de la transacción; con ON DELETE CASCADE, un DROP TABLE anime borraría progreso e historial.
 /// Migraciones en orden: la posición `i` lleva la base de la versión `i` a la `i + 1`.
-const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10];
+const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
 
 /// Versión de esquema que conoce esta app.
 pub const VERSION: u32 = MIGRACIONES.len() as u32;
@@ -341,6 +370,7 @@ mod pruebas {
                 "anilist_vinculo",
                 "anime",
                 "avisos",
+                "descargas",
                 "episodios_cache",
                 "favoritos",
                 "historial",
