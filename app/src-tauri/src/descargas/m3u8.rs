@@ -12,10 +12,11 @@ pub struct ListaHls {
 
 const ADMITIDAS: [&str; 4] = ["#EXT-X-VERSION:", "#EXT-X-TARGETDURATION:", "#EXT-X-MEDIA-SEQUENCE:", "#EXTINF:"];
 
+/// Acepta solo URIs absolutas del mismo origen que la lista (esquema, host y puerto) y sin credenciales.
+/// Que la lista sea https y de Zilla se exige fuera de este módulo.
 fn uri_valida(texto: &str, lista: &Url) -> Result<Url, String> {
     let u = Url::parse(texto).map_err(|_| "lista HLS: URI no absoluta".to_string())?;
-    let mismo_host = u.host_str().is_some() && u.host_str() == lista.host_str();
-    if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || !mismo_host {
+    if u.origin() != lista.origin() || !u.username().is_empty() || u.password().is_some() {
         return Err("lista HLS: segmento fuera del servidor".into());
     }
     Ok(u)
@@ -131,6 +132,25 @@ mod pruebas {
         rechaza(&REAL.replace("https://player.zilla-networks.com/segs/0123456789abcdef0123456789abcdef/001.html", "http://player.zilla-networks.com/001.html"));
         rechaza("hola");
         rechaza("#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"https://player.zilla-networks.com/i\"\n#EXT-X-ENDLIST\n");
+    }
+
+    #[test]
+    fn rechaza_otro_puerto_del_mismo_host() {
+        rechaza(&REAL.replace("https://player.zilla-networks.com/segs/0123456789abcdef0123456789abcdef/001.html", "https://player.zilla-networks.com:8443/x"));
+    }
+
+    #[test]
+    fn acepta_segmentos_del_mismo_origen_en_http_local() {
+        let lista = Url::parse("http://127.0.0.1:5000/lista").unwrap();
+        let t = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"http://127.0.0.1:5000/init\"\n#EXTINF:1,\nhttp://127.0.0.1:5000/s/0\n#EXT-X-ENDLIST\n";
+        assert_eq!(analizar(t, &lista).unwrap().segmentos.len(), 1);
+        assert!(analizar(&t.replace("5000/s/0", "5001/s/0"), &lista).is_err());
+    }
+
+    #[test]
+    fn la_huella_de_la_lista_real_no_cambia() {
+        // La huella se guarda en disco: si este valor cambia, las descargas a medias dejarían de reanudarse.
+        assert_eq!(huella(&analizar(REAL, &url()).unwrap()), "607008a4df660d84");
     }
 
     #[test]
