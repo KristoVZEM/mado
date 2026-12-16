@@ -260,17 +260,47 @@ pub(crate) enum EstadoRaiz {
     Accesible,
     /// No existe, pero su carpeta madre responde: no hay nada dentro (y se creará al bajar).
     SinCrear,
-    /// No responde, o no responde a tiempo (NAS apagado, unidad sin conectar).
-    Inalcanzable,
+    /// Ni ella ni su madre existen, y lo dicen enseguida (unidad desconectada para siempre, raíz de otro equipo).
+    Desaparecida,
+    /// No contestó a tiempo (NAS lento o caído): puede volver.
+    SinRespuesta,
 }
 
-/// A partir de `raiz_accesible` de la raíz y, si no existe, de su carpeta madre (`None` = no respondió a tiempo, o no
-/// se miró).
+impl EstadoRaiz {
+    /// No se puede escribir ni elegir carpeta en ella.
+    fn inalcanzable(self) -> bool {
+        matches!(self, EstadoRaiz::Desaparecida | EstadoRaiz::SinRespuesta)
+    }
+}
+
+/// A partir de `raiz_accesible` de la raíz y, si respondió que no existe, de su carpeta madre (`None` = no respondió a
+/// tiempo; una raíz sin madre que no existe se pasa como madre `Some(false)`).
 pub(crate) fn estado_de_raiz(raiz: Option<bool>, madre: Option<bool>) -> EstadoRaiz {
     match (raiz, madre) {
         (Some(true), _) => EstadoRaiz::Accesible,
         (Some(false), Some(true)) => EstadoRaiz::SinCrear,
-        _ => EstadoRaiz::Inalcanzable,
+        (Some(false), Some(false)) => EstadoRaiz::Desaparecida,
+        _ => EstadoRaiz::SinRespuesta,
+    }
+}
+
+/// Qué hace con los archivos quitar un episodio (cancelar, borrar o reemplazar, siempre a petición de quien usa la app).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AlQuitar {
+    /// Borrar `.part` (y el `.mp4` si está completa) y después la fila.
+    BorrarArchivos,
+    /// No hay nada alcanzable que borrar: solo la fila (si no, una fila de una unidad que ya no existe atascaría la
+    /// cola para siempre).
+    SoloFila,
+    /// No contestó a tiempo: la fila se queda (borrarla dejaría sus archivos huérfanos si el NAS vuelve).
+    Fallar,
+}
+
+pub(crate) fn al_quitar(raiz: EstadoRaiz) -> AlQuitar {
+    match raiz {
+        EstadoRaiz::Accesible => AlQuitar::BorrarArchivos,
+        EstadoRaiz::SinCrear | EstadoRaiz::Desaparecida => AlQuitar::SoloFila,
+        EstadoRaiz::SinRespuesta => AlQuitar::Fallar,
     }
 }
 
@@ -921,14 +951,25 @@ impl Servicio {
     /// Mismo camino para cancelar, borrar y reemplazar: si es la activa, se para y se espera a la tarea; después se
     /// borran sus archivos y la fila. `Ok(false)` si no había fila. `raices` es lo ya mirado en esta orden.
     async fn quitar_episodio(&mut self, aid: i64, numero: f64, raices: &mut Raices) -> Result<bool, String> {
-        if self.es_activa(aid, numero) {
+        let era_activa = self.es_activa(aid, numero);
+        if era_activa {
             self.parar(Causa::Quitar).await;
         }
         // Se relee: la activa pudo terminar (y quedar `completa`) justo antes de pararse.
         let Some(fila) = self.comun.base(|c| filas::leer(c, aid, numero))? else { return Ok(false) };
         // La carpeta de la serie no se intenta borrar si la activa es de esa serie (puede estar a punto de escribir).
         let carpeta_en_uso = self.en_curso.as_ref().is_some_and(|ec| ec.aid == aid);
-        quitar_archivos(&fila, !carpeta_en_uso, raices).await?;
+        if let Err(e) = quitar_archivos(&fila, !carpeta_en_uso, raices).await {
+            // La activa parada para quitarla quedó `descargando` (`cerrar_tarea` no toca la fila con `Quitar`): si no se
+            // pudo quitar, vuelve a la cola en vez de quedarse así.
+            if era_activa && fila.estado == "descargando" {
+                if let Err(e2) = self.comun.base(|c| filas::fijar_estado(c, aid, numero, "pendiente", None)) {
+                    log::error!("[descargas] no se pudo devolver el episodio a la cola: {e2}");
+                }
+                self.cambio();
+            }
+            return Err(e);
+        }
         self.comun.base(|c| filas::borrar(c, aid, numero))?;
         Ok(true)
     }
@@ -952,7 +993,7 @@ impl Servicio {
                 None => None,
             },
             Motivo::SinCarpeta => match raiz() {
-                Some(r) => (mirar_raiz(&r).await == EstadoRaiz::Inalcanzable).then_some(Motivo::SinCarpeta),
+                Some(r) => mirar_raiz(&r).await.inalcanzable().then_some(Motivo::SinCarpeta),
                 None => None,
             },
             // Bloqueo: se quita y se reintenta; si sigue bloqueado volverá a ponerse.
@@ -973,14 +1014,17 @@ impl Servicio {
     }
 }
 
-/// Lo que una orden ya sabe de cada raíz (clave: el texto normalizado de `raiz`): así una orden espera como mucho un
-/// plazo por raíz, aunque toque muchos episodios de un NAS apagado.
+/// Lo que una orden ya sabe de cada raíz (clave: el texto de `raiz` tal como está guardado en la fila, o el de
+/// `raiz_actual` al encolar): así una orden espera como mucho un plazo por raíz, aunque toque muchos episodios de un NAS
+/// apagado.
 type Raices = HashMap<String, EstadoRaiz>;
 
 async fn mirar_raiz(raiz: &Path) -> EstadoRaiz {
     let propia = raiz_accesible(raiz.to_path_buf(), PLAZO_RAIZ).await;
     let madre = match (propia, raiz.parent()) {
         (Some(false), Some(m)) => raiz_accesible(m.to_path_buf(), PLAZO_RAIZ).await,
+        // Sin madre (`Z:\`, `\\nas\share`): su «no» rápido vale también para la madre.
+        (Some(false), None) => Some(false),
         _ => None,
     };
     estado_de_raiz(propia, madre)
@@ -1000,7 +1044,7 @@ async fn estado_en(raices: &mut Raices, raiz: &str) -> EstadoRaiz {
 /// serie, y elegirla a ciegas podría caer en una carpeta ajena a Mado.
 async fn carpeta_en_disco(raiz: &str, titulo: &str, ajenas: Vec<String>, raices: &mut Raices) -> Result<String, String> {
     match estado_en(raices, raiz).await {
-        EstadoRaiz::Inalcanzable => Err("sin_carpeta".into()),
+        EstadoRaiz::Desaparecida | EstadoRaiz::SinRespuesta => Err("sin_carpeta".into()),
         // La raíz aún no existe: no hay nada en disco con qué chocar.
         EstadoRaiz::SinCrear => Ok(carpeta_nueva(titulo, &ajenas, |_| false)),
         EstadoRaiz::Accesible => {
@@ -1009,7 +1053,7 @@ async fn carpeta_en_disco(raiz: &str, titulo: &str, ajenas: Vec<String>, raices:
             match tokio::time::timeout(PLAZO_RAIZ, en_disco).await {
                 Ok(Ok(c)) => Ok(c),
                 _ => {
-                    raices.insert(raiz.to_string(), EstadoRaiz::Inalcanzable);
+                    raices.insert(raiz.to_string(), EstadoRaiz::SinRespuesta);
                     Err("sin_carpeta".into())
                 }
             }
@@ -1023,12 +1067,13 @@ async fn final_existe(fila: &FilaDescarga, raices: &mut Raices) -> bool {
     let Ok(final_) = ruta_en_raiz(Path::new(&fila.raiz), &fila.carpeta, &fila.archivo) else { return true };
     match estado_en(raices, &fila.raiz).await {
         EstadoRaiz::SinCrear => false,
-        EstadoRaiz::Inalcanzable => true,
+        // Desaparecida: el episodio irá a la raíz actual, pero la fila vieja no se toca a ciegas.
+        EstadoRaiz::Desaparecida | EstadoRaiz::SinRespuesta => true,
         EstadoRaiz::Accesible => {
             match tokio::time::timeout(PLAZO_RAIZ, tauri::async_runtime::spawn_blocking(move || final_.exists())).await {
                 Ok(Ok(existe)) => existe,
                 _ => {
-                    raices.insert(fila.raiz.clone(), EstadoRaiz::Inalcanzable);
+                    raices.insert(fila.raiz.clone(), EstadoRaiz::SinRespuesta);
                     true
                 }
             }
@@ -1037,8 +1082,8 @@ async fn final_existe(fila: &FilaDescarga, raices: &mut Raices) -> bool {
 }
 
 /// Borra el `.part` y, si la fila está `completa`, el `.mp4` (uno ajeno que ocupara su nombre nunca se toca). Después,
-/// la carpeta de la serie si quedó vacía (`remove_dir` no es recursivo). Con una raíz que no responde no se borra nada
-/// y la fila se queda (borrarla dejaría sus archivos huérfanos).
+/// la carpeta de la serie si quedó vacía (`remove_dir` no es recursivo). Lo que hace según la raíz, en `al_quitar`:
+/// `Ok` = la fila ya se puede borrar.
 async fn quitar_archivos(fila: &FilaDescarga, quitar_carpeta: bool, raices: &mut Raices) -> Result<(), String> {
     let final_ = match ruta_en_raiz(Path::new(&fila.raiz), &fila.carpeta, &fila.archivo) {
         Ok(r) => r,
@@ -1047,11 +1092,16 @@ async fn quitar_archivos(fila: &FilaDescarga, quitar_carpeta: bool, raices: &mut
             return Ok(());
         }
     };
-    match estado_en(raices, &fila.raiz).await {
-        EstadoRaiz::Inalcanzable => return Err(SIN_CARPETA.into()),
-        // La raíz ya no existe (y su madre responde): no queda nada que borrar.
-        EstadoRaiz::SinCrear => return Ok(()),
-        EstadoRaiz::Accesible => {}
+    let estado = estado_en(raices, &fila.raiz).await;
+    match al_quitar(estado) {
+        AlQuitar::Fallar => return Err(SIN_CARPETA.into()),
+        AlQuitar::SoloFila => {
+            if estado == EstadoRaiz::Desaparecida {
+                log::info!("[descargas] la carpeta de la fila ya no existe: se quita la fila sin tocar archivos");
+            }
+            return Ok(());
+        }
+        AlQuitar::BorrarArchivos => {}
     }
     let con_final = fila.estado == "completa";
     let trabajo = tauri::async_runtime::spawn_blocking(move || {
@@ -1074,7 +1124,7 @@ async fn quitar_archivos(fila: &FilaDescarga, quitar_carpeta: bool, raices: &mut
         Ok(Err(e)) => Err(format!("No se pudo borrar el archivo ({e})")),
         Err(_) => {
             // El resto de episodios de esta raíz falla ya, sin otra espera.
-            raices.insert(fila.raiz.clone(), EstadoRaiz::Inalcanzable);
+            raices.insert(fila.raiz.clone(), EstadoRaiz::SinRespuesta);
             Err(SIN_CARPETA.into())
         }
     }
@@ -1265,7 +1315,7 @@ async fn pedir_resolucion(
 async fn preparar_raiz(raiz: &Path) -> Result<(), Fallo> {
     match mirar_raiz(raiz).await {
         EstadoRaiz::Accesible => Ok(()),
-        EstadoRaiz::Inalcanzable => Err(Fallo::SinCarpeta),
+        EstadoRaiz::Desaparecida | EstadoRaiz::SinRespuesta => Err(Fallo::SinCarpeta),
         EstadoRaiz::SinCrear => match std::fs::create_dir(raiz) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
@@ -1471,9 +1521,19 @@ mod pruebas {
         use EstadoRaiz as E;
         assert_eq!(estado_de_raiz(Some(true), None), E::Accesible);
         assert_eq!(estado_de_raiz(Some(false), Some(true)), E::SinCrear, "no existe aún pero se puede crear");
-        assert_eq!(estado_de_raiz(Some(false), Some(false)), E::Inalcanzable, "unidad o NAS que no está");
-        assert_eq!(estado_de_raiz(Some(false), None), E::Inalcanzable, "la madre no responde a tiempo");
-        assert_eq!(estado_de_raiz(None, Some(true)), E::Inalcanzable, "la raíz no responde a tiempo");
+        assert_eq!(estado_de_raiz(Some(false), Some(false)), E::Desaparecida, "unidad que ya no está: dice que no enseguida");
+        assert_eq!(estado_de_raiz(Some(false), None), E::SinRespuesta, "la madre no responde a tiempo");
+        assert_eq!(estado_de_raiz(None, Some(true)), E::SinRespuesta, "la raíz no responde a tiempo");
+        assert_eq!(estado_de_raiz(None, None), E::SinRespuesta);
+    }
+
+    #[test]
+    fn quitar_un_episodio_segun_su_raiz() {
+        use AlQuitar as Q;
+        assert_eq!(al_quitar(EstadoRaiz::Accesible), Q::BorrarArchivos);
+        assert_eq!(al_quitar(EstadoRaiz::SinCrear), Q::SoloFila, "no hay nada en disco");
+        assert_eq!(al_quitar(EstadoRaiz::Desaparecida), Q::SoloFila, "no queda nada alcanzable: la fila no puede atascar la cola");
+        assert_eq!(al_quitar(EstadoRaiz::SinRespuesta), Q::Fallar, "un NAS lento puede volver: no se dejan archivos huérfanos");
     }
 
     #[test]
