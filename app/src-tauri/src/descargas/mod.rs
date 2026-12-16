@@ -1,6 +1,6 @@
 //! Descargas: cola persistente, motor HTTP y nombres de archivo. Ver `SPEC.md` (temporal) y `contexts/mado.md`.
-#![allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
 
+pub mod comandos;
 pub mod destino;
 pub mod disco;
 pub mod m3u8;
@@ -35,3 +35,12 @@ impl Idioma {
         }
     }
 }
+
+/// Manda una orden al servicio de descargas si ya arrancó (si no, no hace nada).
+pub fn avisar(app: &tauri::AppHandle, orden: servicio::Orden) {
+    use tauri::Manager;
+    if let Some(d) = app.try_state::<servicio::Descargas>() {
+        let _ = d.0.send(orden);
+    }
+}
+

@@ -21,15 +21,6 @@ pub enum Servidor {
     Mp4Upload,
 }
 
-impl Servidor {
-    pub fn como_texto(self) -> &'static str {
-        match self {
-            Servidor::Hls => "HLS",
-            Servidor::Mp4Upload => "MP4Upload",
-        }
-    }
-}
-
 pub trait Destino: Send + Sync {
     fn admite(&self, url: &Url) -> bool;
     fn cabeceras(&self, url: &Url) -> Vec<(&'static str, String)>;

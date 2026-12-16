@@ -24,7 +24,6 @@ const LECTURA: Duration = Duration::from_secs(30);
 pub struct Control(Arc<AtomicU8>);
 
 impl Control {
-    pub fn seguir(&self) { self.0.store(0, Ordering::SeqCst) }
     pub fn pausar(&self) { self.0.store(1, Ordering::SeqCst) }
     pub fn cancelar(&self) { self.0.store(2, Ordering::SeqCst) }
     fn comprobar(&self) -> Result<(), Fallo> {

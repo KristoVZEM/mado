@@ -79,10 +79,8 @@ pub(crate) fn carpeta_valida(valor: &str) -> bool {
 }
 
 /// Carpeta de descargas: solo la escribe Rust (`elegir_carpeta_descargas`); la ventana la lee. Vacía = Vídeos\Mado.
-#[allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
 pub const CLAVE_CARPETA_DESCARGAS: &str = "descargas_carpeta";
 /// «Pausar todo» de la cola de descargas: 1 = pausada. Solo la escribe el motor.
-#[allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
 pub const CLAVE_DESCARGAS_PAUSADAS: &str = "descargas_pausadas";
 const RESERVADAS: [&str; 2] = [CLAVE_CARPETA_DESCARGAS, CLAVE_DESCARGAS_PAUSADAS];
 
@@ -202,7 +200,6 @@ pub fn guardar(conn: &Connection, clave: &str, valor: &str) -> Resultado<()> {
 }
 
 /// Para Rust: escribe una clave reservada (`guardar`, la de la ventana, no la acepta).
-#[allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
 pub fn guardar_interna(conn: &Connection, clave: &str, valor: &str) -> Resultado<()> {
     validar_reservada(clave, valor)?;
     conn.execute(

@@ -1,5 +1,4 @@
 //! Cola y registro de descargas. Solo SQL: las rutas se componen y comprueban en `descargas::nombres`.
-#![allow(dead_code)] // Se usa desde el servicio (parte 2 del plan de descargas).
 
 use super::{Error, Resultado};
 use rusqlite::{Connection, OptionalExtension, Row, params};

@@ -415,7 +415,7 @@ impl Comun {
 }
 
 /// Toma la conexión solo para `f` (nunca a través de un `.await`).
-fn con_base<T>(app: &AppHandle, f: impl FnOnce(&Connection) -> Resultado<T>) -> Result<T, String> {
+pub(crate) fn con_base<T>(app: &AppHandle, f: impl FnOnce(&Connection) -> Resultado<T>) -> Result<T, String> {
     let datos = app.try_state::<Datos>().ok_or_else(|| "la base de datos no está disponible".to_string())?;
     let guardia = datos.0.lock().map_err(|_| "la base de datos quedó en un estado inconsistente".to_string())?;
     match &*guardia {

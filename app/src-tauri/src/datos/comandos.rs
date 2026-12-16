@@ -416,14 +416,41 @@ pub fn carpeta_respaldos(app: AppHandle, datos: State<'_, Datos>) -> Result<Stri
 /// (carpeta `copias` junto a la base). Devuelve la ruta de esa copia previa.
 #[tauri::command(async)]
 pub fn restaurar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) -> Result<String, String> {
+    use crate::descargas::{avisar, servicio::Orden};
     let dir = carpeta_de_datos(&app)?;
-    let mut guardia = datos.0.lock().map_err(|_| "la base de datos quedó en un estado inconsistente".to_string())?;
-    match guardia.as_mut() {
-        Ok(conn) => respaldo::restaurar(conn, Path::new(&ruta), &dir.join(super::NOMBRE_BASE), &dir.join("copias"))
-            .map(|p| p.to_string_lossy().into_owned())
-            .map_err(|e| para_interfaz(&e)),
-        Err(motivo) => Err(motivo.clone()),
+    // El servicio suelta la base y la cola mientras dura la restauración.
+    avisar(&app, Orden::Restaurando(true));
+    let resultado = restaurar_y_conservar_locales(&datos, &ruta, &dir);
+    avisar(&app, Orden::Restaurando(false));
+    if resultado.is_ok() {
+        avisar(&app, Orden::CarpetaCambiada);
     }
+    resultado
+}
+
+/// La carpeta de descargas y la pausa de la cola son de esta máquina: la copia no las trae ni las pisa. Se leen de la
+/// base actual antes de restaurar y se vuelven a escribir después (si no estaban, siguen sin estar).
+fn restaurar_y_conservar_locales(datos: &State<'_, Datos>, ruta: &str, dir: &Path) -> Result<String, String> {
+    let mut guardia = datos.0.lock().map_err(|_| "la base de datos quedó en un estado inconsistente".to_string())?;
+    let conn = match guardia.as_mut() {
+        Ok(conn) => conn,
+        Err(motivo) => return Err(motivo.clone()),
+    };
+    let locales: Vec<(&str, Option<String>)> = [ajustes::CLAVE_CARPETA_DESCARGAS, ajustes::CLAVE_DESCARGAS_PAUSADAS]
+        .into_iter()
+        .map(|clave| (clave, ajustes::leer(conn, clave).ok().flatten()))
+        .collect();
+    let previa = respaldo::restaurar(conn, Path::new(ruta), &dir.join(super::NOMBRE_BASE), &dir.join("copias"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| para_interfaz(&e))?;
+    for (clave, valor) in locales {
+        if let Some(valor) = valor
+            && let Err(e) = ajustes::guardar_interna(conn, clave, &valor)
+        {
+            log::warn!("[datos] no se pudo conservar {clave} tras restaurar: {e}");
+        }
+    }
+    Ok(previa)
 }
 
 /// Borra la caché de logos y fondos de TMDB. Devuelve cuántas obras había guardadas.

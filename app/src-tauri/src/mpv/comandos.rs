@@ -23,6 +23,7 @@ pub fn mpv_fijar(estado: State<'_, EstadoMpv>, propiedad: String, valor: Value) 
 
 #[tauri::command(async)]
 pub fn mpv_cargar(
+    app: AppHandle,
     estado: State<'_, EstadoMpv>,
     url: String,
     inicio: Option<f64>,
@@ -30,7 +31,10 @@ pub fn mpv_cargar(
     cabeceras: BTreeMap<String, String>,
 ) -> Result<(), String> {
     let carga = reglas::validar_carga(&url, inicio, &user_agent, &cabeceras)?;
-    estado.con(|i| i.cargar(&carga))
+    estado.con(|i| i.cargar(&carga))?;
+    // Streaming: la descarga en curso se pausa hasta que se pare el vídeo (lo decide Rust, no la ventana).
+    crate::descargas::avisar(&app, crate::descargas::servicio::Orden::Streaming(true));
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -40,16 +44,19 @@ pub fn mpv_saltar(estado: State<'_, EstadoMpv>, segundos: f64, modo: String) -> 
 }
 
 #[tauri::command(async)]
-pub fn mpv_detener(estado: State<'_, EstadoMpv>) -> Result<(), String> {
-    estado.con(|i| i.orden(&["stop"]))
+pub fn mpv_detener(app: AppHandle, estado: State<'_, EstadoMpv>) -> Result<(), String> {
+    let resultado = estado.con(|i| i.orden(&["stop"]));
+    crate::descargas::avisar(&app, crate::descargas::servicio::Orden::Streaming(false));
+    resultado
 }
 
 /// Destruye mpv antes de salir de verdad (X sin bandeja, actualizador). Sin instancia, no hace nada.
 #[tauri::command(async)]
-pub fn mpv_cerrar(estado: State<'_, EstadoMpv>) -> Result<(), String> {
+pub fn mpv_cerrar(app: AppHandle, estado: State<'_, EstadoMpv>) -> Result<(), String> {
     let instancia = estado.bloquear().take();
     if let Some(instancia) = instancia {
         instancia.destruir();
     }
+    crate::descargas::avisar(&app, crate::descargas::servicio::Orden::Streaming(false));
     Ok(())
 }

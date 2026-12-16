@@ -1,6 +1,7 @@
 //! Espacio libre, raíz accesible y abrir el Explorador. Solo Windows (como la app).
 
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -25,7 +26,12 @@ pub fn abrir_en_explorador(carpeta: &Path) -> Result<(), String> {
     if !carpeta.is_dir() {
         return Err("la carpeta no existe".into());
     }
-    std::process::Command::new("explorer").arg(carpeta).spawn().map(|_| ()).map_err(|e| e.to_string())
+    // Entre comillas y en crudo: el Explorador parte el argumento por comas, y una ruta de Windows no puede llevar `"`.
+    std::process::Command::new("explorer")
+        .raw_arg(format!("\"{}\"", carpeta.display()))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

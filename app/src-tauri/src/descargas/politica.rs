@@ -19,11 +19,6 @@ impl Motivo {
             Motivo::SinServidor => "sin_servidor",
         }
     }
-    pub fn de_texto(s: &str) -> Option<Motivo> {
-        [Motivo::SinRed, Motivo::Bloqueo, Motivo::FuenteCambio, Motivo::Servidor, Motivo::Disco, Motivo::SinCarpeta, Motivo::SinServidor]
-            .into_iter()
-            .find(|m| m.como_texto() == s)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
