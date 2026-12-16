@@ -28,6 +28,8 @@ pub fn analizar(texto: &str, url_lista: &Url) -> Result<ListaHls, String> {
         return Err("lista HLS: no empieza por #EXTM3U".into());
     }
     let (mut vod, mut fin, mut init, mut segmentos) = (false, false, None, Vec::new());
+    // Un #EXTINF debe ir seguido de la URI de su segmento: uno suelto delata una lista truncada o rara.
+    let mut extinf_pendiente = false;
     for l in lineas {
         if fin {
             return Err("lista HLS: contenido tras #EXT-X-ENDLIST".into());
@@ -35,6 +37,9 @@ pub fn analizar(texto: &str, url_lista: &Url) -> Result<ListaHls, String> {
         if l == "#EXT-X-PLAYLIST-TYPE:VOD" {
             vod = true;
         } else if l == "#EXT-X-ENDLIST" {
+            if extinf_pendiente {
+                return Err("lista HLS: #EXTINF sin segmento".into());
+            }
             fin = true;
         } else if let Some(resto) = l.strip_prefix("#EXT-X-MAP:URI=\"") {
             let uri = resto.strip_suffix('"').ok_or("lista HLS: #EXT-X-MAP con atributos no admitidos")?;
@@ -50,7 +55,14 @@ pub fn analizar(texto: &str, url_lista: &Url) -> Result<ListaHls, String> {
             if !ADMITIDAS.iter().any(|a| l.starts_with(a)) {
                 return Err("lista HLS: etiqueta no admitida".into());
             }
+            if l.starts_with("#EXTINF:") {
+                if extinf_pendiente {
+                    return Err("lista HLS: #EXTINF sin segmento".into());
+                }
+                extinf_pendiente = true;
+            }
         } else {
+            extinf_pendiente = false;
             segmentos.push(uri_valida(l, url_lista)?);
             if segmentos.len() > MAX_SEGMENTOS {
                 return Err("lista HLS: demasiados segmentos".into());
@@ -132,6 +144,17 @@ mod pruebas {
         rechaza(&REAL.replace("https://player.zilla-networks.com/segs/0123456789abcdef0123456789abcdef/001.html", "http://player.zilla-networks.com/001.html"));
         rechaza("hola");
         rechaza("#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"https://player.zilla-networks.com/i\"\n#EXT-X-ENDLIST\n");
+    }
+
+    #[test]
+    fn rechaza_contenido_tras_el_fin_dos_map_y_extinf_sin_segmento() {
+        rechaza(&format!("{REAL}\nhttps://player.zilla-networks.com/segs/x/004.html\n"));
+        rechaza(&format!("{REAL}\n#EXTINF:1,\n"));
+        let map = REAL.lines().find(|l| l.starts_with("#EXT-X-MAP")).unwrap();
+        rechaza(&REAL.replace(map, &format!("{map}\n{map}")));
+        // Un #EXTINF colgado justo antes del fin, o dos seguidos sin segmento entre medias.
+        rechaza(&REAL.replace("#EXT-X-ENDLIST", "#EXTINF:1,\n#EXT-X-ENDLIST"));
+        rechaza(&REAL.replace("#EXT-X-ENDLIST", "#EXTINF:1,\n#EXTINF:1,\nhttps://player.zilla-networks.com/segs/x/004.html\n#EXT-X-ENDLIST"));
     }
 
     #[test]

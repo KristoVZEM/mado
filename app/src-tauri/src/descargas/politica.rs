@@ -94,6 +94,8 @@ pub enum Reanudar {
 
 /// Solo HLS, mismo servidor, misma huella y un `.part` al menos tan largo como lo anotado (si es más corto, lo
 /// anotado no llegó al disco: corte de luz). Nunca se alarga un archivo con ceros.
+/// Con `Desde` y un `.part` más largo que `bytes`, quien reanuda debe recortarlo a `bytes` (lo hace `abrir_parcial`
+/// del motor).
 pub fn reanudar(
     servidor_fila: Option<&str>,
     huella_fila: Option<&str>,
@@ -113,7 +115,6 @@ pub fn reanudar(
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use std::time::Duration;
     const S: fn(u64) -> Duration = Duration::from_secs;
 
     #[test]
