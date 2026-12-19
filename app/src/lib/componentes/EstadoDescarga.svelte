@@ -1,19 +1,18 @@
 <script lang="ts">
   import type { Activa, FilaDescarga } from '../descargas.ts';
-  import { porcentaje, textoMotivo, textoTamano } from '../descargasVista.ts';
+  import { esLaActiva, porcentaje, textoMotivo, textoTamano } from '../descargasVista.ts';
 
   /** Icono redondo sin texto con el estado de descarga de un episodio; el detalle va en el tooltip. Sin fila, nada. */
   let { fila, activa = null }: { fila: FilaDescarga | undefined; activa?: Activa | null } = $props();
 
-  const esActiva = $derived(
-    fila?.estado === 'descargando' && activa !== null && activa.aid === fila.aid && activa.numero === fila.numero,
-  );
+  // La del evento de la cola manda: la tabla puede seguir en `pendiente` mientras se resuelve el episodio.
+  const esActiva = $derived(fila !== undefined && fila.estado !== 'completa' && fila.estado !== 'error' && esLaActiva(fila, activa));
   const pct = $derived(esActiva && activa ? porcentaje(activa) : null);
   const tipo = $derived.by<'descargado' | 'bajando' | 'cola' | 'problema' | null>(() => {
     if (!fila) return null;
     if (fila.estado === 'error' || (fila.estado === 'completa' && fila.falta === true)) return 'problema';
     if (fila.estado === 'completa') return 'descargado';
-    if (fila.estado === 'descargando') return 'bajando';
+    if (fila.estado === 'descargando' || esActiva) return 'bajando';
     return 'cola';
   });
   const texto = $derived.by(() => {
@@ -22,7 +21,7 @@
       return fila.falta === true ? 'Falta el archivo descargado' : `Descargado · ${fila.idioma} · ${textoTamano(fila.bytes)}`;
     }
     if (fila.estado === 'error') return fila.motivo ? textoMotivo(fila.motivo).detalle : 'No se pudo descargar';
-    if (fila.estado === 'descargando') return pct === null ? 'Descargando' : `Descargando · ${pct} %`;
+    if (fila.estado === 'descargando' || esActiva) return pct === null ? 'Descargando' : `Descargando · ${pct} %`;
     return fila.estado === 'pausada' ? 'Descarga en pausa' : 'En cola para descargar';
   });
   /** Perímetro de un círculo de radio 8. */

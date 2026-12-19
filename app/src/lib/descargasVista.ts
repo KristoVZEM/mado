@@ -23,9 +23,21 @@ export interface VistaDescargas {
 
 const porOrden = (a: FilaDescarga, b: FilaDescarga) => a.orden - b.orden;
 
-/** Reparte las filas de la tabla en lo que enseña la pantalla Descargas. */
-export function agrupar(filas: readonly FilaDescarga[]): VistaDescargas {
+/** La fila es la que está bajando según el evento de la cola (la tabla puede ir por detrás). */
+export const esLaActiva = (f: Pick<FilaDescarga, 'aid' | 'numero'>, activa: Pick<Activa, 'aid' | 'numero'> | null | undefined) =>
+  activa != null && activa.aid === f.aid && activa.numero === f.numero;
+
+/**
+ * Reparte las filas de la tabla en lo que enseña la pantalla Descargas. `activa` es la del evento de la cola: el servicio
+ * avisa al lanzar un episodio, pero la fila no pasa a `descargando` hasta resolverlo, así que la tabla leída en ese
+ * momento aún dice `pendiente`.
+ */
+export function agrupar(filas: readonly FilaDescarga[], activa: Pick<Activa, 'aid' | 'numero'> | null = null): VistaDescargas {
   const ordenadas = [...filas].sort(porOrden);
+  const laActiva =
+    ordenadas.find((f) => esLaActiva(f, activa) && f.estado !== 'completa' && f.estado !== 'error') ??
+    ordenadas.find((f) => f.estado === 'descargando') ??
+    null;
   const grupos = new Map<number, GrupoSerie & { ultima: number }>();
   for (const f of ordenadas) {
     if (f.estado !== 'completa') continue;
@@ -44,9 +56,9 @@ export function agrupar(filas: readonly FilaDescarga[]): VistaDescargas {
     .sort((a, b) => b.ultima - a.ultima || a.titulo.localeCompare(b.titulo))
     .map(({ ultima: _, ...g }) => ({ ...g, episodios: g.episodios.sort((a, b) => a.numero - b.numero) }));
   return {
-    activa: ordenadas.find((f) => f.estado === 'descargando') ?? null,
+    activa: laActiva,
     problemas: ordenadas.filter((f) => f.estado === 'error'),
-    enCola: ordenadas.filter((f) => f.estado === 'pendiente' || f.estado === 'pausada'),
+    enCola: ordenadas.filter((f) => f !== laActiva && (f.estado === 'pendiente' || f.estado === 'pausada')),
     descargadas,
   };
 }

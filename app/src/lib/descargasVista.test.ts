@@ -22,6 +22,15 @@ test('agrupar separa activa, problemas y cola por orden', () => {
   assert.deepEqual(v.descargadas, []);
 });
 
+test('la activa del evento manda aunque la tabla aún diga pendiente', () => {
+  const v = agrupar(
+    [fila({ numero: 11, estado: 'pendiente', orden: 1 }), fila({ numero: 12, estado: 'pendiente', orden: 2 })],
+    { aid: 1, numero: 11 },
+  );
+  assert.equal(v.activa?.numero, 11);
+  assert.deepEqual(v.enCola.map((f) => f.numero), [12]);
+});
+
 test('las descargadas van por serie, con bytes, faltan y raíz sin respuesta', () => {
   const v = agrupar([
     fila({ aid: 1, numero: 2, bytes: 100, completadaEn: 10, falta: true }),

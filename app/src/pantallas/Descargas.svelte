@@ -15,7 +15,7 @@
     type FilaDescarga,
   } from '../lib/descargas.ts';
   import { colaDescargas, recargarDescargas } from '../lib/descargas.svelte.ts';
-  import { agrupar, porcentaje, textoMotivo, textoTamano, textoVelocidad, type GrupoSerie } from '../lib/descargasVista.ts';
+  import { agrupar, esLaActiva, porcentaje, textoMotivo, textoTamano, textoVelocidad, type GrupoSerie } from '../lib/descargasVista.ts';
   import { textoDeError } from '../lib/errores.ts';
   import { abrir, irASeccion } from '../lib/navegacion.svelte.ts';
 
@@ -30,13 +30,11 @@
   const confirmarBorrar = crearConfirmacion<string>((p) => (pidiendoBorrar = p));
   onDestroy(() => confirmarBorrar.cancelar());
 
-  const vista = $derived(agrupar(colaDescargas.filas));
   const estado = $derived(colaDescargas.estado);
+  const vista = $derived(agrupar(colaDescargas.filas, estado.activa));
   const total = $derived(vista.descargadas.reduce((s, g) => s + g.bytes, 0));
   /** La del evento de progreso si es la misma fila (la tabla solo se relee al cambiar de estado). */
-  const activaEnVivo = $derived(
-    vista.activa && estado.activa?.aid === vista.activa.aid && estado.activa.numero === vista.activa.numero ? estado.activa : null,
-  );
+  const activaEnVivo = $derived(vista.activa && esLaActiva(vista.activa, estado.activa) ? estado.activa : null);
   const hayAlgo = $derived(colaDescargas.filas.length > 0);
   const enCurso = $derived(vista.activa !== null || vista.problemas.length > 0 || vista.enCola.length > 0);
   const avisoCola = $derived.by(() => {
