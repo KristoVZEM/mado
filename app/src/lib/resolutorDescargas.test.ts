@@ -13,12 +13,26 @@ test('devuelve url, servidor y agente, y pide primero el servidor de la fila', a
   assert.deepEqual(pedido, ['frieren', 3, 'SUB', 'HLS']);
 });
 
-test('sin red con internet es bloqueo; sin internet es sin_red', async () => {
+test('sin respuesta con internet es bloqueo; sin internet es sin_red', async () => {
   const falla = async () => { throw new SinConexion('x'); };
   assert.equal((await responder(P, { resolver: falla, hayInternet: async () => true })).error, 'bloqueo');
   assert.equal((await responder(P, { resolver: falla, hayInternet: async () => false })).error, 'sin_red');
   const falla2 = async () => { throw new SinRed('x'); };
   assert.equal((await responder(P, { resolver: falla2, hayInternet: async () => false })).error, 'sin_red');
+});
+
+test('un 5xx (el servidor contestó) con internet es servidor, no bloqueo', async () => {
+  const falla = async () => { throw new SinRed('503'); };
+  assert.equal((await responder(P, { resolver: falla, hayInternet: async () => true })).error, 'servidor');
+});
+
+test('sin servidor porque todos fallaron por la red se clasifica como la red', async () => {
+  const con = (causas: Error[], internet: boolean) =>
+    responder(P, { resolver: async () => { throw new SinServidor('x', causas); }, hayInternet: async () => internet });
+  assert.equal((await con([new SinConexion('a'), new SinRed('b')], true)).error, 'bloqueo');
+  assert.equal((await con([new SinConexion('a')], false)).error, 'sin_red');
+  assert.equal((await con([new SinRed('a')], true)).error, 'servidor');
+  assert.equal((await con([new SinConexion('a'), new FuenteCambio('b')], true)).error, 'sin_servidor');
 });
 
 test('desafío es bloqueo; sin servidor y fuente cambiada se distinguen', async () => {

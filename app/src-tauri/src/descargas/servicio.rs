@@ -227,6 +227,7 @@ pub(crate) fn accion_de_resolucion(motivo: &str) -> Accion {
         "bloqueo" => Accion::PausarCola(Motivo::Bloqueo),
         "sin_red" => Accion::PausarCola(Motivo::SinRed),
         "sin_servidor" => Accion::ErrorEpisodio(Motivo::SinServidor),
+        "servidor" => Accion::ErrorEpisodio(Motivo::Servidor),
         _ => Accion::ErrorEpisodio(Motivo::FuenteCambio),
     }
 }
@@ -1216,11 +1217,11 @@ async fn episodio(
     })
     .await
     .map_err(definitiva)?;
-    // `terminar` nunca sobrescribe: si el destino ya existe se para antes de bajar nada (las revisiones de la pausa
-    // automática no vuelven a bajar el episodio entero cada vez).
+    // `terminar` nunca sobrescribe: si el destino ya existe, ese episodio queda en error antes de bajar nada y la cola
+    // sigue con el siguiente.
     if final_.exists() {
         log::warn!("[descargas] el archivo final ya existe; no se sobrescribe");
-        return Err(Accion::PausarCola(Motivo::Disco));
+        return Err(accion_al_renombrar(true));
     }
 
     let mut intentos = 0u32;
@@ -1434,11 +1435,18 @@ async fn intento_mp4(c: &Comun, fila: &FilaDescarga, motor: &Motor, url: &Url, p
     con_gracia(parada, motor.bajar_mp4(url, parcial, &parada.control, &mut progreso)).await
 }
 
+/// Qué hacer si no se puede renombrar el `.part`. Un archivo ajeno con el mismo nombre es cosa de ese episodio: la cola
+/// sigue (pausarla entera la reintentaría cada 5 min para siempre, bajando el episodio cada vez). Otro fallo de disco
+/// sí para la cola.
+pub(crate) fn accion_al_renombrar(destino_existe: bool) -> Accion {
+    if destino_existe { Accion::ErrorEpisodio(Motivo::Disco) } else { Accion::PausarCola(Motivo::Disco) }
+}
+
 /// Renombra sin sobrescribir y marca `completa`.
 async fn completar(c: &Comun, fila: &FilaDescarga, parcial: &Path, final_: &Path, bytes: u64) -> Result<(), Accion> {
     terminar(parcial, final_).await.map_err(|f| {
         log::warn!("[descargas] no se pudo renombrar el .part: {f:?}");
-        Accion::PausarCola(Motivo::Disco)
+        accion_al_renombrar(final_.exists())
     })?;
     c.base(|cn| filas::completar(cn, fila.aid, fila.numero, bytes as i64, ahora_ms())).map_err(|e| {
         log::error!("[descargas] no se pudo marcar como completa: {e}");
@@ -1473,6 +1481,7 @@ mod pruebas {
         assert_eq!(accion_de_resolucion("bloqueo"), Accion::PausarCola(Motivo::Bloqueo));
         assert_eq!(accion_de_resolucion("sin_red"), Accion::PausarCola(Motivo::SinRed));
         assert_eq!(accion_de_resolucion("sin_servidor"), Accion::ErrorEpisodio(Motivo::SinServidor));
+        assert_eq!(accion_de_resolucion("servidor"), Accion::ErrorEpisodio(Motivo::Servidor));
         assert_eq!(accion_de_resolucion("fuente_cambio"), Accion::ErrorEpisodio(Motivo::FuenteCambio));
         assert_eq!(accion_de_resolucion("cualquier cosa"), Accion::ErrorEpisodio(Motivo::FuenteCambio));
     }
@@ -1592,6 +1601,12 @@ mod pruebas {
         assert_eq!(m.medir(t0 + Duration::from_millis(500), 2_000_000), Some(3_998_000));
         assert_eq!(m.medir(t0 + Duration::from_millis(1500), 3_000_000), Some(1_000_000));
         assert_eq!(m.medir(t0 + Duration::from_millis(2500), 2_500_000), Some(0), "un reinicio desde cero no da negativos");
+    }
+
+    #[test]
+    fn un_destino_ajeno_es_error_del_episodio_y_otro_fallo_de_disco_para_la_cola() {
+        assert_eq!(accion_al_renombrar(true), Accion::ErrorEpisodio(Motivo::Disco));
+        assert_eq!(accion_al_renombrar(false), Accion::PausarCola(Motivo::Disco));
     }
 
     #[test]

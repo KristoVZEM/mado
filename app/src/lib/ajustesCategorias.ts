@@ -1,4 +1,4 @@
-export type CategoriaAjuste = 'reproduccion' | 'apariencia' | 'avisos' | 'datos' | 'cuentas';
+export type CategoriaAjuste = 'reproduccion' | 'apariencia' | 'avisos' | 'descargas' | 'datos' | 'cuentas';
 
 export interface Categoria {
   id: CategoriaAjuste;
@@ -10,6 +10,7 @@ export const CATEGORIAS: readonly Categoria[] = [
   { id: 'reproduccion', nombre: 'Reproducción' },
   { id: 'apariencia', nombre: 'Apariencia' },
   { id: 'avisos', nombre: 'Avisos' },
+  { id: 'descargas', nombre: 'Descargas' },
   { id: 'datos', nombre: 'Datos y red' },
   { id: 'cuentas', nombre: 'Cuentas' },
 ];

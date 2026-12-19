@@ -7,6 +7,7 @@
   import SeccionApariencia from './SeccionApariencia.svelte';
   import SeccionAvisos from './SeccionAvisos.svelte';
   import SeccionDatos from './SeccionDatos.svelte';
+  import SeccionDescargas from './SeccionDescargas.svelte';
   import SeccionImportar from './SeccionImportar.svelte';
   import SeccionReproduccion from './SeccionReproduccion.svelte';
   import SeccionTmdb from './SeccionTmdb.svelte';
@@ -48,6 +49,8 @@
         <SeccionApariencia />
       {:else if categoria === 'avisos'}
         <SeccionAvisos />
+      {:else if categoria === 'descargas'}
+        <SeccionDescargas />
       {:else if categoria === 'datos'}
         <SeccionDatos />
         <div class="formulario aparte"><SeccionImportar /></div>

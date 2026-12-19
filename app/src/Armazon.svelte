@@ -3,6 +3,7 @@
   import { CARRIL, type Seccion } from './lib/carril.ts';
   import AvisoActualizacion from './lib/componentes/AvisoActualizacion.svelte';
   import AvisoFuente from './lib/componentes/AvisoFuente.svelte';
+  import AvisoDescargas from './lib/componentes/AvisoDescargas.svelte';
   import { irASeccion, nav } from './lib/navegacion.svelte.ts';
   import { colaDescargas } from './lib/descargas.svelte.ts';
 
@@ -64,6 +65,7 @@
   <div class="pila-avisos">
     <AvisoActualizacion />
     <AvisoFuente />
+    <AvisoDescargas />
   </div>
 </div>
 
