@@ -27,6 +27,9 @@
   import { asegurarVinculo, elegirVinculo, refrescarSiHaceFalta } from '../lib/anilistServicio.ts';
   import { esDudoso, textoProximo } from '../lib/anilist.ts';
   import EpisodiosFicha from '../lib/componentes/EpisodiosFicha.svelte';
+  import MenuDescargar from '../lib/componentes/MenuDescargar.svelte';
+  import { colaDescargas } from '../lib/descargas.svelte.ts';
+  import { encolarDescargas, reanudarDescarga, type FilaDescarga } from '../lib/descargas.ts';
   import EscogerObra from '../lib/componentes/EscogerObra.svelte';
   import ObrasFicha, { type ObraTarjeta } from '../lib/componentes/ObrasFicha.svelte';
   import { destinoDeObra } from '../lib/destinoObra.ts';
@@ -206,6 +209,29 @@
   );
   const logo = $derived(tmdb?.logo && !logoFallido ? urlLogoTmdb(tmdb.logo) : null);
   const serie = $derived({ aid: anime.aid, slug: anime.slug, titulo: ficha?.title || anime.title });
+
+  /** Filas de descarga de esta serie por número (la cola global se mantiene al día sola). */
+  const descargas = $derived(
+    new Map<number, FilaDescarga>(colaDescargas.filas.filter((f) => f.aid === anime.aid).map((f) => [f.numero, f])),
+  );
+  const conFila = $derived(new Set(descargas.keys()));
+
+  /** ⤓ de un episodio: sin fila lo pone en la cola en el idioma de la serie; con problema, lo reintenta. */
+  async function descargarEpisodio(n: number) {
+    avisoEpisodios = '';
+    try {
+      if (descargas.get(n)?.estado === 'error') await reanudarDescarga(anime.aid, n);
+      else await encolarDescargas(serie, [n], idioma);
+    } catch (e) {
+      console.error(e);
+      avisoEpisodios =
+        e === 'otro_idioma'
+          ? `Esta serie ya tiene descargas en ${idioma === 'SUB' ? 'DUB' : 'SUB'}. Usa «Descargar» para reemplazarlas.`
+          : e === 'sin_carpeta'
+            ? 'No se encuentra la carpeta de descargas.'
+            : `No se pudo descargar: ${textoDeError(e)}`;
+    }
+  }
 
   onMount(async () => {
     if (!sync.cuenta) void cargarCuenta(); // para saber si la ayuda del «×» debe mencionar AniList
@@ -527,7 +553,14 @@
         alReproducir={reproducir}
         alDesmarcar={desmarcar}
         alMarcarHasta={marcarHasta}
-      />
+        descargaDe={(n) => descargas.get(n)}
+        activa={colaDescargas.estado.activa}
+        alDescargar={descargarEpisodio}
+      >
+        {#snippet barra()}
+          <MenuDescargar {serie} {numeros} yaEstan={conFila} {idioma} duracionMin={media?.duracion} />
+        {/snippet}
+      </EpisodiosFicha>
     {/if}
 
     {#if relacionadas.length > 0}
