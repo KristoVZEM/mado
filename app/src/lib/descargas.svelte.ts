@@ -27,6 +27,11 @@ export async function montarColaDescargas(): Promise<() => void> {
   });
 }
 
+/** Al arrancar, el Reproductor puede abrirse antes de la primera carga de la lista: se carga entonces. */
+export async function asegurarFilasDescargas(): Promise<void> {
+  if (colaDescargas.filas.length === 0) await recargar();
+}
+
 export function filaDe(aid: number, numero: number): FilaDescarga | undefined {
   return colaDescargas.filas.find((f) => f.aid === aid && f.numero === numero);
 }

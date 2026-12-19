@@ -8,13 +8,14 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { mensajeDeError } from '../lib/errores.ts';
+  import { mensajeDeError, textoDeError } from '../lib/errores.ts';
   import { abrir } from '../lib/navegacion.svelte.ts';
   import {
     alternarPausa,
     alternarSilencio,
     cambiarVolumen,
     cargar,
+    cargarDescarga,
     detener,
     fijarVelocidad,
     fijarVolumen,
@@ -37,6 +38,10 @@
   import { SinServidor } from '../../../core/src/index.ts';
   import { ajustes, asegurarAjustes, guardarAjusteSilencioso } from '../lib/ajustes.svelte.ts';
   import { completarSiTermino } from '../lib/completar.ts';
+  import { asegurarFilasDescargas, filaDe } from '../lib/descargas.svelte.ts';
+  import { encolarDescargas } from '../lib/descargas.ts';
+  import { decidirOrigen, type Origen, type OrigenPedido } from '../lib/origenReproduccion.ts';
+  import { malIdDeSerie } from '../lib/malIdApp.ts';
   import { fijarEstado, guardarProgreso, marcarVisto, progresoDe, seriesParaSync, type SerieRef } from '../lib/datos.ts';
   import { avisarCambio } from '../lib/sync.svelte.ts';
   import { alCerrar } from '../lib/cierre.ts';
@@ -49,11 +54,27 @@
     numeros,
     numero,
     idioma,
-  }: { anime: ResultadoBusqueda; numeros: number[]; numero: number; idioma: Idioma } = $props();
+    origen: pedido,
+  }: {
+    anime: ResultadoBusqueda;
+    numeros: number[];
+    numero: number;
+    idioma: Idioma;
+    origen?: OrigenPedido;
+  } = $props();
 
   let estado = $state<'cargando' | 'listo' | 'error'>('cargando');
   let mensaje = $state('');
   let playable = $state<Playable | null>(null);
+  /** Se reproduce el archivo descargado: no hay `playable` ni servidores. */
+  let enLocal = $state(false);
+  let origen = $state<Origen>({ tipo: 'stream', alternativaLocal: null });
+  /** Si el streaming falla, la descarga del otro idioma que se puede ver en su lugar. */
+  const alternativaLocal = $derived(origen.tipo === 'stream' ? origen.alternativaLocal : null);
+  /** La descarga no se pudo abrir: el error ofrece el streaming y volver a descargar. */
+  let falloLocal = $state(false);
+  /** malId para el botón de intro cuando no hay `playable` (lo descargado). */
+  let malIdLocal = $state<number | null | undefined>(undefined);
   let controlesVisibles = $state(true);
   let temporizador: ReturnType<typeof setTimeout> | undefined;
   let destruido = false;
@@ -147,7 +168,7 @@
     // `cambiandoServidor` se lee aquí a propósito: si el servidor nuevo falla antes de que termine el cambio,
     // el efecto vuelve a correr al acabar y prueba el siguiente.
     if (reproductor.falloCarga && (estado === 'listo' || estado === 'cargando') && !cambiandoIdioma && !cambiandoServidor) {
-      untrack(() => void probarOtroServidor());
+      untrack(() => (enLocal ? fallarLocal('No se pudo abrir la descarga.') : void probarOtroServidor()));
     }
   });
 
@@ -168,8 +189,9 @@
   let duracionIntro: number | null = null;
   $effect(() => {
     const duracion = reproductor.duracion;
-    if (!ajustes.aniskipActivo || estado !== 'listo' || !playable || !(duracion > 0) || reproductor.falloCarga) return;
-    const malId = playable.malId;
+    if (!ajustes.aniskipActivo || estado !== 'listo' || !(duracion > 0) || reproductor.falloCarga) return;
+    const malId = enLocal ? malIdLocal : playable?.malId;
+    if (malId == null) return;
     untrack(() => {
       if (!cambioDeCorte(duracionIntro, duracion)) return;
       duracionIntro = duracion;
@@ -199,20 +221,84 @@
     fraccionAlmacenada(reproductor.almacenadoHasta, reproductor.posicion, reproductor.duracion),
   );
 
+  /** Retomar donde se dejó; si la base falla o no hay punto válido, se empieza en 0:00. */
+  async function inicioGuardado(): Promise<number> {
+    return posicionDeRetoma(
+      await progresoDe(anime.aid, numero).catch((e) => {
+        console.error(e);
+        return null;
+      }),
+    );
+  }
+
+  /**
+   * Abre el archivo descargado. `false` si no se pudo y hay que seguir por streaming; si la descarga se pidió a
+   * propósito (pantalla Descargas), un fallo deja la pantalla en error con las salidas de `fallarLocal`.
+   */
+  async function empezarLocal(): Promise<boolean> {
+    const inicio = await inicioGuardado();
+    if (destruido) return true;
+    try {
+      await cargarDescarga(anime.aid, numero, inicio > 0 ? inicio : undefined);
+    } catch (e) {
+      console.error('descarga:', e);
+      if (destruido) return true;
+      if (pedido === 'local') {
+        fallarLocal(`No se pudo abrir la descarga: ${textoDeError(e)}`);
+        return true;
+      }
+      avisar('No se pudo abrir la descarga; se ve en streaming.');
+      return false;
+    }
+    if (destruido) return true;
+    enLocal = true;
+    ultimoGuardadoMs = Date.now();
+    ultimaPosicionGuardada = inicio;
+    estado = 'listo';
+    guardarAjusteSilencioso(`idioma:${anime.aid}`, idioma);
+    mostrarControles();
+    // Solo para el botón de intro: sale de la caché de la ficha y, si no está, de la fuente con prioridad baja.
+    if (ajustes.aniskipActivo) {
+      void malIdDeSerie(anime.slug).then((m) => {
+        if (!destruido) malIdLocal = m;
+      });
+    }
+    return true;
+  }
+
+  function fallarLocal(texto: string) {
+    mensaje = texto;
+    falloLocal = true;
+    estado = 'error';
+  }
+
+  /** El mismo episodio, por otro camino: la pantalla se remonta (cambia el `origen` del destino). */
+  function verPor(nuevo: OrigenPedido, idiomaNuevo: Idioma = idioma) {
+    abrir({ tipo: 'reproducir', anime, numeros, numero, idioma: idiomaNuevo, origen: nuevo });
+  }
+
+  async function volverADescargar() {
+    try {
+      await encolarDescargas(serie, [numero], filaDe(anime.aid, numero)?.idioma ?? idioma, true);
+      mensaje = 'Puesto en la cola de descargas.';
+      falloLocal = false;
+    } catch (e) {
+      mensaje = `No se pudo volver a descargar: ${textoDeError(e)}`;
+    }
+  }
+
   onMount(async () => {
     try {
       await asegurarAjustes();
+      await asegurarFilasDescargas();
+      if (destruido) return;
+      origen = decidirOrigen(filaDe(anime.aid, numero), idioma, pedido);
+      if (origen.tipo === 'local' && (await empezarLocal())) return;
       const p = await resolverEpisodio(anime.slug, numero, idioma);
       if (destruido) return;
       playable = p;
       fuenteRecuperada();
-      // Retomar donde se dejó; si la base falla o no hay punto válido, se empieza en 0:00.
-      const inicio = posicionDeRetoma(
-        await progresoDe(anime.aid, numero).catch((e) => {
-          console.error(e);
-          return null;
-        }),
-      );
+      const inicio = await inicioGuardado();
       if (destruido) return;
       await cargar(p, inicio > 0 ? inicio : undefined);
       if (destruido) return;
@@ -224,6 +310,11 @@
     } catch (e) {
       console.error(e);
       mensaje = mensajeDeFalloDeFuente(e);
+      // Se intentó la descarga antes y tampoco se pudo: se dice y se ofrece bajarla de nuevo.
+      if (origen.tipo === 'local') {
+        mensaje = `No se pudo abrir la descarga. ${mensaje}`;
+        falloLocal = true;
+      }
       estado = 'error';
       // Solo cuenta si es de la fuente (formato, red o desafío); un fallo de mpv lo ignora `registrarFallo`.
       avisarFalloDeFuente(e, anime.slug);
@@ -372,6 +463,16 @@
   async function elegirIdioma(nuevo: Idioma) {
     menuIdioma = false;
     if (nuevo === idioma || cambiandoIdioma) return;
+    // Entrar en lo descargado o salir de ello es otro camino: se guarda el segundo y se remonta la pantalla.
+    const haciaLocal = decidirOrigen(filaDe(anime.aid, numero), nuevo, undefined).tipo === 'local';
+    // Con el mismo `origen` la pantalla no se remontaría (Descargas abre siempre con el idioma de la fila: no pasa).
+    if ((enLocal || haciaLocal) && (haciaLocal ? 'local' : 'stream') !== pedido) {
+      cambiandoIdioma = true;
+      await guardarAhora(true);
+      guardarAjusteSilencioso(`idioma:${anime.aid}`, nuevo);
+      verPor(haciaLocal ? 'local' : 'stream', nuevo);
+      return;
+    }
     cambiandoIdioma = true;
     try {
       const p = await cambiarIdioma({
@@ -534,6 +635,12 @@
   {#if estado === 'error'}
     <div class="centro">
       <p class="error">{mensaje}</p>
+      {#if falloLocal}
+        <button onclick={() => verPor('stream')}>Ver en streaming</button>
+        <button onclick={volverADescargar}>Volver a descargar</button>
+      {:else if alternativaLocal}
+        <button onclick={() => verPor('local', alternativaLocal ?? idioma)}>Ver la descarga ({alternativaLocal})</button>
+      {/if}
       <button onclick={volver}>Volver</button>
     </div>
   {/if}
@@ -673,6 +780,8 @@
             ocupado={cambiandoServidor || cambiandoIdioma}
             bind:abierto={menuServidor}
           />
+        {:else if enLocal}
+          <span class="servidor" title="Reproduciendo el archivo descargado">Descargado</span>
         {/if}
         <div class="menu-idioma" bind:this={contenedorIdioma}>
           <button
@@ -913,6 +1022,13 @@
   .menu-idioma,
   .menu-velocidad {
     position: relative;
+  }
+  .servidor {
+    padding: 4px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 6px;
+    font-size: 13px;
+    opacity: 0.85;
   }
   .opciones {
     position: absolute;
