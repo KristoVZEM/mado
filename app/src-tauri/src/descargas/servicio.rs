@@ -886,15 +886,16 @@ impl Servicio {
             Some(c) => c,
             None => carpeta_en_disco(&raiz_texto, &titulo, ajenas, &mut raices).await?,
         };
+        // Si quitar uno falla, se para ahí pero se encola igual: lo ya quitado vuelve a la cola y lo que conserva su fila
+        // vieja se salta solo (`ON CONFLICT DO NOTHING`). El error se devuelve al final; no se pierde ningún episodio.
         let mut quitadas = false;
+        let mut fallo = None;
         for (n, _) in decididos.iter().filter(|(_, d)| *d == AlEncolar::Reemplazar) {
             match self.quitar_episodio(aid, *n, &mut raices).await {
                 Ok(q) => quitadas |= q,
                 Err(e) => {
-                    if quitadas {
-                        self.cambio();
-                    }
-                    return Err(e);
+                    fallo = Some(e);
+                    break;
                 }
             }
         }
@@ -917,7 +918,10 @@ impl Servicio {
         if quitadas || entraron.as_ref().is_ok_and(|n| *n > 0) {
             self.cambio();
         }
-        entraron
+        match fallo {
+            Some(e) => Err(e),
+            None => entraron,
+        }
     }
 
     async fn cancelar(&mut self, aid: i64, numero: f64) -> Result<(), String> {
