@@ -67,6 +67,33 @@ describe('EpisodiosFicha', () => {
     expect(screen.getByRole('alert').textContent).toBe('No se pudo desmarcar');
   });
 
+  describe('descargas', () => {
+    const fila = (numero: number, estado: 'completa' | 'error') => ({
+      aid: 1, numero, idioma: 'SUB' as const, slug: 's', titulo: 'S', raiz: 'C:\\r', carpeta: 'S', archivo: 'x.mp4', estado,
+      motivo: estado === 'error' ? ('sin_red' as const) : null, orden: 1, servidor: null, hechos: 0, total: null, bytes: 1,
+      creadaEn: 0, completadaEn: 1, falta: false,
+    });
+    const filas = new Map([[1, fila(1, 'completa')], [2, fila(2, 'error')]]);
+
+    it('pinta el estado junto a la ✓ y ofrece ⤓ solo sin fila, o «Reintentar» con problema', async () => {
+      const alDescargar = vi.fn();
+      const { container } = render(EpisodiosFicha, props({ descargaDe: (n: number) => filas.get(n), alDescargar }));
+      const li = (n: number) => screen.getByText(`Episodio ${n}`).closest('li')!;
+      expect(li(1).querySelector('.estados .marca')).not.toBeNull();
+      expect(li(1).querySelector<HTMLElement>('.estado-descarga')!.dataset.tipo).toBe('descargado');
+      expect(screen.queryByLabelText('Descargar el episodio 1')).toBeNull();
+      await fireEvent.click(screen.getByLabelText('Descargar el episodio 3'));
+      expect(alDescargar).toHaveBeenCalledWith(3);
+      expect(screen.getByLabelText('Reintentar la descarga del episodio 2').textContent?.trim()).toBe('Reintentar');
+      expect(container.querySelectorAll('.estado-descarga')).toHaveLength(2);
+    });
+
+    it('sin `alDescargar` no hay botón de descarga', () => {
+      render(EpisodiosFicha, props());
+      expect(screen.queryByLabelText(/Descargar el episodio/)).toBeNull();
+    });
+  });
+
   describe('paginación', () => {
     const serie = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
     const sinVer = (n: number, extra: Record<string, unknown> = {}) =>

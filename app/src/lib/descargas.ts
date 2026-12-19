@@ -46,6 +46,8 @@ export interface EstadoCola {
   activa: Activa | null;
   pausada: boolean;
   motivoCola: MotivoDescarga | null;
+  /** La cola espera porque se está viendo algo en streaming. */
+  streaming: boolean;
   cambio: number;
 }
 

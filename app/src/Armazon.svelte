@@ -3,9 +3,17 @@
   import { CARRIL, type Seccion } from './lib/carril.ts';
   import AvisoActualizacion from './lib/componentes/AvisoActualizacion.svelte';
   import AvisoFuente from './lib/componentes/AvisoFuente.svelte';
+  import AvisoDescargas from './lib/componentes/AvisoDescargas.svelte';
   import { irASeccion, nav } from './lib/navegacion.svelte.ts';
+  import { colaDescargas } from './lib/descargas.svelte.ts';
 
   let { children }: { children: Snippet } = $props();
+
+  /** Mientras baja un episodio, un anillo alrededor del icono de Descargas (vacío si aún no se sabe el total). */
+  const activa = $derived(colaDescargas.estado.activa);
+  const fraccion = $derived(activa?.total ? Math.min(1, activa.hechos / activa.total) : 0);
+  /** Perímetro de un círculo de radio 10,5. */
+  const PERIMETRO = 2 * Math.PI * 10.5;
 
   /** Pasados 20 px de desplazamiento, la píldora gana fondo y pierde el degradado de detrás. */
   let desplazado = $state(false);
@@ -17,6 +25,7 @@
     emision: 'M4 4h16v16H4zM4 9h16M9 4v16',
     biblioteca: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z',
     historial: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+    descargas: 'M12 4v11M7 10l5 5 5-5M5 20h14',
     ajustes:
       'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
   };
@@ -36,7 +45,15 @@
         aria-current={nav.seccion === e.id && !nav.superior ? 'page' : undefined}
         onclick={() => irASeccion(e.id)}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONOS[e.id]} /></svg>
+        <span class="icono">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONOS[e.id]} /></svg>
+          {#if e.id === 'descargas' && activa}
+            <svg class="anillo" viewBox="0 0 24 24" aria-hidden="true">
+              <circle class="fondo-anillo" cx="12" cy="12" r="10.5" />
+              <circle class="avance" cx="12" cy="12" r="10.5" stroke-dasharray="{fraccion * PERIMETRO} {PERIMETRO}" />
+            </svg>
+          {/if}
+        </span>
         <span class="nombre">{e.nombre}</span>
       </button>
     {/each}
@@ -48,6 +65,7 @@
   <div class="pila-avisos">
     <AvisoActualizacion />
     <AvisoFuente />
+    <AvisoDescargas />
   </div>
 </div>
 
@@ -147,6 +165,26 @@
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .icono {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+  }
+  /* El anillo rodea el icono por fuera; empieza arriba y avanza en el sentido de las agujas del reloj. */
+  .anillo {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    transform: rotate(-90deg);
+    stroke-width: 2;
+  }
+  .fondo-anillo {
+    stroke: var(--borde);
+  }
+  .avance {
+    stroke: var(--acento);
+    transition: stroke-dasharray 400ms;
   }
   /* `flow-root`: el margen superior de los avisos no se escapa del armazón. Si se escapaba, bajaba su fondo opaco y,
      como la ventana es transparente (por el vídeo de mpv), por arriba se veía lo que hubiera detrás. */

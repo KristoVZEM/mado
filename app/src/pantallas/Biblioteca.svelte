@@ -30,6 +30,9 @@
   import MenuSerie from '../lib/componentes/MenuSerie.svelte';
   import TarjetaPoster from '../lib/componentes/TarjetaPoster.svelte';
   import Vacio from '../lib/componentes/Vacio.svelte';
+  import { borrarDescargas } from '../lib/descargas.ts';
+  import { colaDescargas } from '../lib/descargas.svelte.ts';
+  import { descargarTodo, faltanPorDescargar } from '../lib/descargasSerie.ts';
 
   let entradas = $state<EntradaVista[] | null>(null);
   let resumenes = $state<ResumenSerie[]>([]);
@@ -59,7 +62,12 @@
   const generos = $derived(generosOfrecidos(enPestana));
   // Un «Con nuevos» recordado de otra visita no filtra hasta que llegan los datos de AniList: sin ellos vaciaría la lista.
   const filtros = $derived({ ...vista.filtros, soloNuevos: vista.filtros.soloNuevos && nuevosListos });
-  const lista = $derived(ordenar(aplicarFiltros(enPestana, filtros, (e) => nuevoDe(e) !== undefined), ajustes.ordenBiblioteca));
+  /** Series con algún episodio descargado entero (filtro «Descargadas») y con alguna fila (borrar). */
+  const descargadas = $derived(new Set(colaDescargas.filas.filter((f) => f.estado === 'completa').map((f) => f.aid)));
+  const conFilas = $derived(new Set(colaDescargas.filas.map((f) => f.aid)));
+  const lista = $derived(
+    ordenar(aplicarFiltros(enPestana, filtros, (e) => nuevoDe(e) !== undefined, descargadas), ajustes.ordenBiblioteca),
+  );
   const nuevos = $derived(entradas && nuevosListos ? entradas.filter((e) => nuevoDe(e) !== undefined).length : 0);
   const filtrando = $derived(hayFiltros(filtros));
 
@@ -198,6 +206,33 @@
     await devolverFoco(e.aid, indice);
   }
 
+  async function descargarTodoDe(e: EntradaVista) {
+    menuAbierto = null;
+    aviso = '';
+    try {
+      const n = await descargarTodo(serieDe(e));
+      anuncio = `${n} episodios de ${e.titulo} en la cola de descargas`;
+    } catch (err) {
+      console.error(err);
+      aviso =
+        err === 'otro_idioma'
+          ? `${e.titulo} ya tiene descargas en el otro idioma. Abre la serie para reemplazarlas.`
+          : `No se pudo descargar: ${textoDeError(err)}`;
+    }
+  }
+
+  async function borrarDescargasDe(e: EntradaVista) {
+    menuAbierto = null;
+    aviso = '';
+    try {
+      await borrarDescargas(e.aid);
+      anuncio = `Se borraron las descargas de ${e.titulo}`;
+    } catch (err) {
+      console.error(err);
+      aviso = `No se pudieron borrar las descargas: ${textoDeError(err)}`;
+    }
+  }
+
   async function alternar(e: EntradaVista) {
     menuAbierto = null;
     if (enCurso.has(e.aid)) return;
@@ -298,6 +333,11 @@
         >
           Con nuevos
         </button>
+        {#if descargadas.size > 0 || vista.filtros.soloDescargadas}
+          <button class="chip" aria-pressed={vista.filtros.soloDescargadas} onclick={() => (vista.filtros.soloDescargadas = !vista.filtros.soloDescargadas)}>
+            Descargadas
+          </button>
+        {/if}
         <label class="control">
           Género
           <select
@@ -374,6 +414,12 @@
                     alQuitar={() => cambiarEstado(e, 0)}
                     ocupado={abriendo?.aid === e.aid || enCurso.has(e.aid)}
                     otraAbriendose={abriendo !== null && abriendo.aid !== e.aid}
+                    descargas={{
+                      faltan: async () => (await faltanPorDescargar(serieDe(e)))?.length ?? null,
+                      tiene: conFilas.has(e.aid),
+                      alDescargarTodo: () => void descargarTodoDe(e),
+                      alBorrar: () => void borrarDescargasDe(e),
+                    }}
                   />
                 {/snippet}
               </TarjetaPoster>

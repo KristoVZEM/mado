@@ -1,5 +1,8 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Portada from './Portada.svelte';
+  import EstadoDescarga from './EstadoDescarga.svelte';
+  import type { Activa, FilaDescarga } from '../descargas.ts';
   import { fraccionVista } from '../continuar.ts';
   import { minutosDe, textoQuedan, type ProgresoEp } from '../episodiosFicha.ts';
   import { etiquetaPagina, paginaDe, paginar, seMuestraPaginador } from '../paginasEpisodios.ts';
@@ -22,6 +25,10 @@
     alReproducir,
     alDesmarcar,
     alMarcarHasta,
+    descargaDe = () => undefined,
+    activa = null,
+    alDescargar,
+    barra,
   }: {
     aid: number;
     titulo: string;
@@ -45,6 +52,13 @@
     alDesmarcar: (numero: number) => void;
     // Marcar como visto este episodio y todos los anteriores.
     alMarcarHasta: (numero: number) => void;
+    // Fila de descarga de un episodio, si la tiene, y la descarga en curso (para el icono de estado).
+    descargaDe?: (numero: number) => FilaDescarga | undefined;
+    activa?: Activa | null;
+    // Descargar un episodio sin fila, o reintentar uno con problema. Sin él no hay botón.
+    alDescargar?: (numero: number) => void;
+    // Lo que va en la barra de episodios junto al título (el menú «Descargar»).
+    barra?: Snippet;
   } = $props();
 
   // Página elegida por el usuario; mientras no toque nada, la lista sigue al episodio principal.
@@ -64,6 +78,7 @@
 
 <div class="barra-episodios">
   <h2>Episodios <span class="cuenta">{total}</span></h2>
+  {#if barra}{@render barra()}{/if}
   {#if conPaginador}
     <div class="paginador" role="group" aria-label="Páginas de episodios">
       <button aria-label="Página anterior" disabled={pagina === 0} onclick={() => (elegida = pagina - 1)}>‹</button>
@@ -80,6 +95,8 @@
     {@const p = progresoPorNumero.get(n)}
     {@const fr = p ? fraccionVista(p.posicionS, p.duracionS) : null}
     {@const quedan = p ? textoQuedan(p.posicionS, p.duracionS) : null}
+    {@const descarga = descargaDe(n)}
+    {@const conProblema = descarga?.estado === 'error'}
     <li class="episodio" class:visto={vistos.has(n)} class:actual={principalNumero === n}>
       <button class="fila" onclick={() => alReproducir(n)}>
         <span class="miniatura" data-difuminada={difuminar && !vistos.has(n) && !p && principalNumero !== n ? '' : undefined}>
@@ -88,8 +105,13 @@
             <svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" /></svg>
           </span>
           {#if minutosDe(p, duracionMedia)}<span class="duracion">{minutosDe(p, duracionMedia)} min</span>{/if}
-          {#if vistos.has(n)}
-            <svg class="marca" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          {#if vistos.has(n) || descarga}
+            <span class="estados">
+              {#if vistos.has(n)}
+                <svg class="marca" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              {/if}
+              <EstadoDescarga fila={descarga} {activa} />
+            </span>
           {/if}
           {#if fr !== null}
             <progress value={fr} max="1" aria-hidden="true"></progress>
@@ -104,6 +126,16 @@
         </span>
       </button>
       <div class="acciones">
+        {#if alDescargar && (!descarga || conProblema)}
+          <button
+            class="descargar"
+            onclick={() => alDescargar(n)}
+            aria-label={conProblema ? `Reintentar la descarga del episodio ${n}` : `Descargar el episodio ${n}`}
+            title={conProblema ? 'Reintentar la descarga' : 'Descargar'}
+          >
+            {#if conProblema}Reintentar{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v10M8 11l4 4 4-4M6 19h12" /></svg>{/if}
+          </button>
+        {/if}
         {#if !vistos.has(n)}
           <button
             class="hasta"
@@ -246,10 +278,26 @@
     font-weight: 500;
     pointer-events: none;
   }
-  .marca {
+  /* Arriba a la izquierda: la ✓ de visto y, a su lado, el estado de descarga. */
+  .estados {
     position: absolute;
     left: 8px;
     top: 8px;
+    display: flex;
+    gap: 4px;
+  }
+  .descargar svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vertical-align: middle;
+  }
+  .marca {
+    display: block;
     width: 24px;
     height: 24px;
     padding: 5px;

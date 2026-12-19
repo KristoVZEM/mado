@@ -112,4 +112,50 @@ describe('MenuSerie', () => {
     await fireEvent.click(considerando);
     expect(props.alCambiarEstado).toHaveBeenCalledWith(2);
   });
+  describe('descargas', () => {
+    const boton = (c: HTMLElement, re: RegExp) => [...c.querySelectorAll('button')].find((b) => re.test(b.textContent ?? ''))!;
+    const descargas = (extra: Record<string, unknown> = {}) => ({
+      faltan: vi.fn(async () => 3), tiene: true, alDescargarTodo: vi.fn(), alBorrar: vi.fn(), ...extra,
+    });
+
+    it('«Descargar todo» dice cuántos faltan y avisa', async () => {
+      const d = descargas();
+      const { container } = montar({ descargas: d });
+      await asentar();
+      const b = boton(container, /Descargar todo/);
+      expect(b.textContent).toContain('(3 ep)');
+      await fireEvent.click(b);
+      expect(d.alDescargarTodo).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin la lista guardada, «Descargar todo» queda inerte y explica por qué', async () => {
+      const d = descargas({ faltan: vi.fn(async () => null) });
+      const { container } = montar({ descargas: d });
+      await asentar();
+      const b = boton(container, /Descargar todo/);
+      expect(b.getAttribute('aria-disabled')).toBe('true');
+      expect(b.title).toBe('Abre la serie para cargar sus episodios');
+      await fireEvent.click(b);
+      expect(d.alDescargarTodo).not.toHaveBeenCalled();
+    });
+
+    it('«Borrar descargas» solo si la serie tiene alguna, y con un segundo clic', async () => {
+      const d = descargas();
+      const { container } = montar({ descargas: d });
+      await asentar();
+      await fireEvent.click(boton(container, /Borrar descargas/));
+      expect(d.alBorrar).not.toHaveBeenCalled();
+      await fireEvent.click(boton(container, /¿Borrar\? Pulsa otra vez/));
+      expect(d.alBorrar).toHaveBeenCalledTimes(1);
+      const { container: sin } = montar({ descargas: descargas({ tiene: false }) });
+      await asentar();
+      expect(sin.textContent).not.toContain('Borrar descargas');
+    });
+
+    it('sin la prop no aparecen las acciones de descarga', async () => {
+      const { container } = montar();
+      await asentar();
+      expect(container.textContent).not.toContain('Descargar todo');
+    });
+  });
 });

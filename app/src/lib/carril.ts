@@ -1,4 +1,4 @@
-export type Seccion = 'inicio' | 'catalogo' | 'emision' | 'biblioteca' | 'historial' | 'ajustes';
+export type Seccion = 'inicio' | 'catalogo' | 'emision' | 'biblioteca' | 'historial' | 'descargas' | 'ajustes';
 
 export interface ElementoCarril {
   id: Seccion;
@@ -12,6 +12,7 @@ export const CARRIL: readonly ElementoCarril[] = [
   { id: 'emision', nombre: 'Emisión' },
   { id: 'biblioteca', nombre: 'Biblioteca' },
   { id: 'historial', nombre: 'Historial' },
+  { id: 'descargas', nombre: 'Descargas' },
   { id: 'ajustes', nombre: 'Ajustes' },
 ];
 
