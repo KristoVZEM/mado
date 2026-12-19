@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,9 +11,18 @@ const DATOS = Buffer.from('contenido de una biblioteca de prueba');
 const HASH = createHash('sha256').update(DATOS).digest('hex');
 const URL = 'https://ejemplo.test/lib.dll.gz';
 
+const creadas: string[] = [];
+
+/** Carpeta temporal nueva; todas se borran al acabar el archivo, pase lo que pase en cada prueba. */
 function carpeta(): string {
-  return mkdtempSync(join(tmpdir(), 'mado-libmpv-'));
+  const dir = mkdtempSync(join(tmpdir(), 'mado-libmpv-'));
+  creadas.push(dir);
+  return dir;
 }
+
+after(() => {
+  for (const dir of creadas) rmSync(dir, { recursive: true, force: true });
+});
 
 function respuesta(cuerpo: Uint8Array, estado = 200): typeof fetch {
   return (async () => new Response(cuerpo, { status: estado })) as typeof fetch;
@@ -29,7 +38,6 @@ test('descarga, descomprime, verifica el hash y deja el archivo', async () => {
   assert.equal(r, 'descargado');
   assert.deepEqual(readFileSync(join(dir, 'lib.dll')), DATOS);
   assert.deepEqual(readdirSync(dir), ['lib.dll'], 'no queda ningún temporal');
-  rmSync(dir, { recursive: true });
 });
 
 test('crea la carpeta de destino si no existe', async () => {

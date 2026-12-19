@@ -195,12 +195,33 @@ mod pruebas {
     use crate::datos::abrir_en_memoria;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    /// Carpeta nueva y vacía dentro de la temporal del sistema.
-    fn carpeta(nombre: &str) -> PathBuf {
+    /// Carpeta nueva y vacía dentro de la temporal del sistema; se borra al soltarse (también si la prueba falla).
+    struct Carpeta(PathBuf);
+
+    impl std::ops::Deref for Carpeta {
+        type Target = PathBuf;
+        fn deref(&self) -> &PathBuf {
+            &self.0
+        }
+    }
+
+    impl AsRef<Path> for Carpeta {
+        fn as_ref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Carpeta {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn carpeta(nombre: &str) -> Carpeta {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         let p = std::env::temp_dir().join(format!("mado-prueba-{nombre}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&p).unwrap();
-        p
+        Carpeta(p)
     }
 
     fn base_con_dato(valor: &str) -> Connection {
@@ -443,6 +464,5 @@ mod pruebas {
         assert_eq!(podar(&dir, 5).unwrap(), 2);
         assert!(!dir.join("ukiku-2026-10-01.db").exists() && !dir.join("ukiku-2026-10-02.db").exists());
         assert!(dir.join("ukiku-2026-10-03.db").exists() && dir.join("mado-2026-10-07.db").exists());
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
