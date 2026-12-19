@@ -10,6 +10,28 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.19.0 — 2026-12-19
+
+Ya puedes descargar episodios y verlos sin conexión.
+
+### Nuevo
+
+- **Descargas.** En la ficha de una serie, «Descargar» pone en la cola todos los episodios que faltan o los que van
+  desde uno concreto, en SUB o DUB. Cada episodio tiene además su propio botón para descargarlo. Se descargan una a una
+  y se guardan como vídeos normales (`Serie - 03.mp4`) en la carpeta Vídeos\Mado, que puedes cambiar en Ajustes →
+  Descargas. Se pausan mientras ves algo en streaming y siguen solas después, también con Mado en la bandeja.
+- **Ver sin conexión.** Si el episodio está descargado en el idioma que eliges, Mado reproduce el archivo y no necesita
+  la web de episodios: funciona sin internet y durante los bloqueos del proveedor. Si el streaming falla y tienes el
+  episodio descargado en el otro idioma, Mado te ofrece verlo.
+- **Pestaña Descargas.** Muestra lo que se está descargando, lo que espera en la cola y lo que ya está descargado,
+  agrupado por serie y con el espacio ocupado y el libre. Desde ahí puedes pausar, cancelar, abrir la carpeta, borrar o
+  ver un episodio.
+- **Iconos en los episodios de la ficha:** descargado, descargando, en cola o con problema. En «Continuar viendo» se marcan
+  los episodios que tienes descargados.
+- **En la Biblioteca,** el filtro «Descargadas» y, en el menú de cada serie, «Descargar todo» y «Borrar descargas».
+- **Avisos de descargas:** una tarjeta cuando terminan, con una notificación de Windows si Mado está en la bandeja, y
+  otra si se paran por un bloqueo, por falta de espacio o porque no se encuentra la carpeta.
+
 ## 0.18.0 — 2026-12-13
 
 Mado avisa en unos segundos si tu proveedor de internet bloquea la web de episodios, y los avisos salen en tarjetas
