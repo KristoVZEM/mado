@@ -3,6 +3,7 @@
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::Path;
 use tauri::Url;
 
 /// Valores de `hwdec` que ofrece Ajustes (`HWDECS` en `app/src/lib/reproduccion.ts`).
@@ -84,6 +85,22 @@ pub fn validar_carga(
         return Err(invalido("user_agent"));
     }
     Ok(Carga { argumentos, user_agent: user_agent.to_owned(), cabeceras: unir_cabeceras(cabeceras)? })
+}
+
+/// Carga de un episodio descargado: ruta absoluta `.mp4` (ya comprobada contra su raíz al componerla), sin agente ni
+/// cabeceras. La ruta va como argumento de `loadfile`, sin separar por comas: las del nombre no importan.
+pub fn validar_carga_local(ruta: &Path, inicio: Option<f64>) -> Result<Carga, String> {
+    let texto = ruta.to_str().ok_or_else(|| invalido("ruta"))?;
+    let es_mp4 = ruta.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
+    if !ruta.is_absolute() || !es_mp4 || texto.chars().any(char::is_control) {
+        return Err(invalido("ruta"));
+    }
+    let argumentos = match inicio {
+        Some(s) if !s.is_finite() || s < 0.0 => return Err(invalido("inicio")),
+        None | Some(0.0) => vec![texto.to_owned()],
+        Some(s) => vec![texto.to_owned(), "replace".to_owned(), "-1".to_owned(), format!("start={s}")],
+    };
+    Ok(Carga { argumentos, user_agent: String::new(), cabeceras: String::new() })
 }
 
 /// Cabeceras para `http-header-fields`, con las reglas que tenía `cabecerasMpv()` en TS: mpv separa por comas, así
@@ -339,6 +356,22 @@ mod tests {
             let e = validar_carga(mala, None, "UA", &BTreeMap::new()).unwrap_err();
             assert_eq!(e, "valor no válido para url", "{mala}");
         }
+    }
+
+    #[test]
+    fn carga_local_solo_mp4_absoluto_y_con_inicio() {
+        let ruta = "C:\\Videos\\Mado\\Frieren, la maga\\Frieren, la maga - 03.mp4";
+        let c = validar_carga_local(Path::new(ruta), Some(90.0)).unwrap();
+        assert_eq!(c.argumentos, vec![ruta, "replace", "-1", "start=90"]);
+        assert_eq!((c.user_agent.as_str(), c.cabeceras.as_str()), ("", ""));
+        assert_eq!(validar_carga_local(Path::new(ruta), None).unwrap().argumentos, vec![ruta]);
+        assert_eq!(validar_carga_local(Path::new(ruta), Some(0.0)).unwrap().argumentos, vec![ruta]);
+        assert!(validar_carga_local(Path::new("\\\\nas\\anime\\X\\X - 01.MP4"), None).is_ok());
+        assert!(validar_carga_local(Path::new("relativa.mp4"), None).is_err());
+        assert!(validar_carga_local(Path::new("C:\\x\\y.exe"), None).is_err());
+        assert!(validar_carga_local(Path::new("C:\\x\\y.mp4"), Some(-1.0)).is_err());
+        assert!(validar_carga_local(Path::new("C:\\x\\y.mp4"), Some(f64::NAN)).is_err());
+        assert!(validar_carga_local(Path::new("C:\\x\\a\nb.mp4"), None).is_err());
     }
 
     #[test]

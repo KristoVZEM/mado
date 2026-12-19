@@ -381,6 +381,31 @@ mod pruebas {
         assert!(s.vistas.lock().unwrap().iter().all(|(_, r)| r == "https://prueba/"), "todas con referer");
     }
 
+    /// `C:\x` → `\\localhost\C$\x` (recurso administrativo: hace falta una cuenta con permiso).
+    fn a_unc(p: &Path) -> std::path::PathBuf {
+        let t = p.to_str().unwrap();
+        let (unidad, resto) = t.split_once(':').unwrap();
+        std::path::PathBuf::from(format!("\\\\localhost\\{unidad}${resto}"))
+    }
+
+    #[test]
+    #[ignore = "escribe por \\\\localhost\\C$ (recurso administrativo); cargo test -- --ignored"]
+    fn baja_y_termina_en_una_ruta_unc_con_espacios_y_coma() {
+        let (s, m, dir) = montar(3);
+        let carpeta = a_unc(&dir.0).join("mado unc, prueba");
+        std::fs::create_dir_all(&carpeta).unwrap();
+        let (parcial, final_) = (carpeta.join("X - 01.mp4.part"), carpeta.join("X - 01.mp4"));
+        rt().block_on(async {
+            let l = m.pedir_lista(&url(&s, "/lista")).await.unwrap();
+            m.bajar_hls(&l, &parcial, 0, 0, &Control::default(), &mut |_, _| {}, &mut |_, _| {}).await.unwrap();
+            terminar(&parcial, &final_).await.unwrap();
+        });
+        let mut esperado = init();
+        for i in 0..3 { esperado.extend(seg(i)); }
+        assert_eq!(std::fs::read(&final_).unwrap(), esperado);
+        assert!(!parcial.exists());
+    }
+
     #[test]
     fn reanuda_desde_lo_anotado_recortando_lo_que_sobra() {
         let (s, m, dir) = montar(3);
