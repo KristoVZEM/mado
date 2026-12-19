@@ -3,6 +3,8 @@
   import { crearConfirmacion } from '../lib/confirmar.ts';
   import Destacados from '../lib/componentes/Destacados.svelte';
   import Miniatura from '../lib/componentes/Miniatura.svelte';
+  import EstadoDescarga from '../lib/componentes/EstadoDescarga.svelte';
+  import { filaDe } from '../lib/descargas.svelte.ts';
   import Esqueleto from '../lib/componentes/Esqueleto.svelte';
   import FilaDesplazable from '../lib/componentes/FilaDesplazable.svelte';
   import Vacio from '../lib/componentes/Vacio.svelte';
@@ -268,7 +270,11 @@
         <FilaDesplazable etiqueta="Continuar viendo" titulo="Continuar viendo">
           {#each pendientes as p (p.aid)}
             {@const fr = fraccionVista(p.posicionS, p.duracionS)}
+            {@const descarga = filaDe(p.aid, p.numero)}
             <li class="continuar">
+              {#if descarga?.estado === 'completa' && descarga.falta !== true}
+                <span class="descargado"><EstadoDescarga fila={descarga} /></span>
+              {/if}
               <button class="abrir" disabled={abriendo !== null} onclick={() => retomar(p)}>
                 <Miniatura aid={p.aid} titulo={p.titulo} numero={p.numero} progreso={fr} imagen={porAid.get(p.aid)?.banner ?? null} />
                 <strong>{p.titulo}</strong>
@@ -376,6 +382,14 @@
   }
   .poster {
     flex: 0 0 var(--ancho-poster);
+  }
+  /* Arriba a la izquierda de la miniatura, por encima de ella y sin recoger clics (el clic abre el episodio). */
+  .descargado {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 1;
+    pointer-events: none;
   }
   .abrir {
     width: 100%;

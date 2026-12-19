@@ -5,6 +5,7 @@ import type { EntradaBiblioteca, ResumenSerie } from '../lib/datos.ts';
 import { ajustes } from '../lib/ajustes.svelte.ts';
 import { abrir, cerrarSuperior, irASeccion, nav } from '../lib/navegacion.svelte.ts';
 import { fuentes } from '../lib/fuentes.ts';
+import { colaDescargas } from '../lib/descargas.svelte.ts';
 import { backendVacio } from '../pruebas/datos.ts';
 import { llamadasA, reiniciarTauri, responder } from '../pruebas/tauriFalso.ts';
 import { asentar, reiniciarNavegacion, vigilarConsola } from '../pruebas/vigilar.ts';
@@ -115,6 +116,22 @@ describe('Biblioteca', () => {
     await fireEvent.change(genero, { target: { value: 'Action' } });
     await asentar();
     expect(titulos(container)).toEqual(['Bleach']);
+  });
+
+  it('«Descargadas» aparece si hay alguna descarga y deja solo esas series', async () => {
+    colaDescargas.filas = [
+      { aid: 3, numero: 1, idioma: 'SUB', slug: 'serie-3', titulo: 'Naruto', raiz: 'C:\\r', carpeta: 'Naruto', archivo: 'Naruto - 01.mp4',
+        estado: 'completa', motivo: null, orden: 1, servidor: null, hechos: 0, total: null, bytes: 1, creadaEn: 0, completadaEn: 1, falta: false },
+    ];
+    try {
+      const { container } = render(Biblioteca);
+      await asentar();
+      await fireEvent.click([...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Descargadas')!);
+      await asentar();
+      expect(titulos(container)).toEqual(['Naruto']);
+    } finally {
+      colaDescargas.filas = [];
+    }
   });
 
   it('el clic derecho y Shift+F10 abren el menú de la serie', async () => {

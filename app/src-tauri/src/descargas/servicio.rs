@@ -117,6 +117,8 @@ pub struct EstadoCola {
     pub activa: Option<Activa>,
     pub pausada: bool,
     pub motivo_cola: Option<Motivo>,
+    /// La cola espera porque se está viendo algo en streaming.
+    pub streaming: bool,
     pub cambio: u64,
 }
 
@@ -225,6 +227,7 @@ pub(crate) fn accion_de_resolucion(motivo: &str) -> Accion {
         "bloqueo" => Accion::PausarCola(Motivo::Bloqueo),
         "sin_red" => Accion::PausarCola(Motivo::SinRed),
         "sin_servidor" => Accion::ErrorEpisodio(Motivo::SinServidor),
+        "servidor" => Accion::ErrorEpisodio(Motivo::Servidor),
         _ => Accion::ErrorEpisodio(Motivo::FuenteCambio),
     }
 }
@@ -585,11 +588,12 @@ impl Servicio {
 
     /// Emite un cambio de la cola (avanza `cambio`).
     fn cambio(&self) {
-        let (pausada, motivo) = (self.pausada_global, self.motivo_cola);
+        let (pausada, motivo, streaming) = (self.pausada_global, self.motivo_cola, self.streaming);
         self.comun.emitir(
             |e| {
                 e.pausada = pausada;
                 e.motivo_cola = motivo;
+                e.streaming = streaming;
             },
             true,
         );
@@ -646,12 +650,13 @@ impl Servicio {
         let (aid, numero) = (fila.aid, fila.numero);
         let tarea = tauri::async_runtime::spawn(bajar_episodio(self.comun.clone(), fila, parada.clone(), self.tx_pedidos.clone()));
         self.en_curso = Some(EnCurso { aid, numero, parada, tarea, causa: None });
-        let (pausada, motivo) = (self.pausada_global, self.motivo_cola);
+        let (pausada, motivo, streaming) = (self.pausada_global, self.motivo_cola, self.streaming);
         self.comun.emitir(
             |e| {
                 e.activa = Some(activa);
                 e.pausada = pausada;
                 e.motivo_cola = motivo;
+                e.streaming = streaming;
             },
             true,
         );
@@ -773,9 +778,13 @@ impl Servicio {
                 let _ = resp.send(r);
             }
             Orden::Streaming(b) => {
+                let cambia = self.streaming != b;
                 self.streaming = b;
                 if b {
                     self.parar(Causa::PausaCola).await;
+                }
+                if cambia {
+                    self.cambio();
                 }
             }
             Orden::ResolutorListo => {
@@ -878,15 +887,16 @@ impl Servicio {
             Some(c) => c,
             None => carpeta_en_disco(&raiz_texto, &titulo, ajenas, &mut raices).await?,
         };
+        // Si quitar uno falla, se para ahí pero se encola igual: lo ya quitado vuelve a la cola y lo que conserva su fila
+        // vieja se salta solo (`ON CONFLICT DO NOTHING`). El error se devuelve al final; no se pierde ningún episodio.
         let mut quitadas = false;
+        let mut fallo = None;
         for (n, _) in decididos.iter().filter(|(_, d)| *d == AlEncolar::Reemplazar) {
             match self.quitar_episodio(aid, *n, &mut raices).await {
                 Ok(q) => quitadas |= q,
                 Err(e) => {
-                    if quitadas {
-                        self.cambio();
-                    }
-                    return Err(e);
+                    fallo = Some(e);
+                    break;
                 }
             }
         }
@@ -909,7 +919,10 @@ impl Servicio {
         if quitadas || entraron.as_ref().is_ok_and(|n| *n > 0) {
             self.cambio();
         }
-        entraron
+        match fallo {
+            Some(e) => Err(e),
+            None => entraron,
+        }
     }
 
     async fn cancelar(&mut self, aid: i64, numero: f64) -> Result<(), String> {
@@ -1204,11 +1217,11 @@ async fn episodio(
     })
     .await
     .map_err(definitiva)?;
-    // `terminar` nunca sobrescribe: si el destino ya existe se para antes de bajar nada (las revisiones de la pausa
-    // automática no vuelven a bajar el episodio entero cada vez).
+    // `terminar` nunca sobrescribe: si el destino ya existe, ese episodio queda en error antes de bajar nada y la cola
+    // sigue con el siguiente.
     if final_.exists() {
         log::warn!("[descargas] el archivo final ya existe; no se sobrescribe");
-        return Err(Accion::PausarCola(Motivo::Disco));
+        return Err(accion_al_renombrar(true));
     }
 
     let mut intentos = 0u32;
@@ -1422,11 +1435,18 @@ async fn intento_mp4(c: &Comun, fila: &FilaDescarga, motor: &Motor, url: &Url, p
     con_gracia(parada, motor.bajar_mp4(url, parcial, &parada.control, &mut progreso)).await
 }
 
+/// Qué hacer si no se puede renombrar el `.part`. Un archivo ajeno con el mismo nombre es cosa de ese episodio: la cola
+/// sigue (pausarla entera la reintentaría cada 5 min para siempre, bajando el episodio cada vez). Otro fallo de disco
+/// sí para la cola.
+pub(crate) fn accion_al_renombrar(destino_existe: bool) -> Accion {
+    if destino_existe { Accion::ErrorEpisodio(Motivo::Disco) } else { Accion::PausarCola(Motivo::Disco) }
+}
+
 /// Renombra sin sobrescribir y marca `completa`.
 async fn completar(c: &Comun, fila: &FilaDescarga, parcial: &Path, final_: &Path, bytes: u64) -> Result<(), Accion> {
     terminar(parcial, final_).await.map_err(|f| {
         log::warn!("[descargas] no se pudo renombrar el .part: {f:?}");
-        Accion::PausarCola(Motivo::Disco)
+        accion_al_renombrar(final_.exists())
     })?;
     c.base(|cn| filas::completar(cn, fila.aid, fila.numero, bytes as i64, ahora_ms())).map_err(|e| {
         log::error!("[descargas] no se pudo marcar como completa: {e}");
@@ -1461,6 +1481,7 @@ mod pruebas {
         assert_eq!(accion_de_resolucion("bloqueo"), Accion::PausarCola(Motivo::Bloqueo));
         assert_eq!(accion_de_resolucion("sin_red"), Accion::PausarCola(Motivo::SinRed));
         assert_eq!(accion_de_resolucion("sin_servidor"), Accion::ErrorEpisodio(Motivo::SinServidor));
+        assert_eq!(accion_de_resolucion("servidor"), Accion::ErrorEpisodio(Motivo::Servidor));
         assert_eq!(accion_de_resolucion("fuente_cambio"), Accion::ErrorEpisodio(Motivo::FuenteCambio));
         assert_eq!(accion_de_resolucion("cualquier cosa"), Accion::ErrorEpisodio(Motivo::FuenteCambio));
     }
@@ -1583,11 +1604,18 @@ mod pruebas {
     }
 
     #[test]
+    fn un_destino_ajeno_es_error_del_episodio_y_otro_fallo_de_disco_para_la_cola() {
+        assert_eq!(accion_al_renombrar(true), Accion::ErrorEpisodio(Motivo::Disco));
+        assert_eq!(accion_al_renombrar(false), Accion::PausarCola(Motivo::Disco));
+    }
+
+    #[test]
     fn los_payloads_van_en_camel_case() {
         let estado = EstadoCola {
             activa: Some(Activa { aid: 1, numero: 3.0, hechos: 2, total: Some(10), bytes: 99, velocidad: 7 }),
             pausada: true,
             motivo_cola: Some(Motivo::SinRed),
+            streaming: true,
             cambio: 4,
         };
         let v = serde_json::to_value(&estado).unwrap();

@@ -19,6 +19,7 @@
     alQuitar,
     ocupado = false,
     otraAbriendose = false,
+    descargas,
   }: {
     titulo: string;
     estado: number | null;
@@ -35,7 +36,49 @@
     ocupado?: boolean;
     /** Se está abriendo otra serie: solo «Continuar» queda inerte (la Biblioteca abre una cada vez). */
     otraAbriendose?: boolean;
+    /**
+     * Acciones de descarga. `faltan` se pide al abrir: cuántos episodios encolaría «Descargar todo» (`null` si la serie
+     * no tiene su lista guardada). `tiene`: hay algo descargado o en cola, y se ofrece borrarlo.
+     */
+    descargas?: {
+      faltan: () => Promise<number | null>;
+      tiene: boolean;
+      alDescargarTodo: () => void;
+      alBorrar: () => void;
+    };
   } = $props();
+
+  /** `undefined` mientras se calcula. */
+  let faltan = $state<number | null | undefined>(undefined);
+  $effect(() => {
+    if (!abierto || !descargas) return;
+    let vigente = true;
+    faltan = undefined;
+    descargas.faltan().then(
+      (n) => {
+        if (vigente) faltan = n;
+      },
+      (e) => {
+        console.error('menú de la serie: no se pudo calcular lo que falta por descargar', e);
+        if (vigente) faltan = null;
+      },
+    );
+    return () => {
+      vigente = false;
+    };
+  });
+  const tituloDescargar = $derived(
+    faltan === null ? 'Abre la serie para cargar sus episodios' : faltan === 0 ? 'Ya está todo descargado o en cola' : undefined,
+  );
+
+  let pidiendoBorrar = $state(false);
+  const confirmarBorrar = crearConfirmacion<true>((p) => (pidiendoBorrar = p !== null));
+  onDestroy(() => confirmarBorrar.cancelar());
+
+  function borrarDescargas() {
+    if (ocupado || !descargas) return;
+    if (confirmarBorrar.pedir(true)) descargas.alBorrar();
+  }
 
   let boton = $state<HTMLButtonElement | null>(null);
   let ancla = $state<HTMLElement | null>(null);
@@ -127,6 +170,22 @@
     {/each}
     <hr />
     <button role="menuitem" aria-disabled={ocupado} onclick={si(alAlternarFavorito)}>{favorito ? '★ Quitar de favoritos' : '☆ Añadir a favoritos'}</button>
+    {#if descargas}
+      <hr />
+      <button
+        role="menuitem"
+        aria-disabled={ocupado || !faltan}
+        title={tituloDescargar}
+        onclick={si(() => faltan && descargas.alDescargarTodo())}
+      >
+        ⤓ Descargar todo{faltan ? ` (${faltan} ep)` : ''}
+      </button>
+      {#if descargas.tiene}
+        <button role="menuitem" class="peligro" aria-disabled={ocupado} onclick={borrarDescargas}>
+          {pidiendoBorrar ? '¿Borrar? Pulsa otra vez' : 'Borrar descargas'}
+        </button>
+      {/if}
+    {/if}
     {#if estado !== null}
       <button role="menuitem" class="peligro" aria-disabled={ocupado} onclick={quitar}>
         {pidiendoQuitar ? '¿Quitar? Pulsa otra vez' : 'Quitar de la biblioteca'}

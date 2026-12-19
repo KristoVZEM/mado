@@ -108,6 +108,14 @@ test('aplicarFiltros: texto sin tildes, favoritos, nuevos y género se combinan 
   assert.deepEqual(ids({ genero: 'Action', soloFavoritos: true }), [1]);
 });
 
+test('aplicarFiltros: «Descargadas» deja solo las series con alguna descarga completa', () => {
+  const l = [ev(1, 'a'), ev(2, 'b'), ev(3, 'c')];
+  const f = { ...SIN_FILTROS, soloDescargadas: true };
+  assert.deepEqual(aplicarFiltros(l, f, () => false, new Set([3, 1])).map((x) => x.aid), [1, 3]);
+  assert.deepEqual(aplicarFiltros(l, f, () => false).map((x) => x.aid), []);
+  assert.equal(hayFiltros(f), true);
+});
+
 test('generosOfrecidos: únicos, traducidos y ordenados en español', () => {
   const l = [ev(1, 'a', { generos: ['Sci-Fi', 'Action'] }), ev(2, 'b', { generos: ['Action', 'Isekai'] }), ev(3, 'c')];
   assert.deepEqual(generosOfrecidos(l), [

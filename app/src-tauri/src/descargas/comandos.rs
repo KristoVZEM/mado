@@ -87,10 +87,14 @@ pub async fn descargas_listar(datos: State<'_, Datos>) -> Result<Vec<FilaDescarg
     let mut raices: Vec<String> = filas_leidas.iter().map(|f| f.raiz.clone()).collect();
     raices.sort();
     raices.dedup();
+    // Todas las raíces a la vez: con un NAS colgado, la espera total es un plazo, no uno por raíz.
+    let comprobaciones: Vec<_> = raices
+        .into_iter()
+        .map(|r| (r.clone(), tokio::spawn(raiz_accesible(PathBuf::from(r), PLAZO_RAIZ))))
+        .collect();
     let mut estado_raiz: HashMap<String, Option<bool>> = HashMap::new();
-    for r in raices {
-        let estado = raiz_accesible(PathBuf::from(&r), PLAZO_RAIZ).await;
-        estado_raiz.insert(r, estado);
+    for (r, tarea) in comprobaciones {
+        estado_raiz.insert(r, tarea.await.ok().flatten());
     }
     // Qué archivos de las completas comprobar (solo en raíces accesibles), todo en un único hilo de bloqueo.
     let a_comprobar: Vec<(usize, PathBuf)> = filas_leidas

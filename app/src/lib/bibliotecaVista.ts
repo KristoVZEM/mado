@@ -84,24 +84,28 @@ export interface Filtros {
   texto: string;
   soloFavoritos: boolean;
   soloNuevos: boolean;
+  /** Solo las series con algún episodio descargado. */
+  soloDescargadas: boolean;
   /** Género de AniList en inglés (como viene), o `null` para todos. */
   genero: string | null;
 }
 
-export const SIN_FILTROS: Filtros = { texto: '', soloFavoritos: false, soloNuevos: false, genero: null };
+export const SIN_FILTROS: Filtros = { texto: '', soloFavoritos: false, soloNuevos: false, soloDescargadas: false, genero: null };
 
 export function hayFiltros(f: Filtros): boolean {
-  return f.texto.trim() !== '' || f.soloFavoritos || f.soloNuevos || f.genero !== null;
+  return f.texto.trim() !== '' || f.soloFavoritos || f.soloNuevos || f.soloDescargadas || f.genero !== null;
 }
 
 /**
  * Lo que pasa todos los filtros. `tieneNuevo` decide «Con nuevos» (la pantalla usa el mismo criterio que la marca
- * «Nuevo»). La búsqueda no pide mínimo de letras: la lista es local y pequeña.
+ * «Nuevo»). `descargadas`: `aid` de las series con algún episodio descargado entero. La búsqueda no pide mínimo de
+ * letras: la lista es local y pequeña.
  */
 export function aplicarFiltros(
   lista: readonly EntradaVista[],
   f: Filtros,
   tieneNuevo: (e: EntradaVista) => boolean,
+  descargadas: ReadonlySet<number> = new Set(),
 ): EntradaVista[] {
   const texto = f.texto.trim();
   return lista.filter(
@@ -109,6 +113,7 @@ export function aplicarFiltros(
       (texto === '' || coincide(texto, e.titulo)) &&
       (!f.soloFavoritos || e.favorito) &&
       (!f.soloNuevos || tieneNuevo(e)) &&
+      (!f.soloDescargadas || descargadas.has(e.aid)) &&
       (f.genero === null || e.generos.includes(f.genero)),
   );
 }
