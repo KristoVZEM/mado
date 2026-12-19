@@ -162,6 +162,7 @@ pub fn run() {
                 log::warn!("[migracion] credenciales: {aviso}");
             }
             app.manage(datos::comandos::Datos(Mutex::new(conexion)));
+            app.manage(descargas::servicio::arrancar(app.handle().clone()));
             // Sin icono la app sigue sirviendo (solo no podría esconderse en la bandeja): no impide arrancar.
             let oculta = std::env::args().any(|a| a == bandeja::ARG_OCULTA);
             if let Err(e) = bandeja::crear(app, oculta) {
@@ -227,6 +228,18 @@ pub fn run() {
             token::guardar_clave_tmdb,
             token::leer_clave_tmdb,
             token::borrar_clave_tmdb,
+            descargas::comandos::descargas_listar,
+            descargas::comandos::descargas_encolar,
+            descargas::comandos::descargas_pausar_todo,
+            descargas::comandos::descargas_pausar,
+            descargas::comandos::descargas_reanudar,
+            descargas::comandos::descargas_cancelar,
+            descargas::comandos::descargas_borrar,
+            descargas::comandos::descargas_resolutor_listo,
+            descargas::comandos::descargas_entregar,
+            descargas::comandos::descargas_carpeta,
+            descargas::comandos::elegir_carpeta_descargas,
+            descargas::comandos::abrir_carpeta_descargas,
             mpv::comandos::mpv_iniciar,
             mpv::comandos::mpv_fijar,
             mpv::comandos::mpv_cargar,

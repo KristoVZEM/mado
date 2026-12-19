@@ -416,14 +416,73 @@ pub fn carpeta_respaldos(app: AppHandle, datos: State<'_, Datos>) -> Result<Stri
 /// (carpeta `copias` junto a la base). Devuelve la ruta de esa copia previa.
 #[tauri::command(async)]
 pub fn restaurar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) -> Result<String, String> {
+    use crate::descargas::{avisar, servicio::Orden};
     let dir = carpeta_de_datos(&app)?;
-    let mut guardia = datos.0.lock().map_err(|_| "la base de datos quedó en un estado inconsistente".to_string())?;
-    match guardia.as_mut() {
-        Ok(conn) => respaldo::restaurar(conn, Path::new(&ruta), &dir.join(super::NOMBRE_BASE), &dir.join("copias"))
-            .map(|p| p.to_string_lossy().into_owned())
-            .map_err(|e| para_interfaz(&e)),
-        Err(motivo) => Err(motivo.clone()),
+    // El servicio suelta la base y la cola mientras dura la restauración.
+    // Se espera (con plazo) a que la tarea activa pare y suelte la fila antes de tomar el cerrojo de la base.
+    let (tx, mut rx) = tokio::sync::oneshot::channel();
+    avisar(&app, Orden::Restaurando { activo: true, resp: Some(tx) });
+    // Sondeo en vez de `block_on`: este comando corre dentro del runtime asíncrono y `block_on` ahí entra en pánico.
+    let limite = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match rx.try_recv() {
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty) if std::time::Instant::now() < limite => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
+                log::warn!("[datos] la cola no confirmó su parada a tiempo; se restaura igualmente");
+                break;
+            }
+            // Contestó, o el servicio ya no existe: nada más que esperar.
+            _ => break,
+        }
     }
+    let resultado = restaurar_y_conservar_locales(&datos, &ruta, &dir);
+    avisar(&app, Orden::Restaurando { activo: false, resp: None });
+    match resultado {
+        Ok(previa) => {
+            avisar(&app, Orden::CarpetaCambiada);
+            Ok(previa)
+        }
+        Err(FalloRestaurar::Restaurar(m)) => Err(m),
+        Err(FalloRestaurar::Locales(m)) => {
+            // La base quedó con la carpeta y la pausa de la copia: la cola se detiene (y queda pausada) en vez de
+            // bajar a una carpeta que no eligió esta máquina. No se avisa de cambio de carpeta.
+            avisar(&app, Orden::PausarTodo(true));
+            Err(m)
+        }
+    }
+}
+
+enum FalloRestaurar {
+    /// No se restauró (o se deshizo): los datos siguen como estaban.
+    Restaurar(String),
+    /// Se restauró, pero no se pudo devolver la carpeta y la pausa de esta máquina.
+    Locales(String),
+}
+
+/// La carpeta de descargas y la pausa de la cola son de esta máquina: la copia no las trae ni las pisa. Se leen de la
+/// base actual antes de restaurar y se devuelven después (las que no estaban, se quitan).
+fn restaurar_y_conservar_locales(datos: &State<'_, Datos>, ruta: &str, dir: &Path) -> Result<String, FalloRestaurar> {
+    let mut guardia = datos
+        .0
+        .lock()
+        .map_err(|_| FalloRestaurar::Restaurar("la base de datos quedó en un estado inconsistente".to_string()))?;
+    let conn = match guardia.as_mut() {
+        Ok(conn) => conn,
+        Err(motivo) => return Err(FalloRestaurar::Restaurar(motivo.clone())),
+    };
+    let locales = ajustes::leer_locales(conn).map_err(|e| FalloRestaurar::Restaurar(para_interfaz(&e)))?;
+    let previa = respaldo::restaurar(conn, Path::new(ruta), &dir.join(super::NOMBRE_BASE), &dir.join("copias"))
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| FalloRestaurar::Restaurar(para_interfaz(&e)))?;
+    if let Err(e) = ajustes::reaplicar_locales(conn, &locales) {
+        log::error!("[datos] no se pudo conservar la carpeta y la pausa de descargas tras restaurar: {e}");
+        return Err(FalloRestaurar::Locales(
+            "Copia restaurada, pero no se pudo conservar la carpeta de descargas; revisa Ajustes.".to_string(),
+        ));
+    }
+    Ok(previa)
 }
 
 /// Borra la caché de logos y fondos de TMDB. Devuelve cuántas obras había guardadas.

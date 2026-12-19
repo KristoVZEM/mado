@@ -23,6 +23,8 @@
   import { reintentarSiCambiaronLasReglas } from './lib/reglasEmparejado.ts';
   import { abrir, cerrarSuperior, nav, irABusqueda } from './lib/navegacion.svelte.ts';
   import { iniciarAvisos } from './lib/avisosApp.ts';
+  import { montarColaDescargas } from './lib/descargas.svelte.ts';
+  import { montarResolutor } from './lib/resolutorDescargasApp.ts';
   import { iniciarRespaldoAutomatico } from './lib/respaldoApp.ts';
   import { iniciarApariencia } from './lib/aplicarApariencia.svelte.ts';
   import { repasarVinculosAlAbrir, sincronizarAlAbrir } from './lib/sync.svelte.ts';
@@ -37,6 +39,9 @@
     void asegurarAjustes()
       .then(() => invoke('bandeja_visible', { visible: ajustes.cerrarABandeja }))
       .catch((e) => console.error('icono de la bandeja:', e));
+    // Descargas: el resolutor contesta al motor de Rust y la cola mantiene la lista al día. Duran lo que la app.
+    void montarResolutor().catch((e) => console.error('resolutor de descargas:', e));
+    void montarColaDescargas().catch((e) => console.error('cola de descargas:', e));
     void dormir(15_000).then(iniciarRespaldoAutomatico);
     // Versión nueva: se mira poco después de abrir y se repite cada media hora por si el primer intento se aplazó
     // por un episodio en marcha. `comprobarSiToca` respeta el ajuste y no pasa de una comprobación al día.

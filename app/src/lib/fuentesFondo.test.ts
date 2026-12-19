@@ -35,3 +35,24 @@ test('solo las tareas de fondo importan fuentesFondo, y no usan la fachada princ
     assert.ok(!/import \{[^}]*\bfuentes\b[^}]*\} from/.test(texto), `${f} importa la fachada principal`);
   }
 });
+
+// Lo mismo para las descargas: `fuentesDescarga` (prioridad baja, con MP4Upload) solo la toca el resolutor.
+const DE_DESCARGA = ['lib/resolutorDescargasApp.ts'];
+
+test('solo el resolutor de descargas importa fuentesDescarga, y no usa la fachada principal', () => {
+  const usan = archivos(RAIZ)
+    .filter((f) => !f.endsWith(join('lib', 'fuentesDescarga.ts')))
+    .filter((f) => /\bfuentesDescarga\b/.test(readFileSync(f, 'utf8')))
+    .map((f) => relative(RAIZ, f).split(sep).join('/'))
+    .sort();
+  assert.deepEqual(usan, [...DE_DESCARGA].sort());
+  for (const f of DE_DESCARGA) {
+    const texto = readFileSync(join(RAIZ, f), 'utf8');
+    assert.ok(
+      !/\bfuentes\.(buscar|catalogo|episodios|servidores|resolver)\b/.test(texto),
+      `${f} usa la fachada principal (prioridad alta)`,
+    );
+    assert.ok(!/import \{[^}]*\bfuentes\b[^}]*\} from/.test(texto), `${f} importa la fachada principal`);
+    assert.ok(!/\bfuentesFondo\b/.test(texto), `${f} mezcla las dos fachadas de fondo`);
+  }
+});

@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Desafio, FuenteCambio, SinConexion, SinRed, SinServidor } from '../../../core/src/errors.ts';
+import { responder, type PeticionResolver } from './resolutorDescargas.ts';
+
+const P: PeticionResolver = { id: 7, aid: 1, numero: 3, idioma: 'SUB', slug: 'frieren', preferido: 'HLS' };
+const ok = { url: 'https://player.zilla-networks.com/m3u8/ab', headers: {}, userAgent: 'UA', servidor: 'HLS' };
+
+test('devuelve url, servidor y agente, y pide primero el servidor de la fila', async () => {
+  let pedido: unknown[] = [];
+  const r = await responder(P, { resolver: async (...a) => { pedido = a; return ok; }, hayInternet: async () => true });
+  assert.deepEqual(r, { id: 7, url: ok.url, servidor: 'HLS', userAgent: 'UA' });
+  assert.deepEqual(pedido, ['frieren', 3, 'SUB', 'HLS']);
+});
+
+test('sin red con internet es bloqueo; sin internet es sin_red', async () => {
+  const falla = async () => { throw new SinConexion('x'); };
+  assert.equal((await responder(P, { resolver: falla, hayInternet: async () => true })).error, 'bloqueo');
+  assert.equal((await responder(P, { resolver: falla, hayInternet: async () => false })).error, 'sin_red');
+  const falla2 = async () => { throw new SinRed('x'); };
+  assert.equal((await responder(P, { resolver: falla2, hayInternet: async () => false })).error, 'sin_red');
+});
+
+test('desafío es bloqueo; sin servidor y fuente cambiada se distinguen', async () => {
+  const con = (e: Error) => responder(P, { resolver: async () => { throw e; }, hayInternet: async () => true });
+  assert.equal((await con(new Desafio('x'))).error, 'bloqueo');
+  assert.equal((await con(new SinServidor('x', []))).error, 'sin_servidor');
+  assert.equal((await con(new FuenteCambio('x'))).error, 'fuente_cambio');
+  assert.equal((await con(new Error('raro'))).error, 'fuente_cambio');
+});
+
+test('sin preferido no pasa servidor', async () => {
+  let pedido: unknown[] = [];
+  await responder({ ...P, preferido: null }, { resolver: async (...a) => { pedido = a; return ok; }, hayInternet: async () => true });
+  assert.deepEqual(pedido, ['frieren', 3, 'SUB', undefined]);
+});

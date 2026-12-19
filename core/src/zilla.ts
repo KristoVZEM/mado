@@ -7,6 +7,8 @@ const ZILLA = 'https://player.zilla-networks.com';
 // Descubierto el 2026-11-02 con probe-headers: de las 4 combinaciones probadas, solo esta
 // da 206 en el segmento; con ninguna, referer y referer+origin el segmento da 403.
 // No se probó ningún subconjunto intermedio.
+// Duplicadas en Rust (app/src-tauri/src/descargas/destino.rs)
+// para las descargas: si cambian aquí, cambiarlas allí.
 export const ZILLA_HEADERS: Record<string, string> = {
   referer: `${ZILLA}/`,
   origin: ZILLA,

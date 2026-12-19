@@ -9,7 +9,7 @@ import { esperaMs } from './datosAjustes.ts';
  * Las peticiones a la fuente salen por Rust (plugin-http), sin CORS, y comparten UNA cola con pausa mínima entre ellas
  * (cortesía con la fuente). MP4Upload se resuelve cargando el embed en un WebView oculto (comando `resolve_webview`).
  */
-const http = createHttp({
+export const http = createHttp({
   // Con tope de conexión: si el proveedor bloquea la fuente, cada intento falla en segundos (ver `conexion.ts`).
   fetch: conTopeDeConexion(fetchDeTauri),
   // La espera se lee en cada petición: cambiarla en Ajustes vale desde la siguiente.
