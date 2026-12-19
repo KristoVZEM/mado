@@ -1,5 +1,6 @@
 import type { Idioma, ResultadoBusqueda } from '../../../core/src/index.ts';
 import type { Pestana } from './biblioteca.ts';
+import type { OrigenPedido } from './origenReproduccion.ts';
 import { SIN_FILTROS, type Filtros } from './bibliotecaVista.ts';
 import { SECCION_INICIAL, type Seccion } from './carril.ts';
 import type { ListadoId } from './listados.ts';
@@ -17,6 +18,8 @@ export type Superior =
       numeros: number[];
       numero: number;
       idioma: Idioma;
+      /** `local` fuerza el archivo descargado (pantalla Descargas); `stream` lo salta. Sin él, decide el Reproductor. */
+      origen?: OrigenPedido;
     };
 
 interface Estado {

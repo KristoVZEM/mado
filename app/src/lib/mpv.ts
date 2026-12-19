@@ -28,6 +28,12 @@ export function cargar(p: Playable, url: string, inicio?: number): Promise<void>
   return invoke('mpv_cargar', { url, inicio: desde, userAgent: p.userAgent, cabeceras: p.headers });
 }
 
+/** Un episodio descargado, por su fila: Rust saca la ruta de la base (la ventana nunca pasa rutas). */
+export function cargarDescarga(aid: number, numero: number, inicio?: number): Promise<void> {
+  const desde = inicio !== undefined && Number.isFinite(inicio) && inicio > 0 ? inicio : null;
+  return invoke('cargar_descarga', { aid, numero, inicio: desde });
+}
+
 export function saltar(segundos: number, modo: 'relativo' | 'absoluto'): Promise<void> {
   return invoke('mpv_saltar', { segundos, modo });
 }

@@ -128,12 +128,14 @@
 />
 
 {#if nav.superior?.tipo === 'reproducir'}
-  {#key nav.superior.numero}
+  <!-- Pasar de la descarga al streaming (o al revés) en el mismo episodio también remonta la pantalla. -->
+  {#key `${nav.superior.numero}:${nav.superior.origen ?? ''}`}
     <Reproductor
       anime={nav.superior.anime}
       numeros={nav.superior.numeros}
       numero={nav.superior.numero}
       idioma={nav.superior.idioma}
+      origen={nav.superior.origen}
     />
   {/key}
 {:else}

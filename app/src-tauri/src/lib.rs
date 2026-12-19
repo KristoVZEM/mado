@@ -244,6 +244,7 @@ pub fn run() {
             mpv::comandos::mpv_fijar,
             mpv::comandos::mpv_cargar,
             mpv::comandos::mpv_saltar,
+            mpv::comandos::cargar_descarga,
             mpv::comandos::mpv_detener,
             mpv::comandos::mpv_cerrar,
         ])

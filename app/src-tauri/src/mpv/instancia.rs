@@ -261,6 +261,45 @@ mod tests {
         assert!(t0.elapsed() < TOPE_CIERRE, "tardó {:?}", t0.elapsed());
     }
 
+    /// Carga un archivo local (sin agente ni cabeceras) y espera a que mpv dé su duración.
+    fn duracion_al_cargar(ruta: &Path) -> Option<f64> {
+        let (tx, rx) = mpsc::channel();
+        let instancia = Instancia::crear(lib(), &sin_ventana(), move |e| {
+            let _ = tx.send(e);
+        })
+        .expect("crear");
+        let carga = crate::mpv::reglas::validar_carga_local(ruta, Some(2.0)).expect("validar");
+        instancia.cargar(&carga).expect("cargar con user-agent y cabeceras vacíos");
+        let limite = Instant::now() + Duration::from_secs(5);
+        let mut duracion = None;
+        while duracion.is_none() && Instant::now() < limite {
+            if let Ok(EventoMpv::Propiedad { nombre: "duration", valor }) = rx.recv_timeout(Duration::from_millis(200)) {
+                duracion = valor.as_f64().filter(|d| *d > 0.0);
+            }
+        }
+        instancia.destruir();
+        duracion
+    }
+
+    /// `MADO_MP4_PRUEBA`: un `.mp4` corto en una unidad local (p. ej. generado con
+    /// `mpv.exe av://lavfi:testsrc=duration=20 --o=prueba.mp4 --of=mp4 --ovc=mpeg4`).
+    #[test]
+    #[ignore = "necesita lib/libmpv-2.dll, MADO_MP4_PRUEBA y acceso a \\\\localhost\\C$; cargo test -- --ignored"]
+    fn reproduce_un_archivo_descargado_local_y_por_unc_con_espacios_y_coma() {
+        let origen = std::env::var("MADO_MP4_PRUEBA").expect("falta MADO_MP4_PRUEBA");
+        let carpeta = std::env::temp_dir().join("mado unc, prueba");
+        std::fs::create_dir_all(&carpeta).unwrap();
+        let local = carpeta.join("X, uno - 01.mp4");
+        std::fs::copy(&origen, &local).unwrap();
+        let texto = local.to_str().unwrap();
+        let (unidad, resto) = texto.split_once(':').unwrap();
+        let unc = std::path::PathBuf::from(format!("\\\\localhost\\{unidad}${resto}"));
+        let (d_local, d_unc) = (duracion_al_cargar(&local), duracion_al_cargar(&unc));
+        let _ = std::fs::remove_dir_all(&carpeta);
+        assert!(d_local.is_some(), "sin duración en local");
+        assert!(d_unc.is_some(), "sin duración por UNC");
+    }
+
     #[test]
     #[ignore = "necesita lib/libmpv-2.dll; cargo test -- --ignored"]
     fn un_error_de_mpv_sale_como_texto() {

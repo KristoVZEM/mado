@@ -94,21 +94,34 @@ export function cargar(p: Playable, inicio?: number): Promise<void> {
   return enSerie(() => cargarAhora(p, inicio));
 }
 
+/** Como `cargar`, pero el episodio descargado de esa fila (`aid`, `numero`). */
+export function cargarDescarga(aid: number, numero: number, inicio?: number): Promise<void> {
+  return enSerie(async () => {
+    await prepararCarga(inicio);
+    await mpv.cargarDescarga(aid, numero, inicio);
+    await mpv.fijar('pause', false);
+  });
+}
+
 function reiniciarEspera(): void {
   reproductor.pausadoPorCache = false;
   reproductor.saltando = false;
   reproductor.almacenadoHasta = null;
 }
 
-/** Cuerpo de `cargar` sin serializar; solo lo llama `cargar`. */
-async function cargarAhora(p: Playable, inicio?: number): Promise<void> {
-  const url = validarUrlDeStream(p.url);
+async function prepararCarga(inicio?: number): Promise<void> {
   await iniciarMpv();
   reproductor.terminado = false;
   reproductor.falloCarga = false;
   reproductor.posicion = inicio ?? 0;
   reproductor.duracion = 0;
   reiniciarEspera();
+}
+
+/** Cuerpo de `cargar` sin serializar; solo lo llama `cargar`. */
+async function cargarAhora(p: Playable, inicio?: number): Promise<void> {
+  const url = validarUrlDeStream(p.url);
+  await prepararCarga(inicio);
   await mpv.cargar(p, url, inicio);
   await mpv.fijar('pause', false);
 }
