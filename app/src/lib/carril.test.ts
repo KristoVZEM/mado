@@ -12,6 +12,11 @@ test('Ajustes va siempre el último', () => {
   assert.equal(CARRIL.at(-1)?.id, 'ajustes');
 });
 
+test('Descargas va entre Historial y Ajustes', () => {
+  const ids = CARRIL.map((e) => e.id);
+  assert.deepEqual(ids.slice(-3), ['historial', 'descargas', 'ajustes']);
+});
+
 test('Inicio es el primero y la sección de arranque', () => {
   assert.equal(CARRIL[0]?.id, 'inicio');
   assert.equal(SECCION_INICIAL, 'inicio');

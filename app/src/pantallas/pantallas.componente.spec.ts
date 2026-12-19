@@ -12,6 +12,7 @@ const PANTALLAS = {
   Catalogo: () => import('./Catalogo.svelte'),
   Emision: () => import('./Emision.svelte'),
   Historial: () => import('./Historial.svelte'),
+  Descargas: () => import('./Descargas.svelte'),
   Ajustes: () => import('./Ajustes.svelte'),
   Ficha: () => import('./Ficha.svelte'),
 } as const;

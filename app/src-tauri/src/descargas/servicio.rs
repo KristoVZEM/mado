@@ -117,6 +117,8 @@ pub struct EstadoCola {
     pub activa: Option<Activa>,
     pub pausada: bool,
     pub motivo_cola: Option<Motivo>,
+    /// La cola espera porque se está viendo algo en streaming.
+    pub streaming: bool,
     pub cambio: u64,
 }
 
@@ -585,11 +587,12 @@ impl Servicio {
 
     /// Emite un cambio de la cola (avanza `cambio`).
     fn cambio(&self) {
-        let (pausada, motivo) = (self.pausada_global, self.motivo_cola);
+        let (pausada, motivo, streaming) = (self.pausada_global, self.motivo_cola, self.streaming);
         self.comun.emitir(
             |e| {
                 e.pausada = pausada;
                 e.motivo_cola = motivo;
+                e.streaming = streaming;
             },
             true,
         );
@@ -646,12 +649,13 @@ impl Servicio {
         let (aid, numero) = (fila.aid, fila.numero);
         let tarea = tauri::async_runtime::spawn(bajar_episodio(self.comun.clone(), fila, parada.clone(), self.tx_pedidos.clone()));
         self.en_curso = Some(EnCurso { aid, numero, parada, tarea, causa: None });
-        let (pausada, motivo) = (self.pausada_global, self.motivo_cola);
+        let (pausada, motivo, streaming) = (self.pausada_global, self.motivo_cola, self.streaming);
         self.comun.emitir(
             |e| {
                 e.activa = Some(activa);
                 e.pausada = pausada;
                 e.motivo_cola = motivo;
+                e.streaming = streaming;
             },
             true,
         );
@@ -773,9 +777,13 @@ impl Servicio {
                 let _ = resp.send(r);
             }
             Orden::Streaming(b) => {
+                let cambia = self.streaming != b;
                 self.streaming = b;
                 if b {
                     self.parar(Causa::PausaCola).await;
+                }
+                if cambia {
+                    self.cambio();
                 }
             }
             Orden::ResolutorListo => {
@@ -1588,6 +1596,7 @@ mod pruebas {
             activa: Some(Activa { aid: 1, numero: 3.0, hechos: 2, total: Some(10), bytes: 99, velocidad: 7 }),
             pausada: true,
             motivo_cola: Some(Motivo::SinRed),
+            streaming: true,
             cambio: 4,
         };
         let v = serde_json::to_value(&estado).unwrap();

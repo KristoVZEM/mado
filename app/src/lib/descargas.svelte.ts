@@ -1,35 +1,47 @@
 import { listen } from '@tauri-apps/api/event';
 import { listarDescargas, type EstadoCola, type FilaDescarga } from './descargas.ts';
 
-export const colaDescargas = $state<{ estado: EstadoCola; filas: FilaDescarga[] }>({
-  estado: { activa: null, pausada: false, motivoCola: null, cambio: -1 },
+export const colaDescargas = $state<{ estado: EstadoCola; filas: FilaDescarga[]; cargada: boolean }>({
+  estado: { activa: null, pausada: false, motivoCola: null, streaming: false, cambio: -1 },
   filas: [],
+  cargada: false,
 });
 
 let ultimo = -1;
+/** Sube con cada lectura pedida: una respuesta vieja que llega tarde no pisa a una más nueva. */
+let secuencia = 0;
 
-async function recargar() {
-  colaDescargas.filas = await listarDescargas().catch((e) => {
+export async function recargarDescargas(): Promise<void> {
+  const mia = ++secuencia;
+  try {
+    const filas = await listarDescargas();
+    if (mia !== secuencia) return;
+    colaDescargas.filas = filas;
+    colaDescargas.cargada = true;
+  } catch (e) {
     console.error(e);
-    return colaDescargas.filas;
-  });
+  }
 }
 
-/** Carga la lista y la mantiene al día: se relee solo cuando `cambio` avanza, no en cada avance de progreso. */
+/**
+ * Carga la lista y la mantiene al día: se relee solo cuando `cambio` avanza, no en cada avance de progreso. La escucha
+ * va antes de la primera lectura para no perder un cambio que llegue entre medias.
+ */
 export async function montarColaDescargas(): Promise<() => void> {
-  await recargar();
-  return listen<EstadoCola>('descargas://estado', ({ payload }) => {
+  const quitar = await listen<EstadoCola>('descargas://estado', ({ payload }) => {
     colaDescargas.estado = payload;
     if (payload.cambio !== ultimo) {
       ultimo = payload.cambio;
-      void recargar();
+      void recargarDescargas();
     }
   });
+  await recargarDescargas();
+  return quitar;
 }
 
 /** Al arrancar, el Reproductor puede abrirse antes de la primera carga de la lista: se carga entonces. */
 export async function asegurarFilasDescargas(): Promise<void> {
-  if (colaDescargas.filas.length === 0) await recargar();
+  if (!colaDescargas.cargada) await recargarDescargas();
 }
 
 export function filaDe(aid: number, numero: number): FilaDescarga | undefined {

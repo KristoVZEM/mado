@@ -6,6 +6,7 @@
   import Emision from './pantallas/Emision.svelte';
   import Inicio from './pantallas/Inicio.svelte';
   import Historial from './pantallas/Historial.svelte';
+  import Descargas from './pantallas/Descargas.svelte';
   import Ficha from './pantallas/Ficha.svelte';
   import Reproductor from './pantallas/Reproductor.svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -154,6 +155,8 @@
       <Biblioteca />
     {:else if nav.seccion === 'historial'}
       <Historial />
+    {:else if nav.seccion === 'descargas'}
+      <Descargas />
     {:else if nav.seccion === 'ajustes'}
       <Ajustes />
     {/if}
