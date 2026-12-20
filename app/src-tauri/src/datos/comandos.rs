@@ -4,6 +4,7 @@
 use super::anilist;
 use super::avisos;
 use super::episodios;
+use super::fuente_obra;
 use super::intro;
 use super::tmdb;
 use super::copia::{self, AplicadoCopia, Modo, ResumenCopia};
@@ -175,6 +176,22 @@ pub fn emision_entre(datos: State<'_, Datos>, desde: i64, hasta: i64) -> Result<
 #[tauri::command(async)]
 pub fn resumenes_vinculados(datos: State<'_, Datos>) -> Result<Vec<anilist::ResumenSerie>, String> {
     con(&datos, anilist::resumenes_vinculados)
+}
+
+/// Dónde se abre en animeav1 una obra de AniList, si ya se comprobó.
+#[tauri::command(async)]
+pub fn fuente_obra_leer(datos: State<'_, Datos>, anilist_id: i64) -> Result<Option<fuente_obra::FilaFuenteObra>, String> {
+    con(&datos, |c| fuente_obra::leer(c, anilist_id))
+}
+
+/// Anota dónde está una obra de AniList (`serie = None`: animeav1 no la tiene).
+#[tauri::command(async)]
+pub fn fuente_obra_guardar(
+    datos: State<'_, Datos>,
+    anilist_id: i64,
+    serie: Option<fuente_obra::SerieFuente>,
+) -> Result<(), String> {
+    con(&datos, |c| fuente_obra::guardar(c, ahora_ms(), anilist_id, serie.as_ref()))
 }
 
 /// El límite se acota a 1–100: el historial puede tener miles de filas y se pide por páginas.

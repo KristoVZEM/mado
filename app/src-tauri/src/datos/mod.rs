@@ -15,6 +15,7 @@ pub mod progreso;
 pub mod respaldo;
 pub mod sync;
 pub mod episodios;
+pub mod fuente_obra;
 pub mod intro;
 pub mod tmdb;
 
@@ -299,9 +300,22 @@ ALTER TABLE descargas_nueva RENAME TO descargas;
 CREATE INDEX descargas_orden ON descargas(estado, orden);
 ";
 
+/// Esquema de la versión 13: dónde se abre en animeav1 cada obra de AniList (`fuente_obra`). Solo agrega. Sin
+/// `REFERENCES`: la obra puede no estar en `anilist_media` (una relacionada) ni la serie en `anime`.
+const V13: &str = "
+CREATE TABLE fuente_obra (
+    anilist_id    INTEGER PRIMARY KEY CHECK (anilist_id > 0),
+    aid           INTEGER CHECK (aid IS NULL OR aid > 0),
+    slug          TEXT    CHECK (slug IS NULL OR length(slug) BETWEEN 1 AND 300),
+    titulo        TEXT,
+    comprobado_en INTEGER NOT NULL,
+    CHECK ((aid IS NULL) = (slug IS NULL) AND (aid IS NULL) = (titulo IS NULL))
+);
+";
+
 // Ojo: una migración que reconstruya tablas (patrón de 12 pasos de SQLite) debe desactivar `PRAGMA foreign_keys` FUERA de la transacción; con ON DELETE CASCADE, un DROP TABLE anime borraría progreso e historial.
 /// Migraciones en orden: la posición `i` lleva la base de la versión `i` a la `i + 1`.
-const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
+const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
 
 /// Versión de esquema que conoce esta app.
 pub const VERSION: u32 = MIGRACIONES.len() as u32;
@@ -416,6 +430,7 @@ mod pruebas {
                 "descargas",
                 "episodios_cache",
                 "favoritos",
+                "fuente_obra",
                 "historial",
                 "intro_tiempos",
                 "progreso",

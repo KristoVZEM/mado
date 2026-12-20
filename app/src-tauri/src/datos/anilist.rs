@@ -19,6 +19,11 @@ pub struct Relacion {
     pub titulo: String,
     #[serde(default)]
     pub portada: Option<String>,
+    /// Lo guardado antes de la v13 no lo trae.
+    #[serde(default)]
+    pub mal_id: Option<i64>,
+    #[serde(default)]
+    pub episodios: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -510,7 +515,7 @@ mod pruebas {
             banner: Some("https://s4.anilist.co/b.jpg".into()),
             siguiente_ep: Some(29),
             siguiente_en: Some(1_800_000_000),
-            relaciones: vec![Relacion { anilist_id: 2, tipo: "SEQUEL".into(), titulo: "Frieren 2".into(), portada: None }],
+            relaciones: vec![Relacion { anilist_id: 2, tipo: "SEQUEL".into(), titulo: "Frieren 2".into(), portada: None, mal_id: Some(99), episodios: Some(12) }],
             sinonimos: vec!["Frieren en el funeral".into()],
             anio: Some(2023),
             duracion: Some(24),
