@@ -10,6 +10,20 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.19.1 — 2026-12-20
+
+Las series con un nombre muy largo ya se pueden descargar y abrir sin conexión.
+
+### Arreglado
+
+- **Algunas series con un nombre muy largo no se podían descargar,** y su ficha no se guardaba para abrirla sin
+  conexión. Pasaba con muy pocas, como *Tsuihou sareta Cheat Fuyo Majutsushi…*. Ahora funcionan como las demás.
+
+### Por dentro
+
+- **Nueva versión de SQLite,** el motor de la base de datos donde Mado guarda tu progreso y tus descargas. La primera
+  vez que abras Mado tras actualizar, la app ajusta la base y antes guarda una copia de seguridad.
+
 ## 0.19.0 — 2026-12-19
 
 Ya puedes descargar episodios y verlos sin conexión.
