@@ -7,7 +7,7 @@
   import { imagenesTmdb } from '../lib/tmdbServicio.ts';
   import { cargarEpisodios as cargarEpisodiosDeApp } from '../lib/episodiosApp.ts';
   import { textoDeError } from '../lib/errores.ts';
-  import { abrir, buscarEnCatalogo, cerrarSuperior } from '../lib/navegacion.svelte.ts';
+  import { abrir, buscarEnCatalogo, cerrarSuperior, marcaNavegacion } from '../lib/navegacion.svelte.ts';
   import {
     alternarFavorito,
     desmarcarVisto,
@@ -144,10 +144,18 @@
    * serie, avisa de que es la misma (AniList parte lo que animeav1 junta); si no, la resuelve por título y malId. Sin
    * coincidencia, busca el título en el Catálogo.
    */
+  let resolviendoObra = false;
   async function abrirObra(o: ObraTarjeta, seccion: 'relacionadas' | 'recomendadas') {
-    avisoObras = null;
+    if (resolviendoObra) return;
+    resolviendoObra = true;
+    const marca = marcaNavegacion();
+    const buscando = `Buscando «${o.titulo}» en animeav1…`;
+    avisoObras = { seccion, texto: buscando };
     try {
       const destino = await destinoDeObra(o, { aid: anime.aid, malId: ficha?.malId ?? media?.malId ?? null }, depsDestino());
+      // Si el usuario se movió mientras tanto (aunque haya vuelto), saltar ahora a otra parte sería una sorpresa.
+      if (marcaNavegacion() !== marca) return;
+      avisoObras = null;
       if (destino.tipo === 'ficha') {
         return abrir({ tipo: 'ficha', anime: { aid: destino.serie.aid, slug: destino.serie.slug, title: destino.serie.titulo } });
       }
@@ -157,6 +165,11 @@
       }
     } catch (e) {
       console.error(e);
+      if (marcaNavegacion() !== marca) return;
+      avisoObras = null;
+    } finally {
+      resolviendoObra = false;
+      if (avisoObras?.texto === buscando) avisoObras = null;
     }
     buscarEnCatalogo(o.titulo);
   }

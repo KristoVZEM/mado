@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import Ficha from './Ficha.svelte';
 import type { MediaAnilist } from '../lib/datos.ts';
 import { fuentes } from '../lib/fuentes.ts';
-import { nav } from '../lib/navegacion.svelte.ts';
+import { irASeccion, nav } from '../lib/navegacion.svelte.ts';
 import { recomendacionesDe } from '../lib/recomendacionesApp.ts';
 import { obraDeAnilist } from '../lib/obraAnilistApp.ts';
 import { backendVacio } from '../pruebas/datos.ts';
@@ -102,6 +102,42 @@ describe('Ficha: relacionadas y recomendaciones', () => {
     await fireEvent.click(screen.getByRole('button', { name: /Violet Evergarden/ }));
     await asentar();
     expect(nav.superior).toEqual({ tipo: 'ficha', anime: SIETE });
+  });
+
+  it('mientras se resuelve una obra avisa «Buscando…» y no atiende otros clics', async () => {
+    conVinculo(media());
+    vi.mocked(recomendacionesDe).mockResolvedValue([{ anilistId: 7, titulo: 'Violet Evergarden', portada: null, valoracion: 30 }]);
+    let soltar!: (r: typeof SIETE[]) => void;
+    vi.mocked(fuentes.buscar).mockImplementation(() => new Promise((res) => { soltar = res; }));
+    render(Ficha, { anime: SBR });
+    await asentar();
+    const boton = screen.getByRole('button', { name: /Violet Evergarden/ });
+    await fireEvent.click(boton);
+    await asentar();
+    expect(screen.getByText('Buscando «Violet Evergarden» en animeav1…')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: /1st STAGE/ }));
+    await asentar();
+    expect(obraDeAnilist).toHaveBeenCalledTimes(1);
+    soltar([SIETE]);
+    await asentar();
+    expect(nav.superior).toEqual({ tipo: 'ficha', anime: SIETE });
+  });
+
+  it('si el usuario se movió mientras se resolvía, no navega ni deja el aviso', async () => {
+    conVinculo(media());
+    vi.mocked(recomendacionesDe).mockResolvedValue([{ anilistId: 7, titulo: 'Violet Evergarden', portada: null, valoracion: 30 }]);
+    let soltar!: (r: typeof SIETE[]) => void;
+    vi.mocked(fuentes.buscar).mockImplementation(() => new Promise((res) => { soltar = res; }));
+    render(Ficha, { anime: SBR });
+    await asentar();
+    await fireEvent.click(screen.getByRole('button', { name: /Violet Evergarden/ }));
+    await asentar();
+    irASeccion('biblioteca');
+    const destino = nav.superior;
+    soltar([SIETE]);
+    await asentar();
+    expect(nav.superior).toBe(destino);
+    expect(screen.queryByText(/Buscando «/)).toBeNull();
   });
 
   it('sin recomendaciones (o si AniList falla) no hay sección ni errores a la vista', async () => {
