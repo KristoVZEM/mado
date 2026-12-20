@@ -65,7 +65,7 @@ describe('Ficha: relacionadas y recomendaciones', () => {
     conVinculo(media({ relaciones: [{ anilistId: 146722, tipo: 'OTHER', titulo: parte2, portada: null }] }));
     vi.mocked(obraDeAnilist).mockResolvedValue(media({
       anilistId: 146722, malId: 51367, tituloRomaji: parte2,
-      relaciones: [{ anilistId: 131942, tipo: 'PREQUEL', titulo: 'Stone Ocean', portada: null, malId: 48661, episodios: 12 } as MediaAnilist['relaciones'][number]],
+      relaciones: [{ anilistId: 131942, tipo: 'PREQUEL', titulo: 'Stone Ocean', portada: null, malId: 48661, episodios: 12 }],
     }));
     vi.mocked(fuentes.buscar).mockResolvedValue([STONE_OCEAN]);
     vi.mocked(fuentes.episodios).mockImplementation(async (slug: string) => slug === STONE_OCEAN.slug
