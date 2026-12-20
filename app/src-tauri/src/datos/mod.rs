@@ -256,9 +256,52 @@ CREATE TABLE descargas (
 CREATE INDEX descargas_orden ON descargas(estado, orden);
 ";
 
+/// Esquema de la versión 12: el slug de `episodios_cache` y `descargas` admite hasta 300 bytes, como el del progreso
+/// (`progreso::MAX_TEXTO`). La fuente tiene slugs de más de 200 (uno de 225), y con el tope anterior su serie no se
+/// guardaba en la caché ni se podía descargar. Cambiar un CHECK obliga a reconstruir las dos tablas; ninguna tiene
+/// claves foráneas, así que basta con copiar, borrar y renombrar dentro de la transacción.
+const V12: &str = "
+CREATE TABLE episodios_cache_nueva (
+    slug          TEXT    PRIMARY KEY CHECK (length(slug) BETWEEN 1 AND 300),
+    datos         TEXT    NOT NULL,
+    consultado_en INTEGER NOT NULL
+);
+INSERT INTO episodios_cache_nueva (slug, datos, consultado_en) SELECT slug, datos, consultado_en FROM episodios_cache;
+DROP TABLE episodios_cache;
+ALTER TABLE episodios_cache_nueva RENAME TO episodios_cache;
+
+CREATE TABLE descargas_nueva (
+    aid           INTEGER NOT NULL,
+    numero        REAL    NOT NULL,
+    idioma        TEXT    NOT NULL CHECK (idioma IN ('SUB','DUB')),
+    slug          TEXT    NOT NULL CHECK (length(slug) BETWEEN 1 AND 300),
+    titulo        TEXT    NOT NULL,
+    raiz          TEXT    NOT NULL,
+    carpeta       TEXT    NOT NULL,
+    archivo       TEXT    NOT NULL,
+    estado        TEXT    NOT NULL CHECK (estado IN ('pendiente','descargando','pausada','error','completa')),
+    motivo        TEXT    CHECK (motivo IS NULL OR motivo IN
+                      ('sin_red','bloqueo','fuente_cambio','servidor','disco','sin_carpeta','sin_servidor')),
+    orden         INTEGER NOT NULL,
+    servidor      TEXT,
+    huella        TEXT,
+    hechos        INTEGER NOT NULL DEFAULT 0,
+    total         INTEGER,
+    bytes         INTEGER NOT NULL DEFAULT 0,
+    creada_en     INTEGER NOT NULL,
+    completada_en INTEGER,
+    PRIMARY KEY (aid, numero)
+);
+INSERT INTO descargas_nueva SELECT aid, numero, idioma, slug, titulo, raiz, carpeta, archivo, estado, motivo, orden,
+    servidor, huella, hechos, total, bytes, creada_en, completada_en FROM descargas;
+DROP TABLE descargas;
+ALTER TABLE descargas_nueva RENAME TO descargas;
+CREATE INDEX descargas_orden ON descargas(estado, orden);
+";
+
 // Ojo: una migración que reconstruya tablas (patrón de 12 pasos de SQLite) debe desactivar `PRAGMA foreign_keys` FUERA de la transacción; con ON DELETE CASCADE, un DROP TABLE anime borraría progreso e historial.
 /// Migraciones en orden: la posición `i` lleva la base de la versión `i` a la `i + 1`.
-const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11];
+const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12];
 
 /// Versión de esquema que conoce esta app.
 pub const VERSION: u32 = MIGRACIONES.len() as u32;
@@ -663,5 +706,53 @@ mod pruebas {
             };
             assert_eq!((de(1), de(2)), (0, 1), "{tabla}: borra la serie 1 y deja la 2");
         }
+    }
+
+    #[test]
+    fn la_migracion_a_v12_amplia_el_slug_y_conserva_la_cache_y_las_descargas() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        configurar(&conn).unwrap();
+        for sql in &MIGRACIONES[..11] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            "PRAGMA user_version = 11;
+             INSERT INTO episodios_cache VALUES ('death-note', '{}', 7);
+             INSERT INTO descargas (aid, numero, idioma, slug, titulo, raiz, carpeta, archivo, estado, motivo, orden,
+                 servidor, huella, hechos, total, bytes, creada_en, completada_en)
+             VALUES (1, 2.5, 'DUB', 'death-note', 'Death Note', 'C:/r', 'Death Note', 'Death Note - 02.5.mp4',
+                 'pausada', 'disco', 4, 'HLS', 'h', 3, 10, 999, 5, NULL);",
+        )
+        .unwrap();
+        let antes: String = conn
+            .query_row("SELECT json_array(aid, numero, idioma, slug, titulo, raiz, carpeta, archivo, estado, motivo, orden,
+                 servidor, huella, hechos, total, bytes, creada_en, completada_en) FROM descargas", [], |f| f.get(0))
+            .unwrap();
+        let largo = "a".repeat(225);
+        assert!(conn.execute("INSERT INTO episodios_cache VALUES (?1, '{}', 1)", [&largo]).is_err(), "v11: tope de 200");
+
+        migrar(&mut conn).unwrap();
+        assert_eq!(version_actual(&conn).unwrap(), VERSION);
+        let despues: String = conn
+            .query_row("SELECT json_array(aid, numero, idioma, slug, titulo, raiz, carpeta, archivo, estado, motivo, orden,
+                 servidor, huella, hechos, total, bytes, creada_en, completada_en) FROM descargas", [], |f| f.get(0))
+            .unwrap();
+        assert_eq!(antes, despues);
+        let cache: (String, i64) =
+            conn.query_row("SELECT datos, consultado_en FROM episodios_cache WHERE slug = 'death-note'", [], |f| {
+                Ok((f.get(0)?, f.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(cache, ("{}".into(), 7));
+        let indice: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'descargas_orden'", [], |f| f.get(0))
+            .unwrap();
+        assert_eq!(indice, 1);
+        conn.execute("INSERT INTO episodios_cache VALUES (?1, '{}', 1)", [&largo]).unwrap();
+        assert!(conn.execute("INSERT INTO episodios_cache VALUES (?1, '{}', 1)", ["a".repeat(301)]).is_err());
+        let viejas: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%_nueva'", [], |f| f.get(0))
+            .unwrap();
+        assert_eq!(viejas, 0);
     }
 }
