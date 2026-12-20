@@ -17,7 +17,7 @@ Las series con un nombre muy largo ya se pueden descargar y abrir sin conexión.
 ### Arreglado
 
 - **Algunas series con un nombre muy largo no se podían descargar,** y su ficha no se guardaba para abrirla sin
-  conexión. Pasaba con muy pocas, como *Tsuihou sareta Cheat Fuyo Majutsushi…*. Ahora funcionan como las demás.
+  conexión. Pasaba con muy pocas, como Tsuihou sareta Cheat Fuyo Majutsushi. Ahora funcionan como las demás.
 
 ### Por dentro
 
