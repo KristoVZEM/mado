@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url));
 const DE_FONDO = ['lib/popularesInicio.ts', 'lib/avisosApp.ts', 'lib/datosEsCarruselApp.ts', 'lib/malIdApp.ts'];
+// Elige la fachada según un parámetro de prioridad (`alta` para lo que pulsa el usuario, `baja` para el fondo).
+const MIXTOS = ['lib/resolverObraApp.ts'];
 
 function archivos(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -25,7 +27,7 @@ test('solo las tareas de fondo importan fuentesFondo, y no usan la fachada princ
     .filter((f) => /\bfuentesFondo\b/.test(readFileSync(f, 'utf8')))
     .map((f) => relative(RAIZ, f).split(sep).join('/'))
     .sort();
-  assert.deepEqual(usan, [...DE_FONDO].sort());
+  assert.deepEqual(usan, [...DE_FONDO, ...MIXTOS].sort());
   for (const f of DE_FONDO) {
     const texto = readFileSync(join(RAIZ, f), 'utf8');
     assert.ok(
