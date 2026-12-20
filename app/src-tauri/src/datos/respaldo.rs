@@ -446,7 +446,7 @@ mod pruebas {
         Connection::open(&rota)
             .unwrap()
             .execute_batch(&format!(
-                "CREATE TABLE fuente_obra (x); PRAGMA user_version = {};",
+                "DROP TABLE fuente_obra; CREATE TABLE fuente_obra (x); PRAGMA user_version = {};",
                 VERSION - 1
             ))
             .unwrap();
