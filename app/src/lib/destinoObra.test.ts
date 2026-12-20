@@ -40,7 +40,7 @@ test('mismo malId que la serie abierta: es «misma», sin buscar (Steel Ball Run
 });
 
 test('resuelta a la serie abierta: «misma»; a otra: abre su Ficha y lo recuerda', async () => {
-  const { d, guardadas } = deps({}, { buscar: async () => [SIETE] });
+  const { d, guardadas } = deps({ obra: async () => media({ anilistId: 7, tituloRomaji: "Violet Evergarden" }) }, { buscar: async () => [SIETE] });
   const r = await destinoDeObra({ anilistId: 7, titulo: 'Violet Evergarden' }, { aid: 1, malId: null }, d);
   assert.deepEqual(r, { tipo: 'ficha', serie: { aid: 7, slug: SIETE.slug, titulo: SIETE.title } });
   assert.deepEqual(guardadas, [[7, { aid: 7, slug: SIETE.slug, titulo: SIETE.title }]]);
@@ -48,12 +48,28 @@ test('resuelta a la serie abierta: «misma»; a otra: abre su Ficha y lo recuerd
 });
 
 test('si AniList falla, se resuelve solo por título', async () => {
-  const { d } = deps({ obra: async () => Promise.reject(new Error('sin red')) }, { buscar: async () => [SIETE] });
+  const { d, guardadas } = deps({ obra: async () => Promise.reject(new Error('sin red')) }, { buscar: async () => [SIETE] });
   assert.equal((await destinoDeObra({ anilistId: 7, titulo: 'Violet Evergarden' }, { aid: 1, malId: null }, d)).tipo, 'ficha');
+  assert.deepEqual(guardadas, [], 'un resultado degradado (sin malId) no se recuerda');
+});
+
+test('si AniList devuelve null, tampoco se recuerda lo resuelto solo por título', async () => {
+  const { d, guardadas } = deps({ obra: async () => null }, { buscar: async () => [SIETE] });
+  assert.equal((await destinoDeObra({ anilistId: 7, titulo: 'Violet Evergarden' }, { aid: 1, malId: null }, d)).tipo, 'ficha');
+  assert.deepEqual(guardadas, []);
+});
+
+test('si la fuente falla al buscar o al pedir la ficha, rechaza y no recuerda nada', async () => {
+  const a = deps({ obra: async () => media({ anilistId: 7, tituloRomaji: "Violet Evergarden" }) }, { buscar: async () => Promise.reject(new Error('fuente caída')) });
+  await assert.rejects(destinoDeObra({ anilistId: 7, titulo: 'Violet' }, { aid: 1, malId: null }, a.d), /fuente caída/);
+  assert.deepEqual(a.guardadas, []);
+  const b = deps({ obra: async () => media({ anilistId: 7, tituloRomaji: "Violet Evergarden Gaiden", malId: 99 }) }, { buscar: async () => [SIETE], ficha: async () => Promise.reject(new Error('ficha caída')) });
+  await assert.rejects(destinoDeObra({ anilistId: 7, titulo: 'Violet Evergarden' }, { aid: 1, malId: null }, b.d), /ficha caída/);
+  assert.deepEqual(b.guardadas, []);
 });
 
 test('no está: Catálogo, y se recuerda como «no está»', async () => {
-  const { d, guardadas } = deps();
+  const { d, guardadas } = deps({ obra: async () => media({ anilistId: 9 }) });
   assert.deepEqual(await destinoDeObra({ anilistId: 9, titulo: 'Nada' }, { aid: 1, malId: null }, d), { tipo: 'catalogo' });
   assert.deepEqual(guardadas, [[9, null]]);
 });

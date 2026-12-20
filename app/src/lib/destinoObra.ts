@@ -18,7 +18,7 @@ export interface DepsDestino {
 /**
  * A dónde lleva una obra de AniList pulsada en la Ficha (relacionada o recomendada). Lo comprobado y vigente se usa
  * tal cual. Si la obra comparte malId con la serie abierta, es esa misma (AniList parte lo que animeav1 junta). Si no,
- * se resuelve (título y malId) y se recuerda. Lanza si falla la red de la fuente.
+ * se resuelve (título y malId) y se recuerda, salvo que AniList no haya respondido (resultado solo por título). Lanza si falla la red de la fuente.
  */
 export async function destinoDeObra(
   o: { anilistId: number; titulo: string },
@@ -42,6 +42,7 @@ export async function destinoDeObra(
     : { anilistId: o.anilistId, malId: null, tituloRomaji: o.titulo, tituloIngles: null, sinonimos: [], relaciones: [] };
   const r = await resolverObra(obra, deps.resolver);
   const serie = r.tipo === 'serie' ? { aid: r.aid, slug: r.slug, titulo: r.titulo } : null;
-  await deps.guardar(o.anilistId, serie).catch((e) => console.error('fuente_obra', e instanceof Error ? e.name : e));
+  // Sin la obra de AniList solo hubo título (sin malId ni relaciones): un resultado degradado no se fija 30 días.
+  if (media) await deps.guardar(o.anilistId, serie).catch((e) => console.error('fuente_obra', e instanceof Error ? e.name : e));
   return aDestino(serie);
 }
