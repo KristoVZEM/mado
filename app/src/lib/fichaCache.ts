@@ -36,3 +36,13 @@ export function fichaDeCache(texto: unknown): Ficha | null {
     malId: Number.isInteger(crudo.malId) && crudo.malId >= 1 ? crudo.malId : null,
   };
 }
+
+/** Hasta cuándo se fía el resolvedor de una ficha guardada (el número de episodios cambia mientras la serie emite). */
+const VIGENCIA_FICHA_MS = 24 * 3_600_000;
+
+/** La ficha de una fila de la caché de episodios, solo si es reciente (menos de 24 h) y trae malId; si no, `null`. */
+export function fichaVigenteDeCache(fila: { datos: string; consultadoEn: number } | null, ahoraMs: number): Ficha | null {
+  if (!fila || ahoraMs - fila.consultadoEn >= VIGENCIA_FICHA_MS) return null;
+  const f = fichaDeCache(fila.datos);
+  return f?.malId ? f : null;
+}
