@@ -4,6 +4,9 @@ export interface RelacionAnilist {
   titulo: string;
   /** Portada de la obra relacionada. */
   portada: string | null;
+  /** Id de MyAnimeList y número de episodios de la relacionada. Opcionales: lo guardado antes de la v13 no los trae. */
+  malId?: number | null;
+  episodios?: number | null;
 }
 
 /** Una obra de AniList normalizada. Mismos campos y nombres que guarda Rust (`datos/anilist.rs`). */
