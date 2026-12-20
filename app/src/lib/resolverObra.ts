@@ -1,0 +1,112 @@
+import { confianza, UMBRAL_AUTO, UMBRAL_MINIMO, type MediaAnilist, type ResultadoBusqueda } from '../../../core/src/index.ts';
+import { titulosParaBuscar } from './emision.ts';
+
+export interface RelacionAResolver {
+  tipo: string;
+  malId: number | null;
+  episodios: number | null;
+}
+
+/** Lo que el resolvedor necesita de una obra de AniList. */
+export interface ObraAResolver {
+  anilistId: number;
+  malId: number | null;
+  tituloRomaji: string;
+  tituloIngles: string | null;
+  sinonimos: string[];
+  relaciones: RelacionAResolver[];
+}
+
+export type Resolucion =
+  | { tipo: 'serie'; aid: number; slug: string; titulo: string; por: 'titulo' | 'mal' | 'relacion' }
+  | { tipo: 'no_esta' };
+
+/** De la ficha de animeav1 solo importan su malId y cuántos episodios tiene. */
+export interface FichaResumida {
+  malId: number | null;
+  episodios: number;
+}
+
+export interface DepsResolver {
+  buscar(titulo: string): Promise<ResultadoBusqueda[]>;
+  ficha(slug: string): Promise<FichaResumida>;
+  /** Lista cerrada que se mira antes de buscar (Emisión pasa el catálogo de emisión de animeav1). */
+  candidatosPrevios?: readonly ResultadoBusqueda[];
+}
+
+/** A partir de aquí el título basta: no se leen fichas. */
+const EXACTO = 0.99;
+/** Fichas que se leen como mucho por obra (cada una es una petición si no está en caché). */
+const MAX_FICHAS = 3;
+/** Relaciones que pueden ser «la otra parte» de una serie que animeav1 junta. PARENT no: es la obra de un spin-off. */
+const PARTES = new Set(['PREQUEL', 'SEQUEL']);
+
+type Puntuado = { res: ResultadoBusqueda; c: number };
+
+export function aObraAResolver(
+  m: Pick<MediaAnilist, 'anilistId' | 'malId' | 'tituloRomaji' | 'tituloIngles' | 'sinonimos' | 'relaciones'>,
+): ObraAResolver {
+  return {
+    anilistId: m.anilistId,
+    malId: m.malId,
+    tituloRomaji: m.tituloRomaji,
+    tituloIngles: m.tituloIngles,
+    sinonimos: m.sinonimos,
+    relaciones: m.relaciones.map((r) => ({ tipo: r.tipo, malId: r.malId ?? null, episodios: r.episodios ?? null })),
+  };
+}
+
+/**
+ * En qué serie de animeav1 está una obra de AniList. Título exacto → esa. Si no, se leen las fichas de los mejores
+ * candidatos: mismo malId → esa; malId de una PREQUEL/SEQUEL y la ficha tiene más episodios que esa parte → esa
+ * (animeav1 junta las partes, como Stone Ocean). Si ninguna ficha trae malId, decide el umbral de título (0,85).
+ * Lanza si falla la red: eso no significa que animeav1 no la tenga.
+ */
+export async function resolverObra(obra: ObraAResolver, deps: DepsResolver): Promise<Resolucion> {
+  const candidato = {
+    anilistId: obra.anilistId,
+    tituloRomaji: obra.tituloRomaji,
+    tituloIngles: obra.tituloIngles,
+    tituloNativo: null,
+    sinonimos: obra.sinonimos,
+    anio: null,
+    episodios: null,
+  };
+  const vistos = new Map<string, Puntuado>();
+  const anadir = (lista: readonly ResultadoBusqueda[]) => {
+    for (const res of lista) {
+      const c = confianza({ titulo: res.title }, candidato);
+      const previo = vistos.get(res.slug);
+      if (!previo || c > previo.c) vistos.set(res.slug, { res, c });
+    }
+  };
+  const orden = () => [...vistos.values()].sort((a, b) => b.c - a.c || a.res.aid - b.res.aid);
+
+  anadir(deps.candidatosPrevios ?? []);
+  if ((orden()[0]?.c ?? 0) < EXACTO) {
+    for (const t of titulosParaBuscar(obra)) {
+      anadir(await deps.buscar(t));
+      if ((orden()[0]?.c ?? 0) >= EXACTO) break;
+    }
+  }
+  const top = orden().filter((p) => p.c >= UMBRAL_MINIMO).slice(0, MAX_FICHAS);
+  const serie = (p: Puntuado, por: 'titulo' | 'mal' | 'relacion'): Resolucion => ({
+    tipo: 'serie', aid: p.res.aid, slug: p.res.slug, titulo: p.res.title, por,
+  });
+  if (top[0] && top[0].c >= EXACTO) return serie(top[0], 'titulo');
+
+  let algunaFichaConMal = false;
+  if (obra.malId !== null) {
+    const partes = obra.relaciones.filter((r) => PARTES.has(r.tipo) && r.malId !== null);
+    for (const p of top) {
+      const f = await deps.ficha(p.res.slug);
+      if (f.malId === null) continue;
+      algunaFichaConMal = true;
+      if (f.malId === obra.malId) return serie(p, 'mal');
+      const parte = partes.find((r) => r.malId === f.malId);
+      if (parte && (parte.episodios === null || f.episodios > parte.episodios)) return serie(p, 'relacion');
+    }
+  }
+  if (!algunaFichaConMal && top[0] && top[0].c >= UMBRAL_AUTO) return serie(top[0], 'titulo');
+  return { tipo: 'no_esta' };
+}

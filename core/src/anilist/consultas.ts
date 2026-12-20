@@ -10,7 +10,7 @@ const FRAGMENTO = `fragment CamposMedia on Media {
   coverImage { large } bannerImage
   nextAiringEpisode { episode airingAt }
   studios(isMain: true) { nodes { name } }
-  relations { edges { relationType node { id type title { romaji } coverImage { large } } } }
+  relations { edges { relationType node { id idMal type episodes title { romaji } coverImage { large } } } }
 }`;
 
 const TITULOS_POR_PETICION = 3;
@@ -36,6 +36,8 @@ export function parseMedia(raw: any): MediaAnilist | null {
       tipo: txt(e.relationType) ?? 'OTHER',
       titulo: txt(e.node.title?.romaji) ?? '',
       portada: https(e.node.coverImage?.large),
+      malId: ent(e.node.idMal),
+      episodios: ent(e.node.episodes),
     }));
   return {
     anilistId: id,
@@ -182,6 +184,20 @@ export function aCandidato(m: MediaAnilist): CandidatoAnilist {
     anio: m.anio,
     episodios: m.episodios,
   };
+}
+
+const CONSULTA_OBRA = `query ($id: Int) {
+  Media(id: $id, type: ANIME) { ...CamposMedia }
+}
+${FRAGMENTO}`;
+
+/**
+ * Una obra por su id de AniList, normalizada. Devuelve `null` si la respuesta no trae una obra válida (adulta, sin
+ * título). Lanza si AniList responde con error (p. ej. un id que no existe da 404): quien llama decide qué hacer.
+ */
+export async function obraPorId(cliente: ClienteAnilist, anilistId: number): Promise<MediaAnilist | null> {
+  const data = await cliente.consultar<any>(CONSULTA_OBRA, { id: anilistId });
+  return parseMedia(data?.Media);
 }
 
 const CONSULTA_RECOMENDACIONES = `query ($id: Int) {

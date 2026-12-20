@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fichaDeCache } from './fichaCache.ts';
+import { fichaDeCache, fichaVigenteDeCache } from './fichaCache.ts';
 
 const buena = {
   title: 'Death Note',
@@ -80,4 +80,13 @@ test('conserva el malId válido; si falta o no es válido queda null (cachés de
   assert.equal(fichaDeCache(JSON.stringify(sinMal))?.malId, null);
   assert.equal(fichaDeCache(JSON.stringify({ ...buena, malId: 'x' }))?.malId, null);
   assert.equal(fichaDeCache(JSON.stringify({ ...buena, malId: -3 }))?.malId, null);
+});
+
+test('fichaVigenteDeCache: solo con malId y de menos de 24 h', () => {
+  const ahora = 10 * 86_400_000;
+  const fila = (consultadoEn: number, ficha: unknown = buena) => ({ slug: 's', datos: JSON.stringify(ficha), consultadoEn });
+  assert.deepEqual(fichaVigenteDeCache(fila(ahora - 3_600_000), ahora), buena);
+  assert.equal(fichaVigenteDeCache(fila(ahora - 25 * 3_600_000), ahora), null, 'vieja: se pide fresca');
+  assert.equal(fichaVigenteDeCache(fila(ahora - 1000, { ...buena, malId: undefined }), ahora), null, 'sin malId');
+  assert.equal(fichaVigenteDeCache(null, ahora), null);
 });

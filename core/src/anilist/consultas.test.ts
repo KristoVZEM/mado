@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClienteAnilist } from './cliente.ts';
-import { agendaSemana, aCandidato, buscarCandidatos, consultaBuscar, obrasPorMal, parseMedia, popularesEnEmision, recomendaciones } from './consultas.ts';
+import { agendaSemana, aCandidato, buscarCandidatos, consultaBuscar, obraPorId, obrasPorMal, parseMedia, popularesEnEmision, recomendaciones } from './consultas.ts';
 
 const crudo = (id: number, extra: Record<string, unknown> = {}) => ({
   id,
@@ -22,7 +22,7 @@ const crudo = (id: number, extra: Record<string, unknown> = {}) => ({
   studios: { nodes: [{ name: 'Madhouse' }] },
   relations: {
     edges: [
-      { relationType: 'SEQUEL', node: { id: 99, type: 'ANIME', title: { romaji: 'Secuela' } } },
+      { relationType: 'SEQUEL', node: { id: 99, idMal: 199, episodes: 13, type: 'ANIME', title: { romaji: 'Secuela' } } },
       { relationType: 'ADAPTATION', node: { id: 7, type: 'MANGA', title: { romaji: 'Manga' } } },
     ],
   },
@@ -48,7 +48,7 @@ test('parseMedia normaliza los campos y descarta lo que no sirve', () => {
     banner: 'https://s4.anilist.co/b.jpg',
     siguienteEp: 5,
     siguienteEn: 1_800_000_000,
-    relaciones: [{ anilistId: 99, tipo: 'SEQUEL', titulo: 'Secuela', portada: null }],
+    relaciones: [{ anilistId: 99, tipo: 'SEQUEL', titulo: 'Secuela', portada: null, malId: 199, episodios: 13 }],
     sinonimos: ['Alias 10'],
     anio: 2023,
     duracion: 24,
@@ -262,4 +262,23 @@ test('obrasPorMal sin ids no pregunta nada', async () => {
   const cliente: ClienteAnilist = { consultar: (async () => (n++, {})) as ClienteAnilist['consultar'] };
   assert.equal((await obrasPorMal(cliente, [])).size, 0);
   assert.equal(n, 0);
+});
+
+test('parseMedia: una relación sin idMal ni episodios los deja en null', () => {
+  const m = parseMedia(crudo(10, { relations: { edges: [{ relationType: 'PREQUEL', node: { id: 5, type: 'ANIME', title: { romaji: 'Antes' } } }] } }));
+  assert.deepEqual(m?.relaciones, [{ anilistId: 5, tipo: 'PREQUEL', titulo: 'Antes', portada: null, malId: null, episodios: null }]);
+});
+
+test('obraPorId pide la obra por id y la normaliza; null si no existe o es adulta', async () => {
+  const pedidas: Record<string, unknown>[] = [];
+  const cliente = (media: unknown): ClienteAnilist => ({
+    consultar: (async (_q: string, variables: Record<string, unknown> = {}) => {
+      pedidas.push(variables);
+      return { Media: media };
+    }) as ClienteAnilist['consultar'],
+  });
+  assert.equal((await obraPorId(cliente(crudo(10)), 10))?.anilistId, 10);
+  assert.deepEqual(pedidas[0], { id: 10 });
+  assert.equal(await obraPorId(cliente(null), 11), null);
+  assert.equal(await obraPorId(cliente(crudo(12, { isAdult: true })), 12), null);
 });

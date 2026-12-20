@@ -19,6 +19,11 @@ pub struct Relacion {
     pub titulo: String,
     #[serde(default)]
     pub portada: Option<String>,
+    /// Lo guardado antes de la v13 no lo trae.
+    #[serde(default)]
+    pub mal_id: Option<i64>,
+    #[serde(default)]
+    pub episodios: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -510,7 +515,7 @@ mod pruebas {
             banner: Some("https://s4.anilist.co/b.jpg".into()),
             siguiente_ep: Some(29),
             siguiente_en: Some(1_800_000_000),
-            relaciones: vec![Relacion { anilist_id: 2, tipo: "SEQUEL".into(), titulo: "Frieren 2".into(), portada: None }],
+            relaciones: vec![Relacion { anilist_id: 2, tipo: "SEQUEL".into(), titulo: "Frieren 2".into(), portada: None, mal_id: Some(99), episodios: Some(12) }],
             sinonimos: vec!["Frieren en el funeral".into()],
             anio: Some(2023),
             duracion: Some(24),
@@ -520,6 +525,22 @@ mod pruebas {
         let leida = leer_media(&conn, 154587).unwrap().unwrap();
         assert_eq!(leida, MediaAnilist { actualizado: 5000, ..m });
         assert_eq!(leer_media(&conn, 1).unwrap(), None);
+    }
+
+    #[test]
+    fn relaciones_guardadas_antes_de_mal_id_y_episodios_se_siguen_leyendo() {
+        let conn = abrir_en_memoria().unwrap();
+        guardar_media(&conn, 1, &media(7, "Uno")).unwrap();
+        conn.execute(
+            "UPDATE anilist_media SET relaciones = ?1 WHERE anilist_id = 7",
+            [r#"[{"anilistId":2,"tipo":"SEQUEL","titulo":"X","portada":null}]"#],
+        )
+        .unwrap();
+        let l = leer_media(&conn, 7).unwrap().unwrap();
+        assert_eq!(
+            l.relaciones,
+            vec![Relacion { anilist_id: 2, tipo: "SEQUEL".into(), titulo: "X".into(), portada: None, mal_id: None, episodios: None }]
+        );
     }
 
     #[test]

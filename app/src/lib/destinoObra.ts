@@ -1,34 +1,48 @@
-import { confianza, UMBRAL_AUTO, type ResultadoBusqueda } from '../../../core/src/index.ts';
+import type { MediaAnilist } from '../../../core/src/index.ts';
+import type { FilaFuenteObra, SerieFuente } from './datos.ts';
+import { vigente } from './fuenteObra.ts';
+import { aObraAResolver, resolverObra, type DepsResolver, type ObraAResolver } from './resolverObra.ts';
 
-/** Una obra de AniList que se quiere abrir desde la Ficha (relacionada o recomendada). */
-export interface ObraAnilist {
-  anilistId: number;
-  titulo: string;
+/** `ficha`: abrir esa serie; `misma`: es la serie que ya está abierta; `catalogo`: buscar el título a mano. */
+export type DestinoObra = { tipo: 'ficha'; serie: SerieFuente } | { tipo: 'misma' } | { tipo: 'catalogo' };
+
+export interface DepsDestino {
+  leerGuardada(anilistId: number): Promise<FilaFuenteObra | null>;
+  guardar(anilistId: number, serie: SerieFuente | null): Promise<void>;
+  /** La obra en AniList (malId y relaciones). Puede fallar: entonces se resuelve solo por título. */
+  obra(anilistId: number): Promise<MediaAnilist | null>;
+  resolver: DepsResolver;
+  ahoraMs: number;
 }
 
-/** `ficha`: abrir ese resultado; `misma`: es la serie que ya está abierta; `catalogo`: buscar el título a mano. */
-export type DestinoObra = { tipo: 'ficha'; res: ResultadoBusqueda } | { tipo: 'misma' } | { tipo: 'catalogo' };
-
 /**
- * A dónde lleva una obra de AniList, dados los resultados de buscar su título en animeav1. Se toma el mejor
- * resultado, no el primero que pase el umbral (las temporadas hermanas se parecen). Si es la serie que ya está
- * abierta, no se reabre: AniList a veces parte en varias obras lo que animeav1 junta en una (Steel Ball Run).
+ * A dónde lleva una obra de AniList pulsada en la Ficha (relacionada o recomendada). Lo comprobado y vigente se usa
+ * tal cual. Si la obra comparte malId con la serie abierta, es esa misma (AniList parte lo que animeav1 junta). Si no,
+ * se resuelve (título y malId) y se recuerda, salvo que AniList no haya respondido (resultado solo por título). Lanza si falla la red de la fuente.
  */
-export function destinoDeObra(resultados: readonly ResultadoBusqueda[], obra: ObraAnilist, slugActual: string): DestinoObra {
-  const candidato = {
-    anilistId: obra.anilistId,
-    tituloRomaji: obra.titulo,
-    tituloIngles: null,
-    tituloNativo: null,
-    sinonimos: [],
-    anio: null,
-    episodios: null,
-  };
-  let mejor: { res: ResultadoBusqueda; c: number } | null = null;
-  for (const res of resultados) {
-    const c = confianza({ titulo: res.title }, candidato);
-    if (!mejor || c > mejor.c) mejor = { res, c };
-  }
-  if (!mejor || mejor.c < UMBRAL_AUTO) return { tipo: 'catalogo' };
-  return mejor.res.slug === slugActual ? { tipo: 'misma' } : { tipo: 'ficha', res: mejor.res };
+export async function destinoDeObra(
+  o: { anilistId: number; titulo: string },
+  abierta: { aid: number; malId: number | null },
+  deps: DepsDestino,
+): Promise<DestinoObra> {
+  const aDestino = (s: SerieFuente | null): DestinoObra =>
+    !s ? { tipo: 'catalogo' } : s.aid === abierta.aid ? { tipo: 'misma' } : { tipo: 'ficha', serie: s };
+
+  const guardada = await deps.leerGuardada(o.anilistId).catch(() => null);
+  if (vigente(guardada, deps.ahoraMs)) return aDestino(guardada!.serie);
+
+  const media = await deps.obra(o.anilistId).catch((e) => {
+    console.error('obra de AniList', e instanceof Error ? e.name : e);
+    return null;
+  });
+  if (media?.malId != null && media.malId === abierta.malId) return { tipo: 'misma' };
+
+  const obra: ObraAResolver = media
+    ? aObraAResolver(media)
+    : { anilistId: o.anilistId, malId: null, tituloRomaji: o.titulo, tituloIngles: null, sinonimos: [], relaciones: [] };
+  const r = await resolverObra(obra, deps.resolver);
+  const serie = r.tipo === 'serie' ? { aid: r.aid, slug: r.slug, titulo: r.titulo } : null;
+  // Sin la obra de AniList solo hubo título (sin malId ni relaciones): un resultado degradado no se fija 30 días.
+  if (media) await deps.guardar(o.anilistId, serie).catch((e) => console.error('fuente_obra', e instanceof Error ? e.name : e));
+  return aDestino(serie);
 }

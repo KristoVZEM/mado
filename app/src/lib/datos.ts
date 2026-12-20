@@ -190,6 +190,9 @@ export interface RelacionAnilist {
   tipo: string;
   titulo: string;
   portada: string | null;
+  /** Id de MyAnimeList y episodios de la relacionada. Opcionales: lo guardado antes de la v13 no los trae. */
+  malId?: number | null;
+  episodios?: number | null;
 }
 
 /** Una obra de AniList tal como la guarda y devuelve Rust. `actualizado` en ms (lo pone Rust). */
@@ -306,6 +309,24 @@ export const guardarEmision = (desde: number, hasta: number, medias: MediaAnilis
 
 export const emisionEntre = (desde: number, hasta: number) => invoke<EntradaEmision[]>('emision_entre', { desde, hasta });
 export const resumenesVinculados = () => invoke<ResumenSerie[]>('resumenes_vinculados');
+
+/** Una serie de animeav1 tal como la recuerda `fuente_obra`. */
+export interface SerieFuente {
+  aid: number;
+  slug: string;
+  titulo: string;
+}
+
+/** Dónde se abre una obra de AniList; `serie: null` = se comprobó y animeav1 no la tiene. `comprobadoEn` en ms. */
+export interface FilaFuenteObra {
+  anilistId: number;
+  serie: SerieFuente | null;
+  comprobadoEn: number;
+}
+
+export const fuenteObraLeer = (anilistId: number) => invoke<FilaFuenteObra | null>('fuente_obra_leer', { anilistId });
+export const fuenteObraGuardar = (anilistId: number, serie: SerieFuente | null) =>
+  invoke<void>('fuente_obra_guardar', { anilistId, serie });
 
 /** Cuenta de AniList conectada. `ultimaSync` en ms; `null` = aún no hubo (la primera pide vista previa). */
 export interface Cuenta {

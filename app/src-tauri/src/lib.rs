@@ -200,6 +200,8 @@ pub fn run() {
             datos::comandos::vinculos_auto,
             datos::comandos::guardar_emision,
             datos::comandos::emision_entre,
+            datos::comandos::fuente_obra_leer,
+            datos::comandos::fuente_obra_guardar,
             datos::comandos::resumenes_vinculados,
             datos::comandos::previsualizar_copia,
             datos::comandos::importar_copia,
