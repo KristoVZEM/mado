@@ -47,9 +47,13 @@ test('título dudoso confirmado por malId', async () => {
   assert.deepEqual(leidas, [FRIEREN.slug]);
 });
 
+// confianza('Bakuten Shoot Beyblade', obra con sinónimo 'Bakuten Shoot Beyblade X') medida = 0,955: pasa el umbral, así que
+// el único freno es el malId de la ficha (288 ≠ 56566), que se tiene que leer.
 test('BEYBLADE X: el título pasa 0,85 pero el malId de la ficha es otro → no está', async () => {
-  const { d } = deps({ 'BEYBLADE X': [BEYBLADE_2001] }, { [BEYBLADE_2001.slug]: { malId: 288, episodios: 51 } });
-  assert.deepEqual(await resolverObra(obra({ tituloRomaji: 'BEYBLADE X', malId: 56566 }), d), { tipo: 'no_esta' });
+  const { d, leidas } = deps({ 'BEYBLADE X': [BEYBLADE_2001] }, { [BEYBLADE_2001.slug]: { malId: 288, episodios: 51 } });
+  const r = await resolverObra(obra({ tituloRomaji: 'BEYBLADE X', sinonimos: ['Bakuten Shoot Beyblade X'], malId: 56566 }), d);
+  assert.deepEqual(r, { tipo: 'no_esta' });
+  assert.deepEqual(leidas, [BEYBLADE_2001.slug]);
 });
 
 test('Stone Ocean Part 2: animeav1 junta las partes; el malId es el de la PREQUEL y tiene más episodios', async () => {
@@ -59,18 +63,22 @@ test('Stone Ocean Part 2: animeav1 junta las partes; el malId es el de la PREQUE
   assert.deepEqual(r, { tipo: 'serie', aid: 2901, slug: STONE_OCEAN.slug, titulo: STONE_OCEAN.title, por: 'relacion' });
 });
 
+// confianza('Sousou no Frieren', 'Sousou no Frieren 2nd Season') medida = 0,641 (con la penalización de temporada): ≥ 0,6 y < 0,85,
+// así que solo la regla de episodios puede aceptarla, y no debe (12 no es > 12).
 test('una 2.ª temporada que animeav1 no tiene no cae en la 1.ª (mismos episodios que la relación)', async () => {
-  const s1 = { aid: 30, slug: 'serie', title: 'Serie' };
-  const { d } = deps({ 'Serie 2nd Season': [s1] }, { serie: { malId: 100, episodios: 12 } });
-  const r = await resolverObra(obra({ tituloRomaji: 'Serie 2nd Season', malId: 200, relaciones: [{ tipo: 'PREQUEL', malId: 100, episodios: 12 }] }), d);
+  const titulo = 'Sousou no Frieren 2nd Season';
+  const { d, leidas } = deps({ [titulo]: [FRIEREN] }, { [FRIEREN.slug]: { malId: 100, episodios: 12 } });
+  const r = await resolverObra(obra({ tituloRomaji: titulo, malId: 200, relaciones: [{ tipo: 'PREQUEL', malId: 100, episodios: 12 }] }), d);
   assert.deepEqual(r, { tipo: 'no_esta' });
+  assert.deepEqual(leidas, [FRIEREN.slug]);
 });
 
 test('PARENT no cuenta como «la otra parte» (minis y spin-offs)', async () => {
   const principal = { aid: 40, slug: 'hotaru-no-yomeiri', title: 'Hotaru no Yomeiri' };
-  const { d } = deps({ 'Hotaru no Yomeiri: Choitashi': [principal] }, { [principal.slug]: { malId: 63293, episodios: 30 } });
+  const { d, leidas } = deps({ 'Hotaru no Yomeiri: Choitashi': [principal] }, { [principal.slug]: { malId: 63293, episodios: 30 } });
   const r = await resolverObra(obra({ tituloRomaji: 'Hotaru no Yomeiri: Choitashi', malId: 65184, relaciones: [{ tipo: 'PARENT', malId: 63293, episodios: 12 }] }), d);
   assert.deepEqual(r, { tipo: 'no_esta' });
+  assert.deepEqual(leidas, [principal.slug]); // 0,762 de título: se lee la ficha y PARENT no la acepta
 });
 
 // confianza('Sousou no Frieren', 'Sousou no Frieren Hen') medida = 0,889: entre UMBRAL_AUTO (0,85) y EXACTO (0,99),
