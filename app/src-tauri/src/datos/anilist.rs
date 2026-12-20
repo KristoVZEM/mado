@@ -528,6 +528,22 @@ mod pruebas {
     }
 
     #[test]
+    fn relaciones_guardadas_antes_de_mal_id_y_episodios_se_siguen_leyendo() {
+        let conn = abrir_en_memoria().unwrap();
+        guardar_media(&conn, 1, &media(7, "Uno")).unwrap();
+        conn.execute(
+            "UPDATE anilist_media SET relaciones = ?1 WHERE anilist_id = 7",
+            [r#"[{"anilistId":2,"tipo":"SEQUEL","titulo":"X","portada":null}]"#],
+        )
+        .unwrap();
+        let l = leer_media(&conn, 7).unwrap().unwrap();
+        assert_eq!(
+            l.relaciones,
+            vec![Relacion { anilist_id: 2, tipo: "SEQUEL".into(), titulo: "X".into(), portada: None, mal_id: None, episodios: None }]
+        );
+    }
+
+    #[test]
     fn guardar_de_nuevo_actualiza_en_vez_de_duplicar() {
         let conn = abrir_en_memoria().unwrap();
         guardar_media(&conn, 1, &media(7, "Uno")).unwrap();

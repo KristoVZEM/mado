@@ -272,10 +272,10 @@ test('parseMedia: una relación sin idMal ni episodios los deja en null', () => 
 test('obraPorId pide la obra por id y la normaliza; null si no existe o es adulta', async () => {
   const pedidas: Record<string, unknown>[] = [];
   const cliente = (media: unknown): ClienteAnilist => ({
-    consultar: async (_q, variables = {}) => {
+    consultar: (async (_q: string, variables: Record<string, unknown> = {}) => {
       pedidas.push(variables);
-      return { Media: media } as any;
-    },
+      return { Media: media };
+    }) as ClienteAnilist['consultar'],
   });
   assert.equal((await obraPorId(cliente(crudo(10)), 10))?.anilistId, 10);
   assert.deepEqual(pedidas[0], { id: 10 });

@@ -191,7 +191,10 @@ const CONSULTA_OBRA = `query ($id: Int) {
 }
 ${FRAGMENTO}`;
 
-/** Una obra por su id de AniList, normalizada; `null` si no existe o no sirve (adulta, sin título). */
+/**
+ * Una obra por su id de AniList, normalizada. Devuelve `null` si la respuesta no trae una obra válida (adulta, sin
+ * título). Lanza si AniList responde con error (p. ej. un id que no existe da 404): quien llama decide qué hacer.
+ */
 export async function obraPorId(cliente: ClienteAnilist, anilistId: number): Promise<MediaAnilist | null> {
   const data = await cliente.consultar<any>(CONSULTA_OBRA, { id: anilistId });
   return parseMedia(data?.Media);
