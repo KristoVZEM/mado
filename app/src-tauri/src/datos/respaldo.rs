@@ -439,11 +439,17 @@ mod pruebas {
     #[test]
     fn si_la_migracion_falla_vuelven_los_datos_de_antes() {
         let dir = carpeta("deshacer");
-        // Una copia que dice ser de la versión anterior pero ya trae la columna que añade la última migración:
-        // al migrarla falla.
+        // Una copia que dice ser de la versión anterior pero ya trae la tabla que crea la última migración (v12):
+        // al migrarla falla. Si cambia la última migración, hay que cambiar también lo que rompe esta copia.
         let rota = dir.join("rota.db");
         copia_con_volumen(&rota, "7");
-        Connection::open(&rota).unwrap().execute_batch(&format!("PRAGMA user_version = {};", VERSION - 1)).unwrap();
+        Connection::open(&rota)
+            .unwrap()
+            .execute_batch(&format!(
+                "CREATE TABLE episodios_cache_nueva (x); PRAGMA user_version = {};",
+                VERSION - 1
+            ))
+            .unwrap();
         let mut vivo = base_con_dato("1");
         let r = restaurar(&mut vivo, &rota, &dir.join("mado.db"), &dir.join("copias"));
         assert!(r.is_err(), "la migración debía fallar");

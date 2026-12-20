@@ -221,6 +221,17 @@ mod pruebas {
     }
 
     #[test]
+    fn encolar_admite_slugs_de_hasta_300_bytes() {
+        let conn = abrir_en_memoria().unwrap();
+        let mut larga = nueva(1, 1.0);
+        larga.slug = "a".repeat(300);
+        assert_eq!(encolar(&conn, &[larga], 10).unwrap(), 1, "la fuente tiene slugs de más de 200");
+        let mut demasiado = nueva(2, 1.0);
+        demasiado.slug = "a".repeat(301);
+        assert!(encolar(&conn, &[demasiado], 10).is_err());
+    }
+
+    #[test]
     fn encolar_guarda_el_cero_negativo_como_cero() {
         let conn = abrir_en_memoria().unwrap();
         assert_eq!(encolar(&conn, &[nueva(1, -0.0)], 10).unwrap(), 1);

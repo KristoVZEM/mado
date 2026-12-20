@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 /// Series que se recuerdan: al guardar de más se borran las visitadas hace más tiempo. Las series con
 /// descargas no cuentan para este tope: no se expulsan nunca.
 pub const MAX_SERIES: i64 = 500;
-const MAX_SLUG: usize = 200;
+/// El mismo tope que el progreso: una serie que se puede seguir también se puede guardar aquí.
+const MAX_SLUG: usize = super::progreso::MAX_TEXTO;
 /// Una ficha real pesa unos pocos KB (incluso con cientos de episodios); más de 200 000 bytes no es una ficha.
 const MAX_DATOS: usize = 200_000;
 
@@ -95,12 +96,27 @@ mod pruebas {
     #[test]
     fn rechaza_nombres_de_serie_raros_sin_escribir() {
         let conn = abrir_en_memoria().unwrap();
-        let larga = "a".repeat(201);
+        let larga = "a".repeat(MAX_SLUG + 1);
         for malo in ["", "Death Note", "death_note", "death-note/../x", "ñandú", "a?b=1", larga.as_str()] {
             assert!(matches!(guardar(&conn, malo, FICHA, 1), Err(Error::Invalido(_))), "{malo:?}");
         }
         let filas: i64 = conn.query_row("SELECT COUNT(*) FROM episodios_cache", [], |f| f.get(0)).unwrap();
         assert_eq!(filas, 0);
+    }
+
+    #[test]
+    fn guarda_slugs_largos_de_la_fuente_hasta_el_tope() {
+        let conn = abrir_en_memoria().unwrap();
+        // Uno real de animeav1, de 225 bytes; con el tope de 200 su serie no se guardaba.
+        let real = "tsuihou-sareta-cheat-fuyo-majutsushi-wa-kimama-na-second-life-wo-ouka-suru-ore-wa-buki-dake-ja-naku-\
+                    arayuru-mono-ni-kyouka-point-wo-fuyo-dekiru-shi-ore-no-ishi-de-itsudemo-kouka-wo-kaijo-dekiru-kedo-\
+                    nokotta-hitotachi-daijoubu";
+        assert_eq!(real.len(), 225);
+        let tope = "a".repeat(MAX_SLUG);
+        for slug in [real, tope.as_str()] {
+            guardar(&conn, slug, FICHA, 1).unwrap();
+            assert!(leer(&conn, slug).unwrap().is_some(), "{} bytes", slug.len());
+        }
     }
 
     #[test]
