@@ -5,7 +5,6 @@
   import { portadaGrande, urlCaptura, urlPortada } from '../lib/imagenes.ts';
   import { urlFondoTmdb, urlLogoTmdb } from '../lib/tmdb.ts';
   import { imagenesTmdb } from '../lib/tmdbServicio.ts';
-  import { fuentes } from '../lib/fuentes.ts';
   import { cargarEpisodios as cargarEpisodiosDeApp } from '../lib/episodiosApp.ts';
   import { textoDeError } from '../lib/errores.ts';
   import { abrir, buscarEnCatalogo, cerrarSuperior } from '../lib/navegacion.svelte.ts';
@@ -33,6 +32,7 @@
   import EscogerObra from '../lib/componentes/EscogerObra.svelte';
   import ObrasFicha, { type ObraTarjeta } from '../lib/componentes/ObrasFicha.svelte';
   import { destinoDeObra } from '../lib/destinoObra.ts';
+  import { depsDestino } from '../lib/destinoObraApp.ts';
   import { filtrarRecomendaciones } from '../lib/recomendaciones.ts';
   import { recomendacionesDe } from '../lib/recomendacionesApp.ts';
   import { nombreRelacion } from '../lib/relaciones.ts';
@@ -140,15 +140,17 @@
   let avisoObras = $state<{ seccion: 'relacionadas' | 'recomendadas'; texto: string } | null>(null);
 
   /**
-   * Abre una obra de AniList (relacionada o recomendada): la busca en animeav1 y, si hay una coincidencia firme, abre
-   * su Ficha. Si esa coincidencia es esta misma serie (AniList parte en varias obras lo que animeav1 junta), lo dice en
-   * vez de reabrirla; sin coincidencia firme, busca el título en el Catálogo.
+   * Abre una obra de AniList (relacionada o recomendada): si ya se sabe dónde está, directo; si comparte malId con esta
+   * serie, avisa de que es la misma (AniList parte lo que animeav1 junta); si no, la resuelve por título y malId. Sin
+   * coincidencia, busca el título en el Catálogo.
    */
   async function abrirObra(o: ObraTarjeta, seccion: 'relacionadas' | 'recomendadas') {
     avisoObras = null;
     try {
-      const destino = destinoDeObra(await fuentes.buscar(o.titulo), o, anime.slug);
-      if (destino.tipo === 'ficha') return abrir({ tipo: 'ficha', anime: destino.res });
+      const destino = await destinoDeObra(o, { aid: anime.aid, malId: ficha?.malId ?? media?.malId ?? null }, depsDestino());
+      if (destino.tipo === 'ficha') {
+        return abrir({ tipo: 'ficha', anime: { aid: destino.serie.aid, slug: destino.serie.slug, title: destino.serie.titulo } });
+      }
       if (destino.tipo === 'misma') {
         avisoObras = { seccion, texto: `«${o.titulo}» es esta misma serie en animeav1.` };
         return;
