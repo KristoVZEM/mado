@@ -37,7 +37,7 @@ const CONTINUAR: EntradaContinuar = {
 const EMISION: EntradaEmision = {
   anilistId: 100, episodio: 5, emiteEn: Math.floor(Date.now() / 1000) + 3600, tituloRomaji: 'Serie de prueba (romaji)',
   tituloIngles: null, portada: null, banner: null, formato: 'TV', sinonimos: [], aid: 1, slug: 'serie-de-prueba',
-  tituloSerie: 'Serie de prueba', estado: 1,
+  tituloSerie: 'Serie de prueba', estado: 1, malId: null, relaciones: [], vinculada: true, comprobadoEn: null,
 };
 
 /** Una base con una serie seguida, con historial, un episodio a medias y un estreno próximo. */

@@ -35,6 +35,10 @@ const entrada = (anilistId: number, emiteEn: number, estado: number | null = nul
   slug: null,
   tituloSerie: null,
   estado,
+  malId: null,
+  relaciones: [],
+  vinculada: false,
+  comprobadoEn: null,
 });
 
 test('inicioDeSemana es el lunes a las 00:00 local, también en domingo y en cambio de mes', () => {
@@ -127,6 +131,10 @@ const ent = (anilistId: number, emiteEn: number, estado: number | null, episodio
   slug: `s${anilistId}`,
   tituloSerie: null,
   estado,
+  malId: null,
+  relaciones: [],
+  vinculada: true,
+  comprobadoEn: null,
 });
 
 test('proximoQueSigues elige lo próximo de lo que sigues y, si ya salió todo, lo último', () => {
