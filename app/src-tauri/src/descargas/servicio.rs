@@ -1550,6 +1550,13 @@ mod pruebas {
         assert_eq!(estado_de_raiz(None, None), E::SinRespuesta);
     }
 
+    /// Llega así al restaurar en Linux una copia hecha en Windows con descargas, o al revés.
+    #[test]
+    fn la_raiz_de_otro_sistema_cuenta_como_desaparecida() {
+        let ajena = if cfg!(windows) { "/no-existe-mado/Mado" } else { r"C:\Videos\Mado" };
+        assert_eq!(tauri::async_runtime::block_on(mirar_raiz(Path::new(ajena))), EstadoRaiz::Desaparecida);
+    }
+
     #[test]
     fn quitar_un_episodio_segun_su_raiz() {
         use AlQuitar as Q;

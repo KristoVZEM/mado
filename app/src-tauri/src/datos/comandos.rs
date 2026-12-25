@@ -371,6 +371,18 @@ mod pruebas {
     }
 
     #[test]
+    fn la_carpeta_de_respaldos_de_otro_sistema_no_se_usa() {
+        let (propia, ajena) = if cfg!(windows) { (r"D:\Copias", "/home/ana/Copias") } else { ("/home/ana/Copias", r"D:\Copias") };
+        let conn = super::super::abrir_en_memoria().unwrap();
+        let defecto = Path::new("copias");
+        assert_eq!(carpeta_de_respaldos(&conn, defecto).unwrap(), defecto);
+        for (guardada, esperada) in [(propia, Path::new(propia)), (ajena, defecto), ("", defecto)] {
+            conn.execute("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('carpeta_respaldos', ?1)", [guardada]).unwrap();
+            assert_eq!(carpeta_de_respaldos(&conn, defecto).unwrap(), esperada, "{guardada:?}");
+        }
+    }
+
+    #[test]
     fn un_error_de_sqlite_no_deja_pasar_el_sql_ni_los_nombres_de_tablas() {
         let conn = Connection::open_in_memory().unwrap();
         let crudo = conn.execute("SELECT secreto FROM tabla_que_no_existe", []).unwrap_err();
@@ -403,10 +415,11 @@ pub fn exportar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) -> 
     con(&datos, |c| respaldo::exportar(c, Path::new(&ruta), &base))
 }
 
-/// Carpeta de los respaldos automáticos: la que eligió el usuario o, si no hay, `copias` junto a la base.
+/// Carpeta de los respaldos automáticos: la que eligió el usuario o, si no hay, `copias` junto a la base. La elegida puede
+/// venir de una copia hecha en otro sistema: `D:\Copias` no es una ruta absoluta en Linux, ni `/home/ana` en Windows.
 fn carpeta_de_respaldos(conn: &Connection, por_defecto: &Path) -> Resultado<PathBuf> {
     Ok(match ajustes::leer(conn, "carpeta_respaldos")? {
-        Some(ruta) if !ruta.is_empty() => PathBuf::from(ruta),
+        Some(ruta) if Path::new(&ruta).is_absolute() => PathBuf::from(ruta),
         _ => por_defecto.to_path_buf(),
     })
 }
