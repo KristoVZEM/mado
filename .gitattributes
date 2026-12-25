@@ -1,5 +1,6 @@
 # Lo que se ejecuta en Linux, siempre con finales de línea LF, también al clonar en Windows.
 *.sh text eol=lf
+gradlew text eol=lf
 deps/libmpv-linux/Dockerfile text eol=lf
 deps/libmpv-linux/fuentes.txt text eol=lf
 deps/libmpv-linux/muestras/** binary
