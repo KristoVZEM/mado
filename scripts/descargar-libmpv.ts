@@ -1,6 +1,6 @@
-// Descarga las DLL de libmpv fijadas en deps/libmpv.json y comprueba su SHA-256.
-// Uso (desde la raíz del repo): node scripts/descargar-libmpv.ts [carpeta-de-destino]
-// El destino por defecto es app/src-tauri/lib. Sin dependencias: Node 24 ejecuta .ts directamente.
+// Descarga la libmpv fijada en deps/libmpv.json para un sistema y comprueba su SHA-256.
+// Uso (desde la raíz del repo): node scripts/descargar-libmpv.ts [--sistema=windows|linux] [carpeta-de-destino]
+// Sin opciones, la del sistema en marcha en app/src-tauri/lib. Sin dependencias: Node 24 ejecuta .ts directamente.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -14,6 +14,33 @@ export interface Archivo {
   sha256: string;
   /** Dirección del `.gz` en la release de dependencias. */
   url: string;
+}
+
+const SISTEMAS = ['windows', 'linux'] as const;
+export type Sistema = (typeof SISTEMAS)[number];
+
+/** `deps/libmpv.json`: una sección por sistema. */
+export type Manifiesto = Partial<Record<Sistema, { archivos: Archivo[] }>>;
+
+export function archivosDe(manifiesto: Manifiesto, sistema: Sistema): Archivo[] {
+  const archivos = manifiesto[sistema]?.archivos ?? [];
+  if (archivos.length === 0) throw new Error(`deps/libmpv.json no fija ninguna libmpv para ${sistema}`);
+  return archivos;
+}
+
+/** Lee los argumentos. `plataforma` es `process.platform`; sin `--sistema`, manda ella. */
+export function leerOpciones(argumentos: string[], plataforma: string): { sistema: Sistema; carpeta: string | undefined } {
+  let pedido = plataforma === 'win32' ? 'windows' : plataforma;
+  const carpetas: string[] = [];
+  for (const a of argumentos) {
+    if (a.startsWith('--sistema=')) pedido = a.slice('--sistema='.length);
+    else if (a.startsWith('-')) throw new Error(`opción desconocida: ${a}`);
+    else carpetas.push(a);
+  }
+  if (carpetas.length > 1) throw new Error('se admite una sola carpeta de destino');
+  const sistema = SISTEMAS.find((s) => s === pedido);
+  if (!sistema) throw new Error(`no hay libmpv para ${pedido} (${SISTEMAS.join(' o ')})`);
+  return { sistema, carpeta: carpetas[0] };
 }
 
 export function sha256(datos: Uint8Array): string {
@@ -62,9 +89,10 @@ export async function descargar(
 
 async function principal(): Promise<void> {
   const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const manifiesto = JSON.parse(readFileSync(join(raiz, 'deps', 'libmpv.json'), 'utf8')) as { archivos: Archivo[] };
-  const carpeta = resolve(process.argv[2] ?? join(raiz, 'app', 'src-tauri', 'lib'));
-  for (const archivo of manifiesto.archivos) {
+  const opciones = leerOpciones(process.argv.slice(2), process.platform);
+  const manifiesto = JSON.parse(readFileSync(join(raiz, 'deps', 'libmpv.json'), 'utf8')) as Manifiesto;
+  const carpeta = resolve(opciones.carpeta ?? join(raiz, 'app', 'src-tauri', 'lib'));
+  for (const archivo of archivosDe(manifiesto, opciones.sistema)) {
     const resultado = await descargar(archivo, carpeta);
     console.log(`${archivo.nombre}: ${resultado === 'omitido' ? 'ya estaba, hash correcto' : 'descargado y verificado'}`);
   }
