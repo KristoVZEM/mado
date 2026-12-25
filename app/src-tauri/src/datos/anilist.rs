@@ -472,12 +472,25 @@ pub struct ResumenSerie {
     pub siguiente_en: Option<i64>,
     pub episodios: Option<i64>,
     pub estado: Option<String>,
+    /// El mayor episodio de animeav1 que se conoce sin red (avisos o caché de la lista); puede ir atrasado.
+    pub disponible: Option<f64>,
 }
 
 pub fn resumenes_vinculados(conn: &Connection) -> Resultado<Vec<ResumenSerie>> {
+    // La caché es JSON de la fuente: lo que no sea una lista de objetos con `number` numérico se ignora. Los `CASE`
+    // evitan que las funciones JSON de SQLite reciban texto que no lo es, que sería un error de toda la consulta.
     let mut st = conn.prepare(
         "SELECT v.aid, v.anilist_id, v.confianza, v.origen, m.banner, m.portada, m.siguiente_ep,
-                m.siguiente_en, m.episodios, m.estado
+                m.siguiente_en, m.episodios, m.estado,
+                (SELECT av.ultimo_episodio FROM avisos av WHERE av.aid = v.aid),
+                (SELECT MAX(CASE WHEN je.type = 'object' THEN
+                                 CASE WHEN json_type(je.value, '$.number') IN ('integer', 'real')
+                                      THEN CAST(json_extract(je.value, '$.number') AS REAL) END END)
+                 FROM anime a JOIN episodios_cache ec ON ec.slug = a.slug,
+                      json_each(CASE WHEN json_valid(ec.datos) THEN
+                                    CASE WHEN json_type(ec.datos, '$.episodes') = 'array' THEN ec.datos ELSE '{}' END
+                                ELSE '{}' END, '$.episodes') je
+                 WHERE a.aid = v.aid)
          FROM anilist_vinculo v JOIN anilist_media m ON m.anilist_id = v.anilist_id
          ORDER BY v.aid",
     )?;
@@ -493,6 +506,14 @@ pub fn resumenes_vinculados(conn: &Connection) -> Resultado<Vec<ResumenSerie>> {
             siguiente_en: f.get(7)?,
             episodios: f.get(8)?,
             estado: f.get(9)?,
+            disponible: {
+                let avisos: Option<f64> = f.get(10)?;
+                let cache: Option<f64> = f.get(11)?;
+                match (avisos, cache) {
+                    (Some(a), Some(c)) => Some(a.max(c)),
+                    (a, c) => a.or(c),
+                }
+            },
         })
     })?;
     Ok(filas.collect::<Result<Vec<_>, _>>()?)
@@ -807,6 +828,54 @@ mod pruebas {
         assert_eq!(r.len(), 1);
         assert_eq!((r[0].aid, r[0].anilist_id, r[0].siguiente_ep, r[0].siguiente_en), (2, 10, Some(8), Some(1234)));
         assert_eq!(r[0].banner.as_deref(), Some("https://s4.anilist.co/b.jpg"));
+    }
+
+    #[test]
+    fn resumenes_vinculados_trae_el_ultimo_episodio_conocido_de_animeav1() {
+        let conn = abrir_en_memoria().unwrap();
+        guardar_media(&conn, 1, &media(10, "Obra")).unwrap();
+        let s = |aid: i64, slug: &'static str| Serie { aid, slug, titulo: slug };
+        fijar_vinculo(&conn, 1, &s(1, "solo-cache"), Some(10), 1.0, "auto").unwrap();
+        fijar_vinculo(&conn, 1, &s(2, "solo-avisos"), Some(10), 1.0, "auto").unwrap();
+        fijar_vinculo(&conn, 1, &s(3, "los-dos"), Some(10), 1.0, "auto").unwrap();
+        fijar_vinculo(&conn, 1, &s(4, "nada"), Some(10), 1.0, "auto").unwrap();
+        let ficha = |n: &[f64]| format!(r#"{{"title":"x","episodes":[{}]}}"#,
+            n.iter().enumerate().map(|(i, x)| format!(r#"{{"id":{},"number":{x}}}"#, i + 1)).collect::<Vec<_>>().join(","));
+        crate::datos::episodios::guardar(&conn, "solo-cache", &ficha(&[1.0, 2.0, 11.0]), 1).unwrap();
+        crate::datos::episodios::guardar(&conn, "los-dos", &ficha(&[1.0, 5.0]), 1).unwrap();
+        crate::datos::avisos::guardar_avisados(&conn, 1, &[
+            crate::datos::avisos::Avisado { aid: 2, ultimo: 7.0 },
+            crate::datos::avisos::Avisado { aid: 3, ultimo: 6.0 },
+        ]).unwrap();
+        let r = resumenes_vinculados(&conn).unwrap();
+        let d: Vec<_> = r.iter().map(|x| (x.aid, x.disponible)).collect();
+        assert_eq!(d, vec![(1, Some(11.0)), (2, Some(7.0)), (3, Some(6.0)), (4, None)]);
+    }
+
+    #[test]
+    fn resumenes_vinculados_ignora_la_cache_corrupta_o_rara() {
+        let conn = abrir_en_memoria().unwrap();
+        guardar_media(&conn, 1, &media(10, "Obra")).unwrap();
+        let casos: [(&'static str, &str, Option<f64>); 9] = [
+            ("json-roto", "{\"episodes\":[", None),
+            ("no-es-objeto", "[1,2]", None),
+            ("sin-episodios", r#"{"title":"x"}"#, None),
+            ("episodios-texto", r#"{"episodes":"doce"}"#, None),
+            ("episodios-numero", r#"{"episodes":12}"#, None),
+            ("episodios-objeto", r#"{"episodes":{"a":{"number":9}}}"#, None),
+            ("elementos-sueltos", r#"{"episodes":["a",3,null,[1],{"id":1}]}"#, None),
+            ("numeros-no-numericos", r#"{"episodes":[{"number":"40"},{"number":true},{"number":null},{"number":[5]}]}"#, None),
+            ("mezcla", r#"{"episodes":["a",{"number":"40"},{"number":3},{"number":2.5}]}"#, Some(3.0)),
+        ];
+        for (i, (slug, datos, _)) in casos.iter().enumerate() {
+            let s = Serie { aid: i as i64 + 1, slug, titulo: slug };
+            fijar_vinculo(&conn, 1, &s, Some(10), 1.0, "auto").unwrap();
+            // Directo a la tabla: `episodios::guardar` rechazaría parte de estos casos.
+            conn.execute("INSERT INTO episodios_cache (slug, datos, consultado_en) VALUES (?1, ?2, 1)", [*slug, *datos]).unwrap();
+        }
+        let r = resumenes_vinculados(&conn).unwrap();
+        let d: Vec<_> = r.iter().map(|x| (casos[x.aid as usize - 1].0, x.disponible)).collect();
+        assert_eq!(d, casos.iter().map(|c| (c.0, c.2)).collect::<Vec<_>>());
     }
 
     #[test]
