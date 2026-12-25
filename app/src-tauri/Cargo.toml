@@ -1,6 +1,6 @@
 [package]
 name = "mado"
-version = "0.19.1"
+version = "0.20.0"
 description = "Cliente de escritorio no oficial para ver anime, con libmpv"
 authors = ["KristoVZEM"]
 license = "MIT"
