@@ -5,6 +5,7 @@
   import { borrarClaveTmdb, guardarClaveTmdb } from '../lib/datos.ts';
   import { textoDeError } from '../lib/errores.ts';
   import { clienteTmdb, hayClaveTmdb, olvidarClaveTmdb } from '../lib/tmdbCliente.ts';
+  import { sistema } from '../lib/sistema.ts';
 
   let hayClave = $state(false);
   /** Con la clave ya puesta, `true` mientras se escribe una nueva. */
@@ -86,7 +87,7 @@
         <summary>Cómo conseguirla</summary>
         <ol>
           <li>Crea una cuenta en themoviedb.org y, en Ajustes → API, solicita una clave de uso personal.</li>
-          <li>Pega aquí la clave de API o el token de lectura y pulsa Guardar. Se guarda en el almacén de credenciales de Windows.</li>
+          <li>Pega aquí la clave de API o el token de lectura y pulsa Guardar. Se guarda en {sistema.llavero}.</li>
         </ol>
       </details>
     </FilaAjuste>

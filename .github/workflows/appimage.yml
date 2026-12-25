@@ -1,0 +1,72 @@
+# Compila el AppImage de Mado para Linux y lo deja como artefacto, sin firmar.
+#
+# Lo llama `publicar.yml`, que es quien firma. Aquí no hay secretos a propósito: el empaquetador de Tauri descarga herramientas
+# que no están fijadas por hash. En un PR que toque el empaquetado sirve para probarlo antes de publicar.
+name: AppImage
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/appimage.yml
+      - app/src-tauri/tauri*.conf.json
+      - deps/libmpv.json
+      - scripts/comprobar-appimage.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appimage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    name: Compilar en Ubuntu 24.04
+    # La base mínima: funciona en esta versión y en las distribuciones con una glibc igual o más nueva.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Bibliotecas de sistema de Tauri, del llavero y de libmpv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libdbus-1-dev patchelf xdg-utils desktop-file-utils \
+            libasound2t64 libegl1 libpulse0 libva2 libva-drm2 libva-wayland2 libwayland-client0 libwayland-cursor0 libxkbcommon0 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: app/src-tauri
+      - run: npm ci --prefix app
+      - name: Descargar libmpv (verificada por hash)
+        run: node scripts/descargar-libmpv.ts --sistema=linux
+      - run: npm run build --prefix app
+      - name: Pruebas, también las que cargan la libmpv real
+        working-directory: app/src-tauri
+        run: |
+          cargo test --locked
+          # La que se salta usa rutas de red de Windows.
+          cargo test --locked mpv:: -- --ignored --skip unc_con
+      - name: Compilar el AppImage
+        working-directory: app
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1 # el runner no trae FUSE 2
+        run: npx tauri build --bundles appimage
+      - name: Comprobar lo que lleva dentro
+        run: bash scripts/comprobar-appimage.sh app/src-tauri/target/release/bundle/appimage/Mado_*.AppImage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage
+          path: app/src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+          retention-days: 7

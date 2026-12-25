@@ -8,7 +8,7 @@ export const terminadas = $state<{ n: number | null }>({ n: null });
 
 /**
  * Escucha `descargas://terminadas` (Rust lo emite al vaciarse la cola). Tarjeta siempre; con la ventana en la bandeja,
- * además una notificación de Windows. `isVisible`, no `document.hidden`: en la bandeja WebView2 no lo cambia.
+ * además una notificación del sistema. `isVisible`, no `document.hidden`: en la bandeja WebView2 no lo cambia.
  */
 export function montarAvisosDescargas(): Promise<() => void> {
   return listen<number>('descargas://terminadas', async ({ payload }) => {

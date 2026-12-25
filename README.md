@@ -1,19 +1,19 @@
 <div align="center">
   <img src="app/src-tauri/icons/128x128.png" alt="Icono de Mado" width="96">
   <h1>Mado</h1>
-  <p><strong>Tu biblioteca de anime, tu historial y tu lista de AniList en una app de escritorio para Windows.</strong></p>
+  <p><strong>Tu biblioteca de anime, tu historial y tu lista de AniList en una app de escritorio para Windows y Linux.</strong></p>
   <p>
     <a href="https://github.com/KristoVZEM/mado/actions/workflows/ci.yml"><img src="https://github.com/KristoVZEM/mado/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="CHANGELOG.md"><img src="https://img.shields.io/github/v/tag/KristoVZEM/mado?label=versi%C3%B3n&sort=semver&filter=v*" alt="Versión"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue.svg" alt="Licencia: MIT"></a>
-    <img src="https://img.shields.io/badge/plataforma-Windows-0078d4" alt="Plataforma: Windows">
+    <img src="https://img.shields.io/badge/plataforma-Windows%20%C2%B7%20Linux%20(beta)-0078d4" alt="Plataformas: Windows y Linux (beta)">
   </p>
   <p><a href="#funciones">Funciones</a> · <a href="#diseño-de-seguridad">Seguridad</a> · <a href="#arquitectura">Arquitectura</a> · <a href="#compilar-y-probar">Compilar</a></p>
 </div>
 
-<sub>🇬🇧 Desktop anime library client for Windows: local history, AniList sync and libmpv playback. Built with Tauri 2, Svelte 5 and Rust. Docs are in Spanish.</sub>
+<sub>🇬🇧 Desktop anime library client for Windows and Linux (beta): local history, AniList sync and libmpv playback. Built with Tauri 2, Svelte 5 and Rust. Docs are in Spanish.</sub>
 
-Cliente de escritorio para Windows que reúne tu biblioteca de anime, el historial de episodios y tu lista de
+Cliente de escritorio para Windows y Linux que reúne tu biblioteca de anime, el historial de episodios y tu lista de
 [AniList](https://anilist.co), con reproducción por [mpv](https://mpv.io).
 
 Busca series, lleva el progreso de cada episodio en una base de datos local, sincroniza la lista con AniList en
@@ -45,7 +45,8 @@ el mismo historial, las mismas series seguidas y los mismos favoritos, importado
 tiempo se volvió un cliente completo. No es un fork de Ukiku: está escrito desde cero en TypeScript, Rust y Svelte
 (detalle en [NOTICE.md](NOTICE.md)).
 
-Está en desarrollo (versión 0.x) y solo se ha probado en Windows 11.
+Está en desarrollo (versión 0.x). Se prueba en Windows 11. La versión de Linux es una **beta**: qué se ha probado y qué no está en
+[Instalar en Linux](#linux-beta).
 
 ## Aviso
 
@@ -55,7 +56,7 @@ Está en desarrollo (versión 0.x) y solo se ha probado en Windows 11.
   repositorio no aloja ni distribuye contenido audiovisual.
 - Úsalo bajo tu propia responsabilidad y respeta las leyes y los derechos de
   autor de tu país.
-- Los instaladores de las [releases](https://github.com/KristoVZEM/mado/releases) llevan la DLL de libmpv, con
+- Los instaladores de las [releases](https://github.com/KristoVZEM/mado/releases) llevan la biblioteca libmpv, con
   licencia LGPL (ver [NOTICE.md](NOTICE.md)). También puedes compilar la app tú mismo
   (ver [Compilar](#compilar-y-probar)).
 
@@ -102,9 +103,9 @@ Está en desarrollo (versión 0.x) y solo se ha probado en Windows 11.
   automático de las series con su entrada.
 - Sincronización de la lista (estado y episodios vistos) con una cuenta de
   AniList, en ambos sentidos y con vista previa la primera vez.
-- Avisos de episodios nuevos con notificación de Windows. Funcionan mientras la
+- Avisos de episodios nuevos con notificación del sistema. Funcionan mientras la
   app esté abierta; opcionalmente puede quedarse en la bandeja del sistema al
-  cerrar y abrirse al iniciar Windows.
+  cerrar y abrirse al iniciar sesión.
 - Fondo y logo de [TMDB](https://www.themoviedb.org) usando tu propia clave de
   la API.
 
@@ -120,7 +121,7 @@ Está en desarrollo (versión 0.x) y solo se ha probado en Windows 11.
 - Todo lo personal queda en tu equipo: historial, progreso y ajustes en una
   base SQLite dentro de la carpeta de datos locales de la app.
 - El token de AniList y la clave de TMDB se guardan solo en el Administrador de
-  credenciales de Windows. No van a la base de datos, a archivos ni a los
+  credenciales de Windows o, en Linux, en el llavero del sistema. No van a la base de datos, a archivos ni a los
   registros.
 - No hay telemetría ni cuentas propias. Las únicas conexiones son a las fuentes
   de vídeo, a AniList, a TMDB y a GitHub para comprobar si hay una versión nueva
@@ -138,7 +139,7 @@ Está en desarrollo (versión 0.x) y solo se ha probado en Windows 11.
   invertidas o saltos de línea se rechazan en lugar de corromper la petición (`app/src/lib/cabeceras.ts`). mpv corre
   con `ytdl` desactivado.
 - **Credenciales fuera del disco.** El token de AniList y la clave de TMDB viven en el Administrador de credenciales
-  de Windows. Los errores y el registro nunca los muestran: el registro descarta la causa de los errores y quita el
+  de Windows o en el llavero de Linux (GNOME Keyring o KWallet). Los errores y el registro nunca los muestran: el registro descarta la causa de los errores y quita el
   query y el fragmento de toda URL (`app/src/lib/registro.ts`).
 - **SQLite solo desde Rust.** La interfaz no puede ejecutar SQL: solo llama a comandos acotados de Tauri, sin el plugin
   SQL genérico.
@@ -188,18 +189,42 @@ Más detalle en [core/README.md](core/README.md) y [app/README.md](app/README.md
 
 ## Instalar
 
+### Windows
+
 1. Descarga `Mado_X.Y.Z_x64-setup.exe` de la última [release](https://github.com/KristoVZEM/mado/releases).
 2. Ejecútalo. El instalador no está firmado con un certificado de Windows, así que SmartScreen puede avisar con
    «Windows protegió su PC»: pulsa «Más información» y «Ejecutar de todas formas».
 3. Abre Mado desde el menú Inicio. Los datos se guardan en tu equipo y no se borran al desinstalar.
 
+### Linux (beta)
+
+Un solo archivo para cualquier distribución x86_64 con glibc 2.39 o posterior: Ubuntu 24.04, Debian 13, Fedora 40 y las que salieron
+después.
+
+1. Descarga `Mado_X.Y.Z_amd64.AppImage` de la última [release](https://github.com/KristoVZEM/mado/releases) y déjalo en una carpeta
+   tuya, por ejemplo `~/Aplicaciones`. Si no puedes escribir en ella, Mado no podrá actualizarse.
+2. Dale permiso de ejecución: en las propiedades del archivo, o con `chmod +x Mado_*.AppImage`.
+3. Ábrelo. Los datos se guardan en `~/.local/share/dev.kristovzem.mado`, fuera del AppImage.
+
+Se ha probado en máquinas virtuales con Ubuntu 26.04 y Fedora 45 (GNOME, en Wayland y en X11). **No se ha probado** en equipos físicos,
+con gráficas NVIDIA, AMD o Intel, ni en KDE Plasma. Si algo falla, abre una [incidencia](https://github.com/KristoVZEM/mado/issues) con tu
+distribución, tu escritorio y tu gráfica.
+
+- **Icono de la bandeja:** GNOME no lo muestra sin la extensión
+  [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/), que Ubuntu ya trae. Si Mado se queda en la bandeja y no
+  ves el icono, vuelve a abrirlo y la ventana reaparece.
+- **AniList y TMDB:** el token y la clave se guardan en el llavero del sistema. Hace falta GNOME Keyring o KWallet.
+
+### Comprobar la descarga
+
 Si prefieres no ejecutar un binario ajeno, compílalo tú mismo como se explica a continuación.
 
-La página de cada release muestra la suma SHA-256 de cada archivo, calculada por GitHub. Además, el instalador lleva
+La página de cada release muestra la suma SHA-256 de cada archivo, calculada por GitHub. Además, los instaladores llevan
 una atestación de procedencia de GitHub, que permite comprobar que salió de este repositorio:
 
 ```
 gh attestation verify Mado_X.Y.Z_x64-setup.exe --repo KristoVZEM/mado
+gh attestation verify Mado_X.Y.Z_amd64.AppImage --repo KristoVZEM/mado
 ```
 
 ### Actualizaciones
@@ -213,21 +238,24 @@ La primera versión con actualizador (la 0.12.0) se instala a mano; las siguient
 
 ## Compilar y probar
 
-Requisitos: Windows 11, Node 24, Rust (toolchain MSVC) y las herramientas de
-compilación de C++ de Visual Studio.
+Requisitos: Node 24 y Rust. Además:
+
+- **Windows 11:** la toolchain MSVC y las herramientas de compilación de C++ de Visual Studio.
+- **Linux:** los paquetes de desarrollo de WebKitGTK 4.1 y los demás que instala
+  [`appimage.yml`](.github/workflows/appimage.yml) (los nombres son los de Ubuntu 24.04).
 
 ```
-node scripts/descargar-libmpv.ts   # DLL de libmpv en app/src-tauri/lib/ (no se versiona)
+node scripts/descargar-libmpv.ts   # libmpv en app/src-tauri/lib/ (no se versiona)
 cd app
 npm ci
 npm run tauri dev                  # ejecutar en desarrollo
-npm run tauri build                # instalador NSIS
+npm run tauri build                # instalador NSIS o AppImage
 ```
 
-El script baja la misma DLL que llevan los instaladores, fijada por SHA-256 en `deps/libmpv.json`, y se niega a
+El script baja la misma biblioteca que llevan los instaladores, fijada por SHA-256 en `deps/libmpv.json`, y se niega a
 dejarla si el hash no coincide. Si ya está y coincide, no descarga nada.
 
-El instalador queda en `app/src-tauri/target/release/bundle/nsis/`.
+El resultado queda en `app/src-tauri/target/release/bundle/`, en `nsis/` o en `appimage/`.
 
 Si Cloudflare bloquea tu conexión, la app avisa y sigue funcionando con lo local; prueba con otra red.
 

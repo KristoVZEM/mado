@@ -29,6 +29,14 @@ libmpv.so.2 (solo en Linux)
   libdisplay-info. Las versiones, el código fuente y la receta están en
   https://github.com/KristoVZEM/mado/tree/main/deps/libmpv-linux
 
+  Para sustituirla por otra versión compatible, extrae el AppImage con
+  la opción --appimage-extract, cambia usr/lib/Mado/lib/libmpv.so.2 y abre
+  Mado con el archivo AppRun de la carpeta extraída.
+
+Las demás bibliotecas del AppImage (solo en Linux) son las de Ubuntu 24.04,
+sin cambios. La licencia de cada una está en usr/share/doc, dentro del
+AppImage, y su código fuente en https://packages.ubuntu.com/source/noble/
+
 Textos de las licencias en esta carpeta:
   LGPL-2.1.txt   GNU Lesser General Public License 2.1
   LGPL-3.0.txt   GNU Lesser General Public License 3

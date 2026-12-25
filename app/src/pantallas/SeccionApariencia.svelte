@@ -12,6 +12,7 @@
     valorDeTema,
     type ParteInicio,
   } from '../lib/apariencia.ts';
+  import { sistema } from '../lib/sistema.ts';
 
   function elegirOrden(v: string) {
     ajustes.ordenDescendente = v === 'desc';
@@ -46,7 +47,7 @@
 
 <h2>Apariencia</h2>
 
-<FilaAjuste id="tema" titulo="Tema" ayuda="«Como el sistema» sigue el modo claro u oscuro de Windows.">
+<FilaAjuste id="tema" titulo="Tema" ayuda="«Como el sistema» sigue el modo claro u oscuro {sistema.de}.">
   <select id="tema" value={ajustes.tema} onchange={(e) => elegirTema(e.currentTarget.value)}>
     {#each TEMAS as t (t.id)}<option value={t.id}>{t.nombre}</option>{/each}
   </select>

@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { AL_DIA, claseDeError, debeComprobar, mensajeDeError, porcentaje } from './actualizacion.ts';
 import { ajustes, asegurarAjustes } from './ajustes.svelte.ts';
@@ -85,7 +86,7 @@ export async function buscarActualizacion(manual: boolean): Promise<void> {
 
 /**
  * Botón «Actualizar» (o «Instalar y reiniciar» si ya estaba descargada): descarga con progreso y, si no hay un episodio
- * en marcha, guarda lo pendiente e instala. En Windows el instalador cierra la app. Nunca instala durante una
+ * en marcha, guarda lo pendiente, instala y reinicia. En Windows el instalador cierra la app. Nunca instala durante una
  * reproducción: si empezó una mientras se descargaba, queda `descargada` a la espera.
  */
 export async function instalarActualizacion(reproduciendo: () => boolean = reproduciendoAhora): Promise<void> {
@@ -116,6 +117,8 @@ export async function instalarActualizacion(reproduciendo: () => boolean = repro
     await ejecutarAlCerrar();
     await cerrarReproductor(); // el instalador cierra la app sin pasar por la X
     await nueva.install();
+    // En Windows no se llega aquí: el instalador ya ha cerrado la app. En Linux sigue abierta la versión anterior.
+    await invoke('reiniciar');
   } catch (e) {
     actualizacion.estado = 'fallo';
     actualizacion.mensaje = 'No se pudo instalar la versión nueva. Inténtalo de nuevo.';

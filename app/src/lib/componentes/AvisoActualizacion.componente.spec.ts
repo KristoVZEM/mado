@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { check } from '@tauri-apps/plugin-updater';
 import AvisoActualizacion from './AvisoActualizacion.svelte';
 import { actualizacion, buscarActualizacion, instalarActualizacion } from '../actualizacion.svelte.ts';
+import { backendVacio } from '../../pruebas/datos.ts';
+import { llamadasA, reiniciarTauri, responder } from '../../pruebas/tauriFalso.ts';
 
 type Evento = { event: 'Started'; data: { contentLength?: number } } | { event: 'Progress'; data: { chunkLength: number } } | { event: 'Finished' };
 
@@ -29,6 +31,8 @@ function hayVersion(u: ReturnType<typeof versionNueva> | null) {
 }
 
 beforeEach(() => {
+  reiniciarTauri();
+  backendVacio();
   Object.assign(actualizacion, { estado: 'inactivo', version: '', porcentaje: null, descartado: false, mensaje: '', notas: null });
 });
 
@@ -69,6 +73,25 @@ describe('AvisoActualizacion', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
     await vi.waitFor(() => expect(orden).toEqual(['descargar', 'instalar']));
     expect(actualizacion.porcentaje).toBe(40);
+  });
+
+  it('reinicia después de instalar', async () => {
+    const orden: string[] = [];
+    responder('reiniciar', () => orden.push('reiniciar'));
+    hayVersion(versionNueva(orden));
+    await buscarActualizacion(false);
+    await instalarActualizacion(() => false);
+    expect(orden).toEqual(['descargar', 'instalar', 'reiniciar']);
+  });
+
+  it('si la instalación falla lo dice y no reinicia', async () => {
+    const mala = versionNueva([]);
+    mala.install.mockRejectedValueOnce(new Error('firma no válida'));
+    hayVersion(mala);
+    await buscarActualizacion(false);
+    await instalarActualizacion(() => false);
+    expect(actualizacion.estado).toBe('fallo');
+    expect(llamadasA('reiniciar')).toEqual([]);
   });
 
   it('no instala mientras hay un episodio reproduciéndose', async () => {

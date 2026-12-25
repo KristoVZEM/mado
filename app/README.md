@@ -17,7 +17,7 @@ relativa, sin build). La reproducción usa libmpv.
 - `npm test`: pruebas de la lógica pura de `src/lib` (sin ventana ni red).
 - `npm run check`: tipos de TypeScript y Svelte. `npm run build`: construye el frontend.
 - `cd src-tauri && cargo test`: pruebas de la capa de datos (SQLite, migraciones, importación y copias) y de `resolver.rs` (reglas de confianza del WebView). `cargo clippy` debe quedar limpio.
-- `npm run tauri build`: genera el instalador NSIS en `src-tauri/target/release/bundle/nsis/`.
+- `npm run tauri build`: genera el instalador NSIS o el AppImage en `src-tauri/target/release/bundle/`.
 
 ## Controles del reproductor
 
@@ -31,4 +31,4 @@ Esc: volver a la ficha. Los controles se ocultan a los 3 s sin mover el ratón.
 La URL de stream que captura el WebView oculto la escribe una página de terceros: se valida
 en Rust (`resolver.rs`) antes de dársela a mpv. `plugin-http` solo puede llamar a los hosts
 listados en `src-tauri/capabilities/default.json` (la fuente, Zilla, AniList y TMDB). El token
-de AniList y la clave de TMDB se guardan en el almacén de credenciales de Windows, no en la base.
+de AniList y la clave de TMDB se guardan en el almacén de credenciales de Windows o en el llavero de Linux, no en la base.

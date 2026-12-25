@@ -3,10 +3,11 @@
 use gtk::gdk::WindowState;
 use gtk::glib;
 use gtk::prelude::*;
+use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_NOW};
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
@@ -88,6 +89,24 @@ pub(crate) fn preparar_memoria() {
     unsafe { libc::mallopt(libc::M_ARENA_MAX, 2) };
 }
 
+/// Le da a Mado su propio índice de GStreamer cuando va en un AppImage. WebKit usa los complementos de dentro del paquete, y el
+/// índice de siempre lo comparten todas las apps: cada una borraría lo de la otra y tendría que volver a buscar los suyos.
+pub(crate) fn preparar_entorno() {
+    if std::env::var_os("APPDIR").is_none() {
+        return;
+    }
+    if let Some(indice) = indice_de_gstreamer(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME")) {
+        // SAFETY: es de lo primero que hace la app: aún no hay otros hilos que lean el entorno.
+        unsafe { std::env::set_var("GST_REGISTRY_1_0", indice) };
+    }
+}
+
+fn indice_de_gstreamer(cache: Option<OsString>, casa: Option<OsString>) -> Option<PathBuf> {
+    // Una ruta relativa en XDG_CACHE_HOME no vale, según su especificación.
+    let cache = cache.map(PathBuf::from).filter(|c| c.is_absolute()).or_else(|| Some(PathBuf::from(casa?).join(".cache")))?;
+    Some(cache.join("dev.kristovzem.mado").join("gstreamer.bin"))
+}
+
 /// Sube el límite de archivos abiertos hasta el máximo que permite el sistema. Con el de fábrica (1024), una pérdida de
 /// descriptores al pintar congela el vídeo: pasa en menos de un minuto con mpv 0.41 sin el parche que lleva la de Mado.
 pub(crate) fn preparar_proceso() -> Result<(), String> {
@@ -102,6 +121,31 @@ pub(crate) fn preparar_proceso() -> Result<(), String> {
         return Err(format!("no se pudo subir: {}", std::io::Error::last_os_error()));
     }
     Ok(())
+}
+
+/// Las bibliotecas con las que mpv descodifica con la gráfica, en el orden en que dependen unas de otras.
+const LIBVA: [&str; 3] = ["libva.so.2", "libva-drm.so.2", "libva-wayland.so.2"];
+
+/// Dónde las deja cada familia de distribuciones: Fedora y openSUSE, Debian y Ubuntu, y Arch.
+const CARPETAS_DEL_SISTEMA: [&str; 3] = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib"];
+
+/// Se llama antes de cargar libmpv. El AppImage lleva la libva de la distribución donde se compila, que no sirve con los
+/// controladores de otra: los busca en otra carpeta y no acepta los que sean más nuevos que ella, y sin eso el vídeo se
+/// descodifica por software. Con la del sistema ya cargada, libmpv usa esa. La de dentro queda para quien no la tenga.
+pub(crate) fn preparar_libmpv() {
+    for carpeta in CARPETAS_DEL_SISTEMA.map(Path::new) {
+        let rutas = LIBVA.map(|nombre| carpeta.join(nombre));
+        if !rutas.iter().all(|r| r.exists()) {
+            continue;
+        }
+        // SAFETY: son bibliotecas del sistema, las mismas que cargaría libmpv fuera de un AppImage.
+        let cargadas = rutas.map(|r| unsafe { Library::open(Some(r), RTLD_NOW | RTLD_GLOBAL) });
+        // Se quedan cargadas hasta que se cierre Mado: libmpv las usa por su nombre.
+        if cargadas.map(|b| b.map(std::mem::forget)).iter().all(Result::is_ok) {
+            return;
+        }
+    }
+    log::warn!("[plataforma] el sistema no tiene libva: puede que el vídeo se descodifique por software");
 }
 
 pub(crate) fn espacio_libre(ruta: &Path) -> Option<u64> {
@@ -123,22 +167,26 @@ pub(crate) fn abrir_carpeta(carpeta: &Path) -> Result<(), String> {
     }
     let mut orden = Command::new("xdg-open");
     orden.arg(carpeta).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    if let Some(appdir) = std::env::var("APPDIR").ok().filter(|a| !a.is_empty()) {
-        for (nombre, valor) in cambios_de_entorno(std::env::vars_os(), &appdir) {
-            match valor {
-                Some(v) => orden.env(nombre, v),
-                None => orden.env_remove(nombre),
-            };
-        }
-    }
+    entorno_del_sistema(&mut orden);
     let mut hijo = orden.spawn().map_err(|e| format!("no se pudo abrir el gestor de archivos: {}", e.kind()))?;
     // Alguien tiene que recoger el proceso al terminar, y `xdg-open` puede tardar lo que tarde el gestor de archivos.
     std::thread::spawn(move || hijo.wait());
     Ok(())
 }
 
-/// Lo que hay que cambiar en el entorno para lanzar un programa del sistema desde un AppImage: sus variables apuntan a
-/// bibliotecas de dentro del paquete (`appdir`), que no son las de ese programa. `None` = quitar la variable.
+/// Quita del entorno de otro programa lo que pone el AppImage: apunta a bibliotecas de dentro del paquete, que no son las
+/// de ese programa.
+pub(crate) fn entorno_del_sistema(orden: &mut Command) {
+    let Some(appdir) = std::env::var("APPDIR").ok().filter(|a| !a.is_empty()) else { return };
+    for (nombre, valor) in cambios_de_entorno(std::env::vars_os(), &appdir) {
+        match valor {
+            Some(v) => orden.env(nombre, v),
+            None => orden.env_remove(nombre),
+        };
+    }
+}
+
+/// Las variables que cambia `entorno_del_sistema` si el paquete está en `appdir`. `None` = quitar la variable.
 fn cambios_de_entorno(
     variables: impl Iterator<Item = (OsString, OsString)>,
     appdir: &str,
@@ -211,6 +259,17 @@ mod pruebas {
             assert_eq!(leer_tamano(&archivo), None, "{malo:?}");
         }
         std::fs::remove_dir_all(archivo.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn el_indice_de_gstreamer_va_en_la_cache_de_mado() {
+        let v = |x: &str| Some(OsString::from(x));
+        let ruta = |x: &str| Some(PathBuf::from(x));
+        assert_eq!(indice_de_gstreamer(v("/c"), v("/home/ana")), ruta("/c/dev.kristovzem.mado/gstreamer.bin"));
+        let en_casa = ruta("/home/ana/.cache/dev.kristovzem.mado/gstreamer.bin");
+        assert_eq!(indice_de_gstreamer(None, v("/home/ana")), en_casa);
+        assert_eq!(indice_de_gstreamer(v("rel"), v("/home/ana")), en_casa);
+        assert_eq!(indice_de_gstreamer(None, None), None);
     }
 
     #[test]

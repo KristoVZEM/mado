@@ -16,10 +16,11 @@ body:
     validations:
       required: true
   - type: input
-    id: windows
+    id: sistema
     attributes:
-      label: Versión de Windows
-      placeholder: Windows 11 23H2
+      label: Sistema
+      description: En Linux, también el escritorio y la gráfica.
+      placeholder: Windows 11 23H2, o Fedora 45 con GNOME y una Radeon 680M
     validations:
       required: true
   - type: textarea

@@ -371,6 +371,37 @@ mod pruebas {
     }
 
     #[test]
+    fn la_carpeta_de_respaldos_de_otro_sistema_no_se_usa() {
+        let (propia, ajena) = if cfg!(windows) { (r"D:\Copias", "/home/ana/Copias") } else { ("/home/ana/Copias", r"D:\Copias") };
+        let conn = super::super::abrir_en_memoria().unwrap();
+        let defecto = Path::new("copias");
+        assert_eq!(carpeta_de_respaldos(&conn, defecto).unwrap(), defecto);
+        for (guardada, esperada) in [(propia, Path::new(propia)), (ajena, defecto), ("", defecto)] {
+            conn.execute("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('carpeta_respaldos', ?1)", [guardada]).unwrap();
+            assert_eq!(carpeta_de_respaldos(&conn, defecto).unwrap(), esperada, "{guardada:?}");
+        }
+    }
+
+    #[test]
+    fn esperar_a_la_cola_no_le_quita_el_hilo_en_el_que_contesta() {
+        use std::time::Duration;
+        use tauri::async_runtime::{block_on, spawn};
+        let (tx_orden, mut rx_orden) = tokio::sync::mpsc::unbounded_channel::<tokio::sync::oneshot::Sender<()>>();
+        spawn(async move {
+            while let Some(resp) = rx_orden.recv().await {
+                let _ = resp.send(());
+            }
+        });
+        let contesto = block_on(spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            tx_orden.send(tx).unwrap();
+            esperar_parada(rx, Duration::from_secs(2)).await
+        }));
+        assert!(contesto.unwrap(), "la cola no pudo contestar mientras se la esperaba");
+    }
+
+    #[test]
     fn un_error_de_sqlite_no_deja_pasar_el_sql_ni_los_nombres_de_tablas() {
         let conn = Connection::open_in_memory().unwrap();
         let crudo = conn.execute("SELECT secreto FROM tabla_que_no_existe", []).unwrap_err();
@@ -403,10 +434,11 @@ pub fn exportar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) -> 
     con(&datos, |c| respaldo::exportar(c, Path::new(&ruta), &base))
 }
 
-/// Carpeta de los respaldos automáticos: la que eligió el usuario o, si no hay, `copias` junto a la base.
+/// Carpeta de los respaldos automáticos: la que eligió el usuario o, si no hay, `copias` junto a la base. La elegida puede
+/// venir de una copia hecha en otro sistema: `D:\Copias` no es una ruta absoluta en Linux, ni `/home/ana` en Windows.
 fn carpeta_de_respaldos(conn: &Connection, por_defecto: &Path) -> Resultado<PathBuf> {
     Ok(match ajustes::leer(conn, "carpeta_respaldos")? {
-        Some(ruta) if !ruta.is_empty() => PathBuf::from(ruta),
+        Some(ruta) if Path::new(&ruta).is_absolute() => PathBuf::from(ruta),
         _ => por_defecto.to_path_buf(),
     })
 }
@@ -431,28 +463,16 @@ pub fn carpeta_respaldos(app: AppHandle, datos: State<'_, Datos>) -> Result<Stri
 
 /// Sustituye todos los datos por los de la copia `ruta`. Antes guarda los actuales en `antes-de-restaurar.db`
 /// (carpeta `copias` junto a la base). Devuelve la ruta de esa copia previa.
-#[tauri::command(async)]
-pub fn restaurar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) -> Result<String, String> {
+#[tauri::command]
+pub async fn restaurar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) -> Result<String, String> {
     use crate::descargas::{avisar, servicio::Orden};
     let dir = carpeta_de_datos(&app)?;
     // El servicio suelta la base y la cola mientras dura la restauración.
     // Se espera (con plazo) a que la tarea activa pare y suelte la fila antes de tomar el cerrojo de la base.
-    let (tx, mut rx) = tokio::sync::oneshot::channel();
+    let (tx, rx) = tokio::sync::oneshot::channel();
     avisar(&app, Orden::Restaurando { activo: true, resp: Some(tx) });
-    // Sondeo en vez de `block_on`: este comando corre dentro del runtime asíncrono y `block_on` ahí entra en pánico.
-    let limite = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        match rx.try_recv() {
-            Err(tokio::sync::oneshot::error::TryRecvError::Empty) if std::time::Instant::now() < limite => {
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-            Err(tokio::sync::oneshot::error::TryRecvError::Empty) => {
-                log::warn!("[datos] la cola no confirmó su parada a tiempo; se restaura igualmente");
-                break;
-            }
-            // Contestó, o el servicio ya no existe: nada más que esperar.
-            _ => break,
-        }
+    if !esperar_parada(rx, std::time::Duration::from_secs(10)).await {
+        log::warn!("[datos] la cola no confirmó su parada a tiempo; se restaura igualmente");
     }
     let resultado = restaurar_y_conservar_locales(&datos, &ruta, &dir);
     avisar(&app, Orden::Restaurando { activo: false, resp: None });
@@ -469,6 +489,12 @@ pub fn restaurar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) ->
             Err(m)
         }
     }
+}
+
+/// Espera a que la cola confirme que paró. `false` si se agota el plazo; si el servicio ya no existe, no hay que esperar.
+/// Con `await` y no parando el hilo: el servicio puede estar en la cola de este mismo hilo, y entonces nunca contestaría.
+async fn esperar_parada(rx: tokio::sync::oneshot::Receiver<()>, plazo: std::time::Duration) -> bool {
+    tokio::time::timeout(plazo, rx).await.is_ok()
 }
 
 enum FalloRestaurar {
