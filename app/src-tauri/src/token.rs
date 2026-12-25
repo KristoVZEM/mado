@@ -1,4 +1,5 @@
-//! Token de AniList y clave de TMDB en el Administrador de credenciales de Windows. Nunca va a SQLite ni a archivos,
+//! Token de AniList y clave de TMDB en el almacén de credenciales del sistema (Administrador de credenciales de Windows
+//! o llavero de Linux). Nunca va a SQLite ni a archivos,
 //! y ningún mensaje de error lo incluye.
 
 use keyring::Entry;
@@ -33,32 +34,37 @@ fn validar(token: &str) -> Result<String, String> {
     Ok(t)
 }
 
+/// El motivo que el usuario puede arreglar, si lo hay; si no, `generico`. Nunca incluye el valor.
+fn explicar(e: &keyring::Error, generico: &str) -> String {
+    crate::plataforma::motivo_credenciales(e).unwrap_or(generico).to_string()
+}
+
 fn entrada() -> Result<Entry, String> {
-    Entry::new(SERVICIO, USUARIO).map_err(|_| "no se pudo abrir el almacén de credenciales".to_string())
+    Entry::new(SERVICIO, USUARIO).map_err(|e| explicar(&e, "no se pudo abrir el almacén de credenciales"))
 }
 
 fn guardar_en(e: &Entry, token: &str) -> Result<(), String> {
     let t = validar(token)?;
-    e.set_password(&t).map_err(|_| "no se pudo guardar el token en el almacén de credenciales".to_string())
+    e.set_password(&t).map_err(|e| explicar(&e, "no se pudo guardar el token en el almacén de credenciales"))
 }
 
 fn leer_de(e: &Entry) -> Result<Option<String>, String> {
     match e.get_password() {
         Ok(t) => Ok(Some(t)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err("no se pudo leer el token del almacén de credenciales".to_string()),
+        Err(e) => Err(explicar(&e, "no se pudo leer el token del almacén de credenciales")),
     }
 }
 
 fn borrar_de(e: &Entry) -> Result<(), String> {
     match e.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err("no se pudo borrar el token del almacén de credenciales".to_string()),
+        Err(e) => Err(explicar(&e, "no se pudo borrar el token del almacén de credenciales")),
     }
 }
 
 fn entrada_tmdb() -> Result<Entry, String> {
-    Entry::new(SERVICIO, USUARIO_TMDB).map_err(|_| "no se pudo abrir el almacén de credenciales".to_string())
+    Entry::new(SERVICIO, USUARIO_TMDB).map_err(|e| explicar(&e, "no se pudo abrir el almacén de credenciales"))
 }
 
 /// La clave de TMDB (v3, 32 caracteres, o token v4 de lectura) se guarda como el de AniList: solo ahí.
@@ -116,7 +122,15 @@ mod pruebas {
         }
     }
 
-    /// Toca el Administrador de credenciales real (con otro nombre de servicio): se corre a mano con
+    /// Sin una característica del sistema, `keyring` compila con un almacén simulado que olvida el token.
+    #[test]
+    fn el_almacen_es_el_del_sistema_y_no_el_simulado() {
+        use keyring::credential::CredentialPersistence;
+        let p = keyring::default::default_credential_builder().persistence();
+        assert!(matches!(p, CredentialPersistence::UntilDelete), "almacén sin persistencia");
+    }
+
+    /// Toca el almacén real (con otro nombre de servicio): se corre a mano con
     /// `cargo test --manifest-path app/src-tauri/Cargo.toml -- --ignored token`.
     #[test]
     #[ignore]

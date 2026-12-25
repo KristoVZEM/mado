@@ -1,4 +1,4 @@
-//! Windows: espacio en disco, Explorador y rutas.
+//! Windows: espacio en disco, Explorador, rutas y Administrador de credenciales.
 
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
@@ -46,6 +46,11 @@ pub(crate) fn normalizar_raiz(texto: &str) -> String {
 fn es_raiz_de_unidad(s: &str) -> bool {
     let b = s.strip_prefix(r"\\?\").unwrap_or(s).as_bytes();
     b.len() == 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\'
+}
+
+/// Los mensajes genéricos ya sirven en Windows: el Administrador de credenciales siempre está.
+pub(crate) fn motivo_credenciales(_: &keyring::Error) -> Option<&'static str> {
+    None
 }
 
 #[cfg(test)]

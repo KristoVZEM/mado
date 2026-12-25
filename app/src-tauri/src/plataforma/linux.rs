@@ -1,4 +1,4 @@
-//! Linux: espacio en disco, gestor de archivos, rutas y límite de descriptores.
+//! Linux: espacio en disco, gestor de archivos, rutas, límite de descriptores y llavero del sistema.
 
 use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStrExt;
@@ -86,6 +86,17 @@ pub(crate) fn normalizar_raiz(texto: &str) -> String {
     if s.is_empty() && texto.starts_with('/') { "/".into() } else { s.into() }
 }
 
+/// Explica los fallos del llavero que el usuario puede arreglar.
+pub(crate) fn motivo_credenciales(e: &keyring::Error) -> Option<&'static str> {
+    match e {
+        keyring::Error::PlatformFailure(_) => {
+            Some("no hay un llavero del sistema disponible (GNOME Keyring o KWallet)")
+        }
+        keyring::Error::NoStorageAccess(_) => Some("el llavero del sistema está bloqueado"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -139,5 +150,13 @@ mod pruebas {
                 s("APPIMAGE", None),
             ]
         );
+    }
+
+    #[test]
+    fn los_fallos_del_llavero_se_explican() {
+        let fallo = || Box::new(std::io::Error::other("x"));
+        assert!(motivo_credenciales(&keyring::Error::PlatformFailure(fallo())).unwrap().contains("no hay un llavero"));
+        assert!(motivo_credenciales(&keyring::Error::NoStorageAccess(fallo())).unwrap().contains("bloqueado"));
+        assert_eq!(motivo_credenciales(&keyring::Error::NoEntry), None);
     }
 }
