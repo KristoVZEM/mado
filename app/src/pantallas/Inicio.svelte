@@ -5,6 +5,7 @@
   import Miniatura from '../lib/componentes/Miniatura.svelte';
   import EstadoDescarga from '../lib/componentes/EstadoDescarga.svelte';
   import { filaDe } from '../lib/descargas.svelte.ts';
+  import { funciones } from '../lib/sistema.ts';
   import Esqueleto from '../lib/componentes/Esqueleto.svelte';
   import FilaDesplazable from '../lib/componentes/FilaDesplazable.svelte';
   import Vacio from '../lib/componentes/Vacio.svelte';
@@ -355,7 +356,7 @@
     {:else if !cargando && !avisoDatos && !error && pendientes.length === 0 && viendo.length === 0 && considerando.length === 0}
       <Vacio titulo="Aquí aparecerá lo que veas" texto="Empieza por elegir una serie, o trae tu historial de Ukiku.">
         <button class="principal" onclick={() => irASeccion('catalogo')}>Ir al Catálogo</button>
-        <button onclick={() => irASeccion('ajustes')}>Importar copia de Ukiku</button>
+        {#if funciones.archivos}<button onclick={() => irASeccion('ajustes')}>Importar copia de Ukiku</button>{/if}
       </Vacio>
     {/if}
   </div>

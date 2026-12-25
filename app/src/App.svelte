@@ -29,27 +29,17 @@
   import { montarAvisosDescargas } from './lib/avisosDescargasApp.svelte.ts';
   import { iniciarRespaldoAutomatico } from './lib/respaldoApp.ts';
   import { iniciarApariencia } from './lib/aplicarApariencia.svelte.ts';
+  import { funciones } from './lib/sistema.ts';
   import { repasarVinculosAlAbrir, sincronizarAlAbrir } from './lib/sync.svelte.ts';
 
   const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-  // Empareja las series con AniList en segundo plano, poco a poco y reanudándose en cada arranque.
-  // Todo es opcional: cualquier fallo se queda en la consola y no afecta a la app.
-  onMount(() => {
-    iniciarApariencia(); // dura lo que la app: no hace falta detenerla
+  /** Bandeja y cierre con la X: solo donde Mado tiene ventana propia. */
+  function montarVentana() {
     // El icono de la bandeja solo se ve si el usuario eligió seguir ahí al cerrar.
     void asegurarAjustes()
       .then(() => invoke('bandeja_visible', { visible: ajustes.cerrarABandeja }))
       .catch((e) => console.error('icono de la bandeja:', e));
-    // Descargas: el resolutor contesta al motor de Rust y la cola mantiene la lista al día. Duran lo que la app.
-    void montarResolutor().catch((e) => console.error('resolutor de descargas:', e));
-    void montarColaDescargas().catch((e) => console.error('cola de descargas:', e));
-    void montarAvisosDescargas().catch((e) => console.error('avisos de descargas:', e));
-    void dormir(15_000).then(iniciarRespaldoAutomatico);
-    // Versión nueva: se mira poco después de abrir y se repite cada media hora por si el primer intento se aplazó
-    // por un episodio en marcha. `comprobarSiToca` respeta el ajuste y no pasa de una comprobación al día.
-    void dormir(20_000).then(() => comprobarSiToca());
-    setInterval(() => void comprobarSiToca(), 30 * 60_000);
     // Cerrar con la X: se retiene el cierre, se guarda lo pendiente (progreso, volumen) y se cierra.
     // `ejecutarAlCerrar` tiene tope de tiempo, así que la ventana nunca queda colgada.
     void getCurrentWindow()
@@ -77,9 +67,31 @@
         await getCurrentWindow().destroy();
       })
       .catch((e) => console.error('cierre de la ventana:', e));
+  }
+
+  // Empareja las series con AniList en segundo plano, poco a poco y reanudándose en cada arranque.
+  // Todo es opcional: cualquier fallo se queda en la consola y no afecta a la app.
+  onMount(() => {
+    iniciarApariencia(); // dura lo que la app: no hace falta detenerla
+    if (funciones.ventana) montarVentana();
+    if (funciones.descargas) {
+      // El resolutor contesta al motor de Rust y la cola mantiene la lista al día. Duran lo que la app.
+      void montarResolutor().catch((e) => console.error('resolutor de descargas:', e));
+      void montarColaDescargas().catch((e) => console.error('cola de descargas:', e));
+      void montarAvisosDescargas().catch((e) => console.error('avisos de descargas:', e));
+    }
+    void dormir(15_000).then(iniciarRespaldoAutomatico);
+    if (funciones.actualizar) {
+      // Versión nueva: se mira poco después de abrir y se repite cada media hora por si el primer intento se aplazó
+      // por un episodio en marcha. `comprobarSiToca` respeta el ajuste y no pasa de una comprobación al día.
+      void dormir(20_000).then(() => comprobarSiToca());
+      setInterval(() => void comprobarSiToca(), 30 * 60_000);
+    }
     // La sincronización con la cuenta de AniList corre aparte del emparejador y comparte su limitador.
     // El repaso por malId va antes de sincronizar: así la sincronización ya usa los vínculos corregidos.
-    void dormir(8000).then(repasarVinculosAlAbrir).then(repasarPorMalAlAbrir).then(sincronizarAlAbrir).then(iniciarAvisos);
+    void dormir(8000).then(repasarVinculosAlAbrir).then(repasarPorMalAlAbrir).then(sincronizarAlAbrir).then(() => {
+      if (funciones.avisos) return iniciarAvisos();
+    });
     void (async () => {
       try {
         await dormir(5000); // no competir con el arranque

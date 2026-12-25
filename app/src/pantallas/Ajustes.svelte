@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { asegurarAjustes } from '../lib/ajustes.svelte.ts';
   import { CATEGORIAS, categoriaPorDefecto, textoDeVersion, type CategoriaAjuste } from '../lib/ajustesCategorias.ts';
+  import { funciones } from '../lib/sistema.ts';
   import SeccionAnilist from './SeccionAnilist.svelte';
   import SeccionApariencia from './SeccionApariencia.svelte';
   import SeccionAvisos from './SeccionAvisos.svelte';
@@ -53,7 +54,7 @@
         <SeccionDescargas />
       {:else if categoria === 'datos'}
         <SeccionDatos />
-        <div class="formulario aparte"><SeccionImportar /></div>
+        {#if funciones.archivos}<div class="formulario aparte"><SeccionImportar /></div>{/if}
       {:else}
         <h2>Cuentas</h2>
         <SeccionAnilist />

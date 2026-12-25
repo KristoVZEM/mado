@@ -32,6 +32,7 @@
   import Vacio from '../lib/componentes/Vacio.svelte';
   import { borrarDescargas } from '../lib/descargas.ts';
   import { colaDescargas } from '../lib/descargas.svelte.ts';
+  import { funciones } from '../lib/sistema.ts';
   import { descargarTodo, faltanPorDescargar } from '../lib/descargasSerie.ts';
 
   let entradas = $state<EntradaVista[] | null>(null);
@@ -414,12 +415,14 @@
                     alQuitar={() => cambiarEstado(e, 0)}
                     ocupado={abriendo?.aid === e.aid || enCurso.has(e.aid)}
                     otraAbriendose={abriendo !== null && abriendo.aid !== e.aid}
-                    descargas={{
-                      faltan: async () => (await faltanPorDescargar(serieDe(e)))?.length ?? null,
-                      tiene: conFilas.has(e.aid),
-                      alDescargarTodo: () => void descargarTodoDe(e),
-                      alBorrar: () => void borrarDescargasDe(e),
-                    }}
+                    descargas={funciones.descargas
+                      ? {
+                          faltan: async () => (await faltanPorDescargar(serieDe(e)))?.length ?? null,
+                          tiene: conFilas.has(e.aid),
+                          alDescargarTodo: () => void descargarTodoDe(e),
+                          alBorrar: () => void borrarDescargasDe(e),
+                        }
+                      : undefined}
                   />
                 {/snippet}
               </TarjetaPoster>
