@@ -66,5 +66,25 @@ El proveedor de la compilación solo conserva sus binarios 30 días. Si alguno d
 una incidencia en este repositorio y se facilitará el código fuente de las versiones indicadas. El propio proveedor
 avisa de que no garantiza haber desactivado todos los paquetes incompatibles con LGPL.
 
-Con el código fuente (sin instalador) se obtiene la misma DLL en local con `node scripts/descargar-libmpv.ts`, que
-comprueba su SHA-256 contra `deps/libmpv.json`.
+### Linux
+
+Todavía no hay versión de Mado para Linux. Cuando la haya llevará `libmpv.so.2`, una biblioteca LGPL que se compila en este repositorio
+con la receta de [`deps/libmpv-linux`](deps/libmpv-linux/LEEME.md): mpv con `-Dgpl=false` y FFmpeg sin `--enable-gpl` ni
+`--enable-nonfree`. Dentro lleva:
+
+| Componente | Versión | Licencia |
+|---|---|---|
+| [mpv](https://github.com/mpv-player/mpv) | 0.41.0 | LGPL-2.1 o posterior |
+| [FFmpeg](https://ffmpeg.org) | 8.1.4 | LGPL-3.0 o posterior (`--enable-version3`) |
+| [libplacebo](https://github.com/haasn/libplacebo) | 7.360.1 | LGPL-2.1 o posterior |
+| [OpenSSL](https://www.openssl.org) | 3.5.10 | Apache-2.0 |
+| [dav1d](https://code.videolan.org/videolan/dav1d) | 1.5.5 | BSD de 2 cláusulas |
+| [libass](https://github.com/libass/libass) | 0.17.5 | ISC |
+| [libdisplay-info](https://gitlab.freedesktop.org/emersion/libdisplay-info) | 0.2.0 | MIT |
+
+El código fuente exacto, con las sumas SHA-256 y los scripts de compilación, se publicará en `fuentes.tar` junto a la biblioteca.
+
+### Desde el código fuente
+
+En Windows, sin instalador, se obtiene la misma DLL en local con `node scripts/descargar-libmpv.ts`,
+que comprueba su SHA-256 contra `deps/libmpv.json`.

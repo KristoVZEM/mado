@@ -7,7 +7,7 @@ https://github.com/KristoVZEM/mado).
 Esta carpeta recoge las licencias de los componentes de terceros que se
 instalan junto a la aplicación.
 
-libmpv-2.dll (carpeta lib)
+libmpv-2.dll (carpeta lib, solo en Windows)
   Biblioteca del reproductor mpv, compilada como LGPL-2.1 o posterior
   (opción de compilación -Dgpl=false) y con FFmpeg enlazado bajo LGPL 3.
   Versiones incluidas:
@@ -22,10 +22,20 @@ archivo de la carpeta lib. Si alguno de los enlaces de arriba
 deja de funcionar, abre una incidencia en el repositorio de Mado y se facilitará
 el código fuente de las versiones indicadas.
 
+libmpv.so.2 (solo en Linux)
+  Biblioteca del reproductor mpv, compilada como LGPL-2.1 o posterior
+  (opción de compilación -Dgpl=false) y con FFmpeg enlazado bajo LGPL 3.
+  Dentro lleva mpv, FFmpeg, libplacebo, OpenSSL, dav1d, libass y
+  libdisplay-info. Las versiones, el código fuente y la receta están en
+  https://github.com/KristoVZEM/mado/tree/main/deps/libmpv-linux
+
 Textos de las licencias en esta carpeta:
   LGPL-2.1.txt   GNU Lesser General Public License 2.1
   LGPL-3.0.txt   GNU Lesser General Public License 3
   GPL-3.0.txt    GNU General Public License 3 (la LGPL 3 se apoya en ella)
+  Apache-2.0.txt Licencia Apache 2.0 (OpenSSL, en Linux)
+  componentes-libmpv-linux.txt
+                 Licencias de dav1d, libass y libdisplay-info (en Linux)
 
 La lista completa de dependencias, con sus licencias, está en NOTICE.md del
 repositorio.

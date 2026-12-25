@@ -1,0 +1,84 @@
+# Compila y comprueba la libmpv.so.2 que usa Mado en Linux (receta en deps/libmpv-linux).
+#
+# En un PR que toque la receta solo compila y comprueba. Lanzado a mano sobre `main`, además firma la atestación de procedencia. En los
+# dos casos deja el resultado como artefacto: subirlo a una release `deps-libmpv-linux-AAAA-MM-DD` es un paso aparte, a mano.
+name: libmpv para Linux
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - deps/libmpv-linux/**
+      - .github/workflows/libmpv-linux.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libmpv-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    name: Compilar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -t libmpv-linux deps/libmpv-linux
+      - name: Compilar y comprobar la licencia
+        run: |
+          mkdir salida
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/deps/libmpv-linux:/receta:ro" -v "$PWD/salida:/salida" \
+            libmpv-linux bash /receta/construir.sh /salida
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libmpv-linux
+          path: salida/
+          if-no-files-found: error
+          retention-days: 14
+
+  comprobar:
+    name: Comprobar en ${{ matrix.sistema }}
+    needs: compilar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: ['ubuntu:24.04', 'ubuntu:26.04', 'debian:13', 'fedora:45']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-linux
+          path: salida
+      - name: Reproducir los vídeos de prueba y verificar certificados
+        env:
+          SISTEMA: ${{ matrix.sistema }}
+        run: |
+          chmod +x salida/comprobar
+          docker run --rm -v "$PWD/deps/libmpv-linux:/receta:ro" -v "$PWD/salida:/salida:ro" "$SISTEMA" \
+            bash /receta/comprobar.sh /salida
+
+  atestar:
+    name: Atestación de procedencia
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: comprobar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # firmar la atestación de procedencia
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: libmpv-linux
+          path: salida
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            salida/libmpv.so.2
+            salida/libmpv.so.2.gz
+            salida/fuentes.tar
