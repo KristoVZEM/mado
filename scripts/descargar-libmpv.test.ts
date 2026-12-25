@@ -136,9 +136,11 @@ test('un sistema sin soporte, una opción desconocida o dos carpetas fallan', ()
   assert.throws(() => leerOpciones(['a', 'b'], 'linux'), /una sola carpeta/);
 });
 
-test('el manifiesto del repo fija la DLL de Windows con un SHA-256 completo', () => {
+test('el manifiesto del repo fija la biblioteca de cada sistema con un SHA-256 completo', () => {
   const real = JSON.parse(readFileSync(new URL('../deps/libmpv.json', import.meta.url), 'utf8')) as Manifiesto;
-  const [dll] = archivosDe(real, 'windows');
-  assert.equal(dll?.nombre, 'libmpv-2.dll');
-  assert.match(dll?.sha256 ?? '', /^[0-9a-f]{64}$/);
+  for (const [sistema, nombre] of [['windows', 'libmpv-2.dll'], ['linux', 'libmpv.so.2']] as const) {
+    const [archivo] = archivosDe(real, sistema);
+    assert.equal(archivo?.nombre, nombre);
+    assert.match(archivo?.sha256 ?? '', /^[0-9a-f]{64}$/);
+  }
 });

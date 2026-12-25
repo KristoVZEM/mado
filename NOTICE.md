@@ -82,7 +82,9 @@ con la receta de [`deps/libmpv-linux`](deps/libmpv-linux/LEEME.md): mpv con `-Dg
 | [libass](https://github.com/libass/libass) | 0.17.5 | ISC |
 | [libdisplay-info](https://gitlab.freedesktop.org/emersion/libdisplay-info) | 0.2.0 | MIT |
 
-El código fuente exacto, con las sumas SHA-256 y los scripts de compilación, se publicará en `fuentes.tar` junto a la biblioteca.
+La biblioteca se publica en la release
+[`deps-libmpv-linux-2026-12-25`](https://github.com/KristoVZEM/mado/releases/tag/deps-libmpv-linux-2026-12-25). Junto a ella, `fuentes.tar`
+lleva el código fuente exacto, con las sumas SHA-256 y los scripts de compilación.
 
 ### Desde el código fuente
 
