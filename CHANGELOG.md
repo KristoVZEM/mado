@@ -10,6 +10,20 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.21.0 — 2026-12-25
+
+Mado llega a Linux, en versión beta. En Windows, restaurar una copia es más rápido.
+
+### Nuevo
+
+- **Mado para Linux (beta).** Es un solo archivo AppImage: lo descargas, le das permiso de ejecución y lo abres. Funciona en
+  Ubuntu 24.04, Debian 13, Fedora 40 y versiones posteriores, y se actualiza desde la propia app. De momento solo se ha
+  probado en máquinas virtuales y contenedores: si algo falla, cuéntalo en una incidencia. Los pasos están en el README.
+
+### Arreglado
+
+- **Restaurar una copia ya no tarda diez segundos de más.**
+
 ## 0.20.0 — 2026-12-25
 
 Emisión solo muestra las series que puedes ver en Mado, y las obras relacionadas abren la serie correcta.
