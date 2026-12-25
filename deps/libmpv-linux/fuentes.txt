@@ -1,0 +1,8 @@
+# nombre versión sha256 url
+mpv 0.41.0 ee21092a5ee427353392360929dc64645c54479aefdb5babc5cfbb5fad626209 https://github.com/mpv-player/mpv/archive/refs/tags/v0.41.0.tar.gz
+ffmpeg 8.1.4 8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
+openssl 3.5.10 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
+dav1d 1.5.5 ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz
+libplacebo 7.360.1 d05fdf90bea2f629eaa2d115e909fd356388ac639e54f77b87a018a6d76224bd https://github.com/haasn/libplacebo/archive/refs/tags/v7.360.1.tar.gz
+libass 0.17.5 2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz
+libdisplay-info 0.2.0 5a2f002a16f42dd3540c8846f80a90b8f4bdcd067a94b9d2087bc2feae974176 https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/0.2.0/downloads/libdisplay-info-0.2.0.tar.xz
