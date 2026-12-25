@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { agendaSemana, confianza, UMBRAL_AUTO, type ResultadoBusqueda } from '../../../core/src/index.ts';
+  import { onDestroy, onMount } from 'svelte';
+  import { agendaSemana } from '../../../core/src/index.ts';
   import { clienteAnilist } from '../lib/anilistCliente.ts';
   import {
     emisionEntre,
     estadoDatos,
-    fijarVinculo,
+    fuenteObraGuardar,
     guardarAjuste,
     guardarEmision,
     leerAjuste,
@@ -19,21 +19,24 @@
     proximoEnSalir,
     proximoQueSigues,
     diasDeSemana,
-    conVinculo,
+    conResolucion,
     filtrarSigues,
     horaLocal,
     inicioDeSemana,
     sinVer,
     textoSale,
-    titulosParaBuscar,
+    necesitaComprobar,
+    visibleEnAgenda,
   } from '../lib/emision.ts';
+  import { catalogoDeEmision, comprobarAgenda } from '../lib/comprobarAgenda.ts';
   import { entradasDe } from '../lib/biblioteca.ts';
   import Esqueleto from '../lib/componentes/Esqueleto.svelte';
   import Vacio from '../lib/componentes/Vacio.svelte';
   import { textoDeError } from '../lib/errores.ts';
-  import { fuentes } from '../lib/fuentes.ts';
+  import { fuentesFondo } from '../lib/fuentes.ts';
   import { inicialDe, portadaGrande } from '../lib/imagenes.ts';
-  import { abrir, buscarEnCatalogo } from '../lib/navegacion.svelte.ts';
+  import { abrir } from '../lib/navegacion.svelte.ts';
+  import { depsResolver } from '../lib/resolverObraApp.ts';
 
   /** Páginas de 50 que se piden como máximo a AniList para una semana (600 emisiones). */
   const MAX_PAGINAS = 12;
@@ -55,20 +58,36 @@
   let actualizando = $state(false);
   let avisoDatos = $state('');
   let avisoRed = $state('');
-  let error = $state('');
+  let comprobando = $state(false);
+  /** La última comprobación dejó obras sin mirar (sin red, desafío o algún fallo). */
+  let incompleta = $state(false);
+  let cancelado = false;
+  onDestroy(() => (cancelado = true));
   let soloSigues = $state(false);
   const indiceHoy = Math.max(0, dias.findIndex((d) => ahoraInicialS >= d.desdeS && ahoraInicialS < d.hastaS));
   let diaSel = $state(indiceHoy);
   /** Último episodio visto de cada serie de tu biblioteca, para marcar lo que ya salió y no has visto. */
   let ultimos = $state(new Map<number, number | null>());
-  let buscando = $state<number | null>(null);
   /** Pósteres que no cargaron: solo entonces se ve la letra de respaldo (si no, se transparentaría al pasar el ratón). */
   let fallidas = $state<number[]>([]);
 
-  const porDia = $derived(agruparAgenda(entradas, inicioS));
+  /** Solo lo que se puede abrir en animeav1. */
+  const visibles = $derived(entradas.filter(visibleEnAgenda));
+  const porDia = $derived(agruparAgenda(visibles, inicioS));
   const lista = $derived(filtrarSigues(porDia[diaSel] ?? [], soloSigues));
   /** Lo próximo de lo que sigues en la semana o, si no sigues nada que se emita, lo próximo en salir. */
-  const proximo = $derived(proximoQueSigues(entradas, ahoraS) ?? proximoEnSalir(entradas, ahoraS));
+  const proximo = $derived(proximoQueSigues(visibles, ahoraS) ?? proximoEnSalir(visibles, ahoraS));
+  /** Con el día vacío no se afirma que no se emita nada, ni que no esté en animeav1 sin haberlo comprobado. */
+  const vacio = $derived.by(() => {
+    const delDia = agruparAgenda(entradas, inicioS)[diaSel] ?? [];
+    if (delDia.length === 0) {
+      return { titulo: 'Sin emisiones guardadas este día', texto: 'La agenda se actualiza al abrir esta sección con conexión.' };
+    }
+    if (delDia.some((e) => necesitaComprobar(e, ahoraS * 1000))) {
+      return { titulo: 'Sin series comprobadas este día', texto: 'Vuelve a abrir esta sección más tarde para intentarlo de nuevo.' };
+    }
+    return { titulo: 'Nada de este día está en animeav1', texto: 'Prueba otro día.' };
+  });
 
   onMount(async () => {
     try {
@@ -91,7 +110,10 @@
     cargando = false;
 
     const ultima = Number(await leerAjuste(CLAVE_CARGA).catch(() => null));
-    if (!debeRefrescarAgenda(Number.isFinite(ultima) && ultima > 0 ? ultima : null, Date.now())) return;
+    if (!debeRefrescarAgenda(Number.isFinite(ultima) && ultima > 0 ? ultima : null, Date.now())) {
+      void comprobar();
+      return;
+    }
     actualizando = true;
     try {
       const { medias, items } = await agendaSemana(clienteAnilist, inicioS, finS, MAX_PAGINAS);
@@ -104,66 +126,37 @@
       avisoRed = 'No se pudo actualizar la agenda; se muestra la última guardada.';
     } finally {
       actualizando = false;
+      void comprobar();
     }
   });
+
+  /** Busca en animeav1 lo que falta por comprobar; cada serie aparece en cuanto se encuentra. */
+  async function comprobar() {
+    if (comprobando) return;
+    comprobando = true;
+    try {
+      const fin = await comprobarAgenda(entradas, dias[diaSel]!, {
+        catalogoEmision: () => catalogoDeEmision((n) => fuentesFondo.catalogo({ estado: 'emision', pagina: n })),
+        resolver: (previos) => depsResolver('baja', previos),
+        guardar: fuenteObraGuardar,
+        alResolver: (id, serie) => (entradas = conResolucion(entradas, id, serie, Date.now())),
+        cancelado: () => cancelado,
+        ahoraMs: () => Date.now(),
+      });
+      incompleta = fin === 'incompleta';
+    } finally {
+      comprobando = false;
+    }
+  }
 
   function titulo(e: EntradaEmision): string {
     return e.tituloIngles ?? e.tituloRomaji;
   }
 
-  /** Abre la serie: directo si ya está vinculada; si no, la busca en animeav1 y, si no hay coincidencia firme, va a Catálogo. */
-  async function abrirEntrada(e: EntradaEmision) {
-    if (e.aid !== null && e.slug !== null) {
-      abrir({ tipo: 'ficha', anime: { aid: e.aid, slug: e.slug, title: e.tituloSerie ?? e.tituloRomaji } });
-      return;
-    }
-    if (buscando !== null) return;
-    buscando = e.anilistId;
-    error = '';
-    /** Primer texto que dio algún resultado en animeav1: es el mejor para dejar escrito en Catálogo. */
-    let conResultados: string | undefined;
-    try {
-      const candidato = {
-        anilistId: e.anilistId,
-        tituloRomaji: e.tituloRomaji,
-        tituloIngles: e.tituloIngles,
-        tituloNativo: null,
-        sinonimos: e.sinonimos,
-        anio: null,
-        episodios: null,
-      };
-      // Se busca con los títulos y alias y se abre el MEJOR resultado, no el primero que pase el umbral:
-      // las temporadas hermanas se parecen mucho y el orden de la búsqueda no manda.
-      let mejor: { res: ResultadoBusqueda; c: number } | null = null;
-      for (const t of titulosParaBuscar(e)) {
-        const resultados = await fuentes.buscar(t);
-        if (resultados.length > 0) conResultados ??= t;
-        for (const res of resultados) {
-          const c = confianza({ titulo: res.title }, candidato);
-          if (!mejor || c > mejor.c) mejor = { res, c };
-        }
-        if (mejor && mejor.c >= 0.99) break; // coincidencia exacta: no hace falta seguir
-      }
-      if (mejor && mejor.c >= UMBRAL_AUTO) {
-        // Se guarda el emparejado para que el próximo clic abra directo sin repetir la búsqueda. Si falla,
-        // la ficha se abre igual: guardarlo es una comodidad, no una condición.
-        const serie = { aid: mejor.res.aid, slug: mejor.res.slug, titulo: mejor.res.title };
-        void fijarVinculo(serie, e.anilistId, mejor.c, 'auto')
-          .then(() => (entradas = conVinculo(entradas, e.anilistId, mejor.res)))
-          .catch((err) => console.error(err));
-        abrir({ tipo: 'ficha', anime: mejor.res });
-        return;
-      }
-    } catch (err) {
-      console.error(err);
-      error = textoDeError(err);
-      return;
-    } finally {
-      buscando = null;
-    }
-    // Sin coincidencia firme: Catálogo con el primer texto que dio resultados o, si ninguno, el romaji
-    // (animeav1 nombra casi siempre las series en romaji).
-    buscarEnCatalogo(conResultados ?? e.tituloRomaji);
+  /** Abre la serie: todo lo que se ve ya tiene serie en animeav1. */
+  function abrirEntrada(e: EntradaEmision) {
+    if (e.aid === null || e.slug === null) return;
+    abrir({ tipo: 'ficha', anime: { aid: e.aid, slug: e.slug, title: e.tituloSerie ?? e.tituloRomaji } });
   }
 </script>
 
@@ -171,8 +164,8 @@
   <h1>Emisión</h1>
 
   {#if avisoDatos}<p class="error" role="alert">Datos locales no disponibles: {avisoDatos}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if avisoRed}<p class="aviso">{avisoRed}</p>{/if}
+  {#if incompleta}<p class="aviso">No se pudo comprobar toda la agenda en animeav1; puede faltar alguna serie.</p>{/if}
 
   {#if proximo}
     <section class="hoy zona-oscura" aria-label={proximo.estado === 1 ? 'Lo próximo de lo que sigues' : 'Lo próximo en salir'}>
@@ -182,7 +175,7 @@
         <p class="etiqueta-hoy">{etiquetaSalida(proximo.emiteEn, ahoraS)} · {horaLocal(proximo.emiteEn)}</p>
         <h2>{titulo(proximo)}</h2>
         <p class="linea-hoy">Ep. {proximo.episodio}{proximo.emiteEn - ahoraS < 86_400 ? ` · ${textoSale(proximo.emiteEn, ahoraS)}` : ''}</p>
-        <button class="principal grande" disabled={buscando !== null} onclick={() => abrirEntrada(proximo)}>
+        <button class="principal grande" onclick={() => abrirEntrada(proximo)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
           Ver serie
         </button>
@@ -203,6 +196,7 @@
 
   {#if cargando}<Esqueleto variante="fila" cantidad={6} />{/if}
   {#if actualizando}<p class="aviso">Actualizando la agenda…</p>{/if}
+  {#if comprobando}<p class="aviso">Comprobando qué series están en animeav1…</p>{/if}
 
   {#if !cargando && !avisoDatos}
     {#if lista.length === 0}
@@ -210,14 +204,16 @@
         <Vacio titulo="Nada de lo que sigues sale este día" texto="Prueba otro día o mira toda la agenda.">
           <button onclick={() => (soloSigues = false)}>Ver toda la agenda</button>
         </Vacio>
+      {:else if actualizando || comprobando}
+        <Esqueleto variante="fila" cantidad={6} />
       {:else}
-        <Vacio titulo="Sin emisiones guardadas este día" texto="La agenda se actualiza al abrir esta sección con conexión." />
+        <Vacio titulo={vacio.titulo} texto={vacio.texto} />
       {/if}
     {:else}
       <ul class="agenda">
         {#each lista as e (`${e.anilistId}-${e.episodio}`)}
           <li>
-            <button class="tarjeta" disabled={buscando !== null} onclick={() => abrirEntrada(e)}>
+            <button class="tarjeta" onclick={() => abrirEntrada(e)}>
               <span class="marco">
                 {#if !e.portada || fallidas.includes(e.anilistId)}
                   <span class="inicial" aria-hidden="true">{inicialDe(titulo(e))}</span>
@@ -237,11 +233,7 @@
               </span>
               <span class="texto">
                 <strong>{titulo(e)}</strong>
-                <span
-                  >Ep. {e.episodio}{e.formato && e.formato !== 'TV' ? ` · ${e.formato}` : ''}{buscando === e.anilistId
-                    ? ' · Abriendo…'
-                    : ''}</span
-                >
+                <span>Ep. {e.episodio}{e.formato && e.formato !== 'TV' ? ` · ${e.formato}` : ''}</span>
               </span>
             </button>
           </li>
