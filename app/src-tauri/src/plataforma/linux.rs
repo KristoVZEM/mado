@@ -3,6 +3,7 @@
 use gtk::gdk::WindowState;
 use gtk::glib;
 use gtk::prelude::*;
+use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_NOW};
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStrExt;
@@ -104,6 +105,31 @@ pub(crate) fn preparar_proceso() -> Result<(), String> {
     Ok(())
 }
 
+/// Las bibliotecas con las que mpv descodifica con la gráfica, en el orden en que dependen unas de otras.
+const LIBVA: [&str; 3] = ["libva.so.2", "libva-drm.so.2", "libva-wayland.so.2"];
+
+/// Dónde las deja cada familia de distribuciones: Fedora y openSUSE, Debian y Ubuntu, y Arch.
+const CARPETAS_DEL_SISTEMA: [&str; 3] = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib"];
+
+/// Se llama antes de cargar libmpv. El AppImage lleva la libva de la distribución donde se compila, que no sirve con los
+/// controladores de otra: los busca en otra carpeta y no acepta los que sean más nuevos que ella, y sin eso el vídeo se
+/// descodifica por software. Con la del sistema ya cargada, libmpv usa esa. La de dentro queda para quien no la tenga.
+pub(crate) fn preparar_libmpv() {
+    for carpeta in CARPETAS_DEL_SISTEMA.map(Path::new) {
+        let rutas = LIBVA.map(|nombre| carpeta.join(nombre));
+        if !rutas.iter().all(|r| r.exists()) {
+            continue;
+        }
+        // SAFETY: son bibliotecas del sistema, las mismas que cargaría libmpv fuera de un AppImage.
+        let cargadas = rutas.map(|r| unsafe { Library::open(Some(r), RTLD_NOW | RTLD_GLOBAL) });
+        // Se quedan cargadas hasta que se cierre Mado: libmpv las usa por su nombre.
+        if cargadas.map(|b| b.map(std::mem::forget)).iter().all(Result::is_ok) {
+            return;
+        }
+    }
+    log::warn!("[plataforma] el sistema no tiene libva: puede que el vídeo se descodifique por software");
+}
+
 pub(crate) fn espacio_libre(ruta: &Path) -> Option<u64> {
     let ruta = CString::new(ruta.as_os_str().as_bytes()).ok()?;
     let mut datos = std::mem::MaybeUninit::<libc::statvfs>::uninit();
@@ -123,22 +149,26 @@ pub(crate) fn abrir_carpeta(carpeta: &Path) -> Result<(), String> {
     }
     let mut orden = Command::new("xdg-open");
     orden.arg(carpeta).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    if let Some(appdir) = std::env::var("APPDIR").ok().filter(|a| !a.is_empty()) {
-        for (nombre, valor) in cambios_de_entorno(std::env::vars_os(), &appdir) {
-            match valor {
-                Some(v) => orden.env(nombre, v),
-                None => orden.env_remove(nombre),
-            };
-        }
-    }
+    entorno_del_sistema(&mut orden);
     let mut hijo = orden.spawn().map_err(|e| format!("no se pudo abrir el gestor de archivos: {}", e.kind()))?;
     // Alguien tiene que recoger el proceso al terminar, y `xdg-open` puede tardar lo que tarde el gestor de archivos.
     std::thread::spawn(move || hijo.wait());
     Ok(())
 }
 
-/// Lo que hay que cambiar en el entorno para lanzar un programa del sistema desde un AppImage: sus variables apuntan a
-/// bibliotecas de dentro del paquete (`appdir`), que no son las de ese programa. `None` = quitar la variable.
+/// Quita del entorno de otro programa lo que pone el AppImage: apunta a bibliotecas de dentro del paquete, que no son las
+/// de ese programa.
+pub(crate) fn entorno_del_sistema(orden: &mut Command) {
+    let Some(appdir) = std::env::var("APPDIR").ok().filter(|a| !a.is_empty()) else { return };
+    for (nombre, valor) in cambios_de_entorno(std::env::vars_os(), &appdir) {
+        match valor {
+            Some(v) => orden.env(nombre, v),
+            None => orden.env_remove(nombre),
+        };
+    }
+}
+
+/// Las variables que cambia `entorno_del_sistema` si el paquete está en `appdir`. `None` = quitar la variable.
 fn cambios_de_entorno(
     variables: impl Iterator<Item = (OsString, OsString)>,
     appdir: &str,

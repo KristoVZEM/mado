@@ -50,6 +50,7 @@ fn libmpv<R: Runtime>(app: &AppHandle<R>) -> Result<&'static ffi::Libmpv, String
     }
     let dir = superficie::carpeta_biblioteca(app).ok_or_else(|| "no se encontró la carpeta de la app".to_string())?;
     let ruta = ffi::buscar(&dir).ok_or_else(|| format!("no se encontró {}", ffi::BIBLIOTECA))?;
+    crate::plataforma::preparar_libmpv();
     let lib = ffi::Libmpv::cargar(&ruta)?;
     Ok(LIBMPV.get_or_init(|| lib))
 }

@@ -3,6 +3,7 @@
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
+use std::process::Command;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_window_state::StateFlags;
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
@@ -20,6 +21,12 @@ pub(crate) fn recordar_tamano<R: Runtime>(_app: &AppHandle<R>) -> Result<(), Str
 }
 
 pub(crate) fn preparar_memoria() {}
+
+/// En Windows el instalador no cambia el entorno de la app.
+pub(crate) fn entorno_del_sistema(_orden: &mut Command) {}
+
+/// En Windows `libmpv-2.dll` no necesita nada antes de cargarse.
+pub(crate) fn preparar_libmpv() {}
 
 pub(crate) fn preparar_proceso() -> Result<(), String> {
     Ok(())

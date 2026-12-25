@@ -9,16 +9,18 @@ mod plataforma;
 #[cfg(test)]
 mod pruebas_comunes;
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
 const CAPTURE_SCRIPT: &str = include_str!("capture.js");
 const MAX_TIMEOUT_MS: u64 = 60_000;
 static WINDOW_SEQ: AtomicU64 = AtomicU64::new(0);
+/// Si al cerrarse hay que volver a abrir la app.
+static VOLVER_A_ABRIR: AtomicBool = AtomicBool::new(false);
 
 // Carga la página embed en un WebView oculto y devuelve la primera URL de stream
 // que la página pida (misma técnica que Ukiku). Async: crear ventanas desde un
@@ -89,6 +91,29 @@ fn abrir_registros(app: AppHandle) -> Result<(), String> {
     let carpeta = app.path().app_log_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&carpeta).map_err(|e| format!("no se pudo crear la carpeta de registros: {}", e.kind()))?;
     plataforma::abrir_carpeta(&carpeta)
+}
+
+/// Vuelve a abrir la app después de instalar una versión nueva. En Windows no llega a usarse: el instalador la cierra y la
+/// abre. En Linux instalar solo cambia el AppImage, y lo que sigue en marcha es la versión anterior.
+#[tauri::command]
+fn reiniciar(app: AppHandle) {
+    VOLVER_A_ABRIR.store(true, Ordering::Relaxed);
+    app.exit(0);
+}
+
+/// Lo último antes de terminar. No es `AppHandle::restart` porque repite los
+/// argumentos: la app que arrancó oculta con la sesión volvería a abrirse oculta después de pulsar «Actualizar».
+fn volver_a_abrir(app: &AppHandle) {
+    // Si no se suelta ya, la que se abre encuentra esta todavía en marcha y se cierra.
+    tauri_plugin_single_instance::destroy(app);
+    let abierta = tauri::process::current_binary(&app.env()).and_then(|ruta| {
+        let mut orden = std::process::Command::new(ruta);
+        plataforma::entorno_del_sistema(&mut orden);
+        orden.spawn()
+    });
+    if let Err(e) = abierta {
+        log::error!("[actualizacion] no se pudo volver a abrir la app: {}", e.kind());
+    }
 }
 
 /// Antes de que Tauri abra la ventana (que bloquea su carpeta de datos): pasa los datos de la app desde su nombre
@@ -183,6 +208,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             resolve_webview,
             abrir_registros,
+            reiniciar,
             bandeja::bandeja_visible,
             datos::comandos::estado_datos,
             datos::comandos::guardar_progreso,
@@ -262,5 +288,10 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación de Tauri")
-        .run(|app, evento| mpv::al_salir(app, &evento));
+        .run(|app, evento| {
+            mpv::al_salir(app, &evento);
+            if matches!(evento, RunEvent::Exit) && VOLVER_A_ABRIR.load(Ordering::Relaxed) {
+                volver_a_abrir(app);
+            }
+        });
 }
