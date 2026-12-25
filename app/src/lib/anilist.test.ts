@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { esDudoso,necesitaRefresco, textoProximo, ultimoEmitido } from './anilist.ts';
+import { esDudoso, necesitaRefresco, textoProximo, ultimoEmitido } from './anilist.ts';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
