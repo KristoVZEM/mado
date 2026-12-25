@@ -1,7 +1,7 @@
 //! Token de AniList y clave de TMDB en el almacén de credenciales del sistema (Administrador de credenciales de Windows
-//! o llavero de Linux). Nunca va a SQLite ni a archivos,
-//! y ningún mensaje de error lo incluye.
+//! o llavero de Linux). Nunca va a SQLite ni a archivos, y ningún mensaje de error lo incluye.
 
+use crate::plataforma;
 use keyring::Entry;
 
 const SERVICIO: &str = crate::migracion::IDENTIFICADOR;
@@ -36,7 +36,7 @@ fn validar(token: &str) -> Result<String, String> {
 
 /// El motivo que el usuario puede arreglar, si lo hay; si no, `generico`. Nunca incluye el valor.
 fn explicar(e: &keyring::Error, generico: &str) -> String {
-    crate::plataforma::motivo_credenciales(e).unwrap_or(generico).to_string()
+    plataforma::motivo_credenciales(e).unwrap_or(generico).to_string()
 }
 
 fn entrada() -> Result<Entry, String> {
@@ -45,13 +45,19 @@ fn entrada() -> Result<Entry, String> {
 
 fn guardar_en(e: &Entry, token: &str) -> Result<(), String> {
     let t = validar(token)?;
-    e.set_password(&t).map_err(|e| explicar(&e, "no se pudo guardar el token en el almacén de credenciales"))
+    let mut r = e.set_password(&t);
+    if r.as_ref().is_err_and(plataforma::falta_llavero) {
+        plataforma::crear_llavero()?;
+        r = e.set_password(&t);
+    }
+    r.map_err(|e| explicar(&e, "no se pudo guardar el token en el almacén de credenciales"))
 }
 
 fn leer_de(e: &Entry) -> Result<Option<String>, String> {
     match e.get_password() {
         Ok(t) => Ok(Some(t)),
         Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) if plataforma::falta_llavero(&e) => Ok(None),
         Err(e) => Err(explicar(&e, "no se pudo leer el token del almacén de credenciales")),
     }
 }
@@ -59,6 +65,7 @@ fn leer_de(e: &Entry) -> Result<Option<String>, String> {
 fn borrar_de(e: &Entry) -> Result<(), String> {
     match e.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) if plataforma::falta_llavero(&e) => Ok(()),
         Err(e) => Err(explicar(&e, "no se pudo borrar el token del almacén de credenciales")),
     }
 }
@@ -128,6 +135,21 @@ mod pruebas {
         use keyring::credential::CredentialPersistence;
         let p = keyring::default::default_credential_builder().persistence();
         assert!(matches!(p, CredentialPersistence::UntilDelete), "almacén sin persistencia");
+    }
+
+    /// Ubuntu con inicio de sesión automático: el llavero no existe hasta que alguien guarda algo.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn sin_llavero_creado_no_hay_nada_guardado() {
+        let e = Entry::new_with_credential(Box::new(keyring::mock::MockCredential::default()));
+        let falla = || {
+            let m: &keyring::mock::MockCredential = e.get_credential().downcast_ref().unwrap();
+            m.set_error(keyring::Error::NoStorageAccess(Box::new(dbus_secret_service::Error::NoResult)));
+        };
+        falla();
+        assert_eq!(leer_de(&e).unwrap(), None);
+        falla();
+        borrar_de(&e).unwrap();
     }
 
     /// Toca el almacén real (con otro nombre de servicio): se corre a mano con

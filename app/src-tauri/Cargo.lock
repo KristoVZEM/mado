@@ -2272,6 +2272,7 @@ dependencies = [
 name = "mado"
 version = "0.20.0"
 dependencies = [
+ "dbus-secret-service",
  "keyring",
  "libc",
  "libloading",

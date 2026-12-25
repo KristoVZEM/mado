@@ -53,6 +53,15 @@ pub(crate) fn motivo_credenciales(_: &keyring::Error) -> Option<&'static str> {
     None
 }
 
+/// En Windows el almacén existe siempre.
+pub(crate) fn falta_llavero(_: &keyring::Error) -> bool {
+    false
+}
+
+pub(crate) fn crear_llavero() -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

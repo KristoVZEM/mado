@@ -97,6 +97,25 @@ pub(crate) fn motivo_credenciales(e: &keyring::Error) -> Option<&'static str> {
     }
 }
 
+/// El llavero predeterminado aún no existe. Pasa en Ubuntu con inicio de sesión automático, hasta que una app guarda
+/// algo. `keyring` no lo crea: da el mismo error que con un llavero bloqueado.
+pub(crate) fn falta_llavero(e: &keyring::Error) -> bool {
+    matches!(e, keyring::Error::NoStorageAccess(x)
+        if matches!(x.downcast_ref(), Some(dbus_secret_service::Error::NoResult)))
+}
+
+/// Crea el llavero predeterminado. El sistema abre su propia ventana para que el usuario elija la contraseña, y esto
+/// espera a que responda. El nombre es el que usan las demás apps cuando les toca crearlo.
+pub(crate) fn crear_llavero() -> Result<(), String> {
+    use dbus_secret_service::{EncryptionType, Error, SecretService};
+    SecretService::connect(EncryptionType::Dh)
+        .and_then(|s| s.create_collection("Default keyring", "default").map(|_| ()))
+        .map_err(|e| match e {
+            Error::Prompt => "se canceló la creación del llavero del sistema".into(),
+            _ => "no se pudo crear el llavero del sistema".into(),
+        })
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -158,5 +177,14 @@ mod pruebas {
         assert!(motivo_credenciales(&keyring::Error::PlatformFailure(fallo())).unwrap().contains("no hay un llavero"));
         assert!(motivo_credenciales(&keyring::Error::NoStorageAccess(fallo())).unwrap().contains("bloqueado"));
         assert_eq!(motivo_credenciales(&keyring::Error::NoEntry), None);
+    }
+
+    #[test]
+    fn un_llavero_sin_crear_no_es_un_llavero_bloqueado() {
+        let sin_acceso = |e: dbus_secret_service::Error| keyring::Error::NoStorageAccess(Box::new(e));
+        assert!(falta_llavero(&sin_acceso(dbus_secret_service::Error::NoResult)));
+        assert!(!falta_llavero(&sin_acceso(dbus_secret_service::Error::Locked)));
+        assert!(!falta_llavero(&sin_acceso(dbus_secret_service::Error::Prompt)));
+        assert!(!falta_llavero(&keyring::Error::NoEntry));
     }
 }
