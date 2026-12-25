@@ -1,16 +1,8 @@
 use super::*;
 use crate::datos::progreso::{marcar_visto, Serie};
 use crate::datos::{abrir, abrir_en_memoria};
+use crate::pruebas_comunes::unico;
 use rusqlite::params;
-use std::sync::atomic::{AtomicU32, Ordering};
-
-static SECUENCIA: AtomicU32 = AtomicU32::new(0);
-
-/// Sufijo único por prueba: varias corren a la vez en hilos distintos.
-fn unico() -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-    format!("{}-{nanos}-{}", std::process::id(), SECUENCIA.fetch_add(1, Ordering::Relaxed))
-}
 
 fn json(registros: &str) -> String {
     format!(r#"{{"version":2,"date":"08/11/2026 18:22","data":[{registros}]}}"#)

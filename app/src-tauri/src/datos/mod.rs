@@ -408,11 +408,7 @@ mod pruebas {
     }
 
     fn ruta_temporal(nombre: &str) -> PathBuf {
-        let unico = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        std::env::temp_dir().join(format!("mado-pruebas-{}-{unico}-{nombre}", std::process::id()))
+        std::env::temp_dir().join(format!("mado-pruebas-{}-{nombre}", crate::pruebas_comunes::unico()))
     }
 
     #[test]

@@ -5,6 +5,8 @@ mod descargas;
 mod token;
 mod migracion;
 mod mpv;
+#[cfg(test)]
+mod pruebas_comunes;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};

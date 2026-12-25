@@ -193,7 +193,6 @@ pub fn restaurar(conn: &mut Connection, origen: &Path, base: &Path, carpeta_prev
 mod pruebas {
     use super::*;
     use crate::datos::abrir_en_memoria;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     /// Carpeta nueva y vacía dentro de la temporal del sistema; se borra al soltarse (también si la prueba falla).
     struct Carpeta(PathBuf);
@@ -218,8 +217,7 @@ mod pruebas {
     }
 
     fn carpeta(nombre: &str) -> Carpeta {
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let p = std::env::temp_dir().join(format!("mado-prueba-{nombre}-{}-{nanos}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("mado-prueba-{nombre}-{}", crate::pruebas_comunes::unico()));
         std::fs::create_dir_all(&p).unwrap();
         Carpeta(p)
     }
