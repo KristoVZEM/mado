@@ -130,6 +130,7 @@ fn migrar_nombre_anterior() {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     plataforma::preparar_memoria();
+    plataforma::preparar_entorno();
     if plataforma::HUBO_NOMBRE_ANTERIOR {
         migrar_nombre_anterior();
     }

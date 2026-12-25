@@ -1,8 +1,25 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
-    "targets": ["appimage"],
+    "targets": [
+      "appimage"
+    ],
     "category": "Video",
-    "shortDescription": "Biblioteca de anime de escritorio"
+    "shortDescription": "Biblioteca de anime de escritorio",
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/lib/gstreamer-1.0/libgstcoreelements.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstcoreelements.so",
+          "/usr/lib/gstreamer-1.0/libgstapp.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstapp.so",
+          "/usr/lib/gstreamer-1.0/libgstplayback.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstplayback.so",
+          "/usr/lib/gstreamer-1.0/libgsttypefindfunctions.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgsttypefindfunctions.so",
+          "/usr/lib/gstreamer-1.0/libgstautodetect.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstautodetect.so",
+          "/usr/lib/gstreamer-1.0/libgstaudioconvert.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstaudioconvert.so",
+          "/usr/lib/gstreamer-1.0/libgstaudioresample.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstaudioresample.so",
+          "/usr/lib/gstreamer-1.0/libgstvideoconvertscale.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstvideoconvertscale.so",
+          "/usr/lib/gstreamer-1.0/libgstvolume.so": "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstvolume.so"
+        }
+      }
+    }
   }
 }

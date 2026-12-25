@@ -34,7 +34,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev libxdo-dev libdbus-1-dev patchelf xdg-utils desktop-file-utils \
-            libasound2t64 libegl1 libpulse0 libva2 libva-drm2 libva-wayland2 libwayland-client0 libwayland-cursor0 libxkbcommon0
+            libasound2t64 libegl1 libpulse0 libva2 libva-drm2 libva-wayland2 libwayland-client0 libwayland-cursor0 libxkbcommon0 \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24

@@ -7,7 +7,7 @@ use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_NOW};
 use std::cell::{Cell, RefCell};
 use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
@@ -87,6 +87,24 @@ fn guardar_tamano(archivo: &Path, tamano: (i32, i32)) -> std::io::Result<()> {
 pub(crate) fn preparar_memoria() {
     // SAFETY: solo cambia un ajuste interno de glibc. Si no lo acepta, todo sigue como estaba.
     unsafe { libc::mallopt(libc::M_ARENA_MAX, 2) };
+}
+
+/// Le da a Mado su propio índice de GStreamer cuando va en un AppImage. WebKit usa los complementos de dentro del paquete, y el
+/// índice de siempre lo comparten todas las apps: cada una borraría lo de la otra y tendría que volver a buscar los suyos.
+pub(crate) fn preparar_entorno() {
+    if std::env::var_os("APPDIR").is_none() {
+        return;
+    }
+    if let Some(indice) = indice_de_gstreamer(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME")) {
+        // SAFETY: es de lo primero que hace la app: aún no hay otros hilos que lean el entorno.
+        unsafe { std::env::set_var("GST_REGISTRY_1_0", indice) };
+    }
+}
+
+fn indice_de_gstreamer(cache: Option<OsString>, casa: Option<OsString>) -> Option<PathBuf> {
+    // Una ruta relativa en XDG_CACHE_HOME no vale, según su especificación.
+    let cache = cache.map(PathBuf::from).filter(|c| c.is_absolute()).or_else(|| Some(PathBuf::from(casa?).join(".cache")))?;
+    Some(cache.join("dev.kristovzem.mado").join("gstreamer.bin"))
 }
 
 /// Sube el límite de archivos abiertos hasta el máximo que permite el sistema. Con el de fábrica (1024), una pérdida de
@@ -241,6 +259,17 @@ mod pruebas {
             assert_eq!(leer_tamano(&archivo), None, "{malo:?}");
         }
         std::fs::remove_dir_all(archivo.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn el_indice_de_gstreamer_va_en_la_cache_de_mado() {
+        let v = |x: &str| Some(OsString::from(x));
+        let ruta = |x: &str| Some(PathBuf::from(x));
+        assert_eq!(indice_de_gstreamer(v("/c"), v("/home/ana")), ruta("/c/dev.kristovzem.mado/gstreamer.bin"));
+        let en_casa = ruta("/home/ana/.cache/dev.kristovzem.mado/gstreamer.bin");
+        assert_eq!(indice_de_gstreamer(None, v("/home/ana")), en_casa);
+        assert_eq!(indice_de_gstreamer(v("rel"), v("/home/ana")), en_casa);
+        assert_eq!(indice_de_gstreamer(None, None), None);
     }
 
     #[test]

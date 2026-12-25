@@ -22,6 +22,8 @@ pub(crate) fn recordar_tamano<R: Runtime>(_app: &AppHandle<R>) -> Result<(), Str
 
 pub(crate) fn preparar_memoria() {}
 
+pub(crate) fn preparar_entorno() {}
+
 /// En Windows el instalador no cambia el entorno de la app.
 pub(crate) fn entorno_del_sistema(_orden: &mut Command) {}
 
