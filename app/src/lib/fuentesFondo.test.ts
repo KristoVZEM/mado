@@ -36,6 +36,13 @@ test('solo las tareas de fondo importan fuentesFondo, y no usan la fachada princ
     );
     assert.ok(!/import \{[^}]*\bfuentes\b[^}]*\} from/.test(texto), `${f} importa la fachada principal`);
   }
+  for (const f of MIXTOS) {
+    assert.match(
+      readFileSync(join(RAIZ, f), 'utf8'),
+      /prioridad === 'alta' \? fuentes : fuentesFondo\b/,
+      `${f} debe dar fuentes a 'alta' y fuentesFondo a 'baja'`,
+    );
+  }
 });
 
 // Lo mismo para las descargas: `fuentesDescarga` (prioridad baja, con MP4Upload) solo la toca el resolutor.
