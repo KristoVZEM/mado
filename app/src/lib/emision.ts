@@ -1,4 +1,5 @@
-import type { EntradaEmision } from './datos.ts';
+import type { EntradaEmision, SerieFuente } from './datos.ts';
+import { vigente } from './fuenteObra.ts';
 
 const NOMBRES_DIA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const TRES_HORAS_MS = 3 * 60 * 60 * 1000;
@@ -124,13 +125,43 @@ export function sinVer(e: EntradaEmision, ahoraS: number, ultimoVisto: number | 
   return e.estado === 1 && e.emiteEn <= ahoraS && (ultimoVisto ?? 0) < e.episodio;
 }
 
-/** Anota en las entradas de una obra la serie de animeav1 con la que acaba de emparejarse. No modifica la lista. */
-export function conVinculo(
+/** La agenda solo enseña lo que se puede abrir en animeav1 (decisión del usuario, 2026-12-20). */
+export function visibleEnAgenda(e: EntradaEmision): boolean {
+  return e.aid !== null;
+}
+
+/** Hay que (re)comprobar la obra en animeav1: sin vínculo y sin comprobación vigente. */
+export function necesitaComprobar(e: EntradaEmision, ahoraMs: number): boolean {
+  if (e.vinculada) return false;
+  return !vigente(e.comprobadoEn === null ? null : { serie: e.aid, comprobadoEn: e.comprobadoEn }, ahoraMs);
+}
+
+/** Obras a comprobar, una vez cada una: primero las del día `primero`, después el resto por hora de emisión. */
+export function porComprobar(
+  entradas: readonly EntradaEmision[],
+  ahoraMs: number,
+  primero: { desdeS: number; hastaS: number },
+): EntradaEmision[] {
+  const enDia = (e: EntradaEmision) => e.emiteEn >= primero.desdeS && e.emiteEn < primero.hastaS;
+  const orden = [...entradas].sort((a, b) => Number(enDia(b)) - Number(enDia(a)) || a.emiteEn - b.emiteEn);
+  const vistas = new Set<number>();
+  return orden.filter((e) => {
+    if (vistas.has(e.anilistId) || !necesitaComprobar(e, ahoraMs)) return false;
+    vistas.add(e.anilistId);
+    return true;
+  });
+}
+
+/** Anota en las entradas de una obra dónde está en animeav1 (o que no está). No modifica la lista. */
+export function conResolucion(
   entradas: readonly EntradaEmision[],
   anilistId: number,
-  serie: { aid: number; slug: string; title: string },
+  serie: SerieFuente | null,
+  ahoraMs: number,
 ): EntradaEmision[] {
   return entradas.map((e) =>
-    e.anilistId === anilistId ? { ...e, aid: serie.aid, slug: serie.slug, tituloSerie: serie.title } : e,
+    e.anilistId === anilistId
+      ? { ...e, aid: serie?.aid ?? null, slug: serie?.slug ?? null, tituloSerie: serie?.titulo ?? null, comprobadoEn: ahoraMs }
+      : e,
   );
 }
