@@ -19,6 +19,8 @@ pub(crate) fn recordar_tamano<R: Runtime>(_app: &AppHandle<R>) -> Result<(), Str
     Ok(())
 }
 
+pub(crate) fn preparar_memoria() {}
+
 pub(crate) fn preparar_proceso() -> Result<(), String> {
     Ok(())
 }

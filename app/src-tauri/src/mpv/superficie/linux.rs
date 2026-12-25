@@ -353,6 +353,11 @@ impl Pantalla {
     }
 
     pub fn al_evento(&self, evento: &EventoMpv) {
+        if let EventoMpv::Fin { .. } = evento {
+            // mpv ya soltó el vídeo, pero glibc no devuelve esa memoria al sistema por su cuenta. Tarda unos milisegundos.
+            // SAFETY: no recibe punteros y se puede llamar desde cualquier hilo.
+            unsafe { libc::malloc_trim(0) };
+        }
         if let (Some(viendo), Some(avisos)) = (self.viendo.cambio(evento), &self.avisos) {
             let _ = avisos.send(viendo);
         }
