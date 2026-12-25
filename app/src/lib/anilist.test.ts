@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { esDudoso, hayNuevo, necesitaRefresco, textoProximo, ultimoEmitido } from './anilist.ts';
+import { esDudoso, necesitaRefresco, textoProximo, ultimoEmitido } from './anilist.ts';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -10,14 +10,6 @@ test('ultimoEmitido: en emisión es el siguiente menos uno; terminada, el total'
   assert.equal(ultimoEmitido({ siguienteEp: 1, episodios: null, estado: 'RELEASING' }), 0);
   assert.equal(ultimoEmitido({ siguienteEp: null, episodios: null, estado: 'NOT_YET_RELEASED' }), null);
   assert.equal(ultimoEmitido({ siguienteEp: null, episodios: 12, estado: 'RELEASING' }), null);
-});
-
-test('hayNuevo exige un emitido mayor que lo visto', () => {
-  assert.equal(hayNuevo(7, 5), true);
-  assert.equal(hayNuevo(7, 7), false);
-  assert.equal(hayNuevo(7, null), true);
-  assert.equal(hayNuevo(0, null), false);
-  assert.equal(hayNuevo(null, 3), false);
 });
 
 test('textoProximo: hoy, mañana o el día de la semana, con la hora local', () => {
@@ -52,4 +44,12 @@ test('necesitaRefresco: una obra sin duración se vuelve a pedir pasada 1 h, no 
   assert.equal(necesitaRefresco({ actualizado: hace(2), siguienteEn: null, duracion: null }, ahora), true);
   assert.equal(necesitaRefresco({ actualizado: hace(0.5), siguienteEn: null, duracion: null }, ahora), false);
   assert.equal(necesitaRefresco({ actualizado: hace(2), siguienteEn: null, duracion: 24 }, ahora), false);
+});
+
+test('textoProximo se calla si animeav1 ya tiene ese episodio', () => {
+  const ahora = 1_800_000_000;
+  assert.equal(textoProximo(11, ahora + 3600, ahora, 11), null);
+  assert.equal(textoProximo(11, ahora + 3600, ahora, 12), null);
+  assert.notEqual(textoProximo(11, ahora + 3600, ahora, 10), null);
+  assert.notEqual(textoProximo(11, ahora + 3600, ahora, null), null);
 });

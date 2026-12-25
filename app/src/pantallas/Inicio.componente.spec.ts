@@ -72,4 +72,14 @@ describe('Inicio: fila «Nuevos episodios»', () => {
     expect(texto.indexOf('Viendo con novedad')).toBeLessThan(texto.indexOf('Pendiente con novedad'));
     expect(consola.mensajes()).toEqual([]);
   });
+
+  it('con un episodio en animeav1 por encima del último visto, la pastilla dice «disponible» con su número', async () => {
+    responder('listar_biblioteca', { siguiendo: [serie(1, 'Steel Ball Run', 1)], favoritos: [] });
+    // AniList va por detrás en su numeración (emitido 2 = lo visto); animeav1 ya tiene el 3.
+    responder('resumenes_vinculados', [resumen(1, { estado: 'RELEASING', siguienteEp: 3, disponible: 3 })]);
+    const { container } = render(Inicio);
+    await asentar();
+    expect(container.querySelector('section[aria-label="Nuevos episodios"]')?.textContent).toContain('Nuevo · Ep. 3 disponible');
+    expect(consola.mensajes()).toEqual([]);
+  });
 });

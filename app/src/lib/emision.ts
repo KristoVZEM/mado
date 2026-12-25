@@ -152,16 +152,20 @@ export function porComprobar(
   });
 }
 
-/** Anota en las entradas de una obra dónde está en animeav1 (o que no está). No modifica la lista. */
+/**
+ * Anota en las entradas de una obra dónde está en animeav1 (o que no está) y, con `estado`, cómo la sigues: es lo
+ * mismo que dará `emision_entre` en la siguiente carga, porque solo se comprueban obras sin vínculo. No modifica la lista.
+ */
 export function conResolucion(
   entradas: readonly EntradaEmision[],
   anilistId: number,
   serie: SerieFuente | null,
   ahoraMs: number,
+  estado: number | null = null,
 ): EntradaEmision[] {
   return entradas.map((e) =>
     e.anilistId === anilistId
-      ? { ...e, aid: serie?.aid ?? null, slug: serie?.slug ?? null, tituloSerie: serie?.titulo ?? null, comprobadoEn: ahoraMs }
+      ? { ...e, aid: serie?.aid ?? null, slug: serie?.slug ?? null, tituloSerie: serie?.titulo ?? null, estado: serie ? estado : null, comprobadoEn: ahoraMs }
       : e,
   );
 }

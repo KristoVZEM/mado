@@ -283,6 +283,8 @@ export interface ResumenSerie {
   siguienteEn: number | null;
   episodios: number | null;
   estado: string | null;
+  /** Último episodio de animeav1 que se conoce sin red (avisos o caché); puede ir atrasado. */
+  disponible?: number | null;
 }
 
 export const guardarMedia = (media: MediaAnilist) => invoke<void>('guardar_media', { media });

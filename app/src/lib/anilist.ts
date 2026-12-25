@@ -11,16 +11,17 @@ export function ultimoEmitido(m: { siguienteEp: number | null; episodios: number
   return null;
 }
 
-/** `true` si ya salió algún episodio que no has visto. */
-export function hayNuevo(emitido: number | null, ultimoVisto: number | null): boolean {
-  return emitido !== null && emitido > 0 && emitido > (ultimoVisto ?? 0);
-}
-
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
-/** «Ep. 5 hoy a las 18:30», «mañana» o «el sábado»; `null` si falta el episodio o la hora. */
-export function textoProximo(siguienteEp: number | null, siguienteEn: number | null, ahoraS: number): string | null {
+/** «Ep. 5 hoy a las 18:30», «mañana» o «el sábado»; `null` si falta el episodio o la hora, o si animeav1 ya lo tiene. */
+export function textoProximo(
+  siguienteEp: number | null,
+  siguienteEn: number | null,
+  ahoraS: number,
+  disponible: number | null = null,
+): string | null {
   if (siguienteEp === null || siguienteEn === null) return null;
+  if (disponible !== null && disponible >= siguienteEp) return null;
   const cuando = new Date(siguienteEn * 1000);
   const hoy = new Date(ahoraS * 1000);
   const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();

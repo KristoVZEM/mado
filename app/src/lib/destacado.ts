@@ -1,5 +1,5 @@
 import type { MediaAnilist } from '../../../core/src/index.ts';
-import { hayNuevo, ultimoEmitido } from './anilist.ts';
+import { ultimoEmitido } from './anilist.ts';
 import type { EntradaBiblioteca, EntradaContinuar, ResumenSerie } from './datos.ts';
 
 export interface Destacado {
@@ -54,20 +54,30 @@ export function elegirDestacado(
   return elegirDestacados(continuar, viendo, resumenes, 1)[0] ?? null;
 }
 
-/** Último episodio emitido si ya salió alguno que no has visto; si no, `null`. */
-export function nuevoDe(resumen: ResumenSerie | undefined, ultimoVisto: number | null): number | null {
+/**
+ * Episodio nuevo sin ver: el mayor entre el disponible en animeav1 y el último emitido según AniList, solo si supera
+ * al último visto; si empatan, el de animeav1 (es lo que se puede ver, con su numeración). No basta con preferir
+ * animeav1: su número guardado puede tener semanas y rebajaría uno más reciente de AniList. `null` si no hay.
+ */
+export function nuevoDe(
+  resumen: ResumenSerie | undefined,
+  ultimoVisto: number | null,
+): { numero: number; fuente: 'animeav1' | 'anilist' } | null {
   if (!resumen) return null;
-  const emitido = ultimoEmitido(resumen);
-  return hayNuevo(emitido, ultimoVisto) ? emitido : null;
+  const disponible = resumen.disponible ?? 0;
+  const emitido = ultimoEmitido(resumen) ?? 0;
+  const numero = Math.max(disponible, emitido);
+  if (numero <= (ultimoVisto ?? 0)) return null;
+  return { numero, fuente: disponible >= emitido ? 'animeav1' : 'anilist' };
 }
 
-/** Hay un episodio emitido sin ver y la serie sigue en emisión: una serie terminada con episodios pendientes no es «nuevo». */
+/** Hay un episodio sin ver y la serie sigue en emisión: una serie terminada con episodios pendientes no es «nuevo». */
 export function tieneNuevo(resumen: ResumenSerie | undefined, ultimoVisto: number | null): boolean {
   return resumen?.estado === 'RELEASING' && nuevoDe(resumen, ultimoVisto) !== null;
 }
 
 /**
- * Series de la lista (las que sigues o tienes pendientes) que se están emitiendo con un episodio emitido que aún
+ * Series de la lista (las que sigues o tienes pendientes) que se están emitiendo con un episodio que aún
  * no has visto, en el orden de la lista.
  * Una serie ya terminada con episodios sin ver no cuenta: no es «nuevo».
  */
@@ -78,7 +88,9 @@ export function conNuevoEpisodio(
   return lista.filter((v) => tieneNuevo(resumenes.get(v.aid), v.ultimoEpisodio));
 }
 
-/** Texto de la pastilla de una tarjeta: «Nuevo · Ep. 7 emitido»; `undefined` si no hay episodio nuevo o la serie ya no se emite. */
+/** Texto de la pastilla de una tarjeta: «Nuevo · Ep. 7 disponible» (está en animeav1) o «emitido» (según AniList); `undefined` si no hay episodio nuevo o la serie ya no se emite. */
 export function etiquetaNuevo(resumen: ResumenSerie | undefined, ultimoVisto: number | null): string | undefined {
-  return tieneNuevo(resumen, ultimoVisto) ? `Nuevo · Ep. ${nuevoDe(resumen, ultimoVisto)} emitido` : undefined;
+  if (!tieneNuevo(resumen, ultimoVisto)) return undefined;
+  const n = nuevoDe(resumen, ultimoVisto)!;
+  return `Nuevo · Ep. ${n.numero} ${n.fuente === 'animeav1' ? 'disponible' : 'emitido'}`;
 }

@@ -215,3 +215,10 @@ test('conResolucion anota la serie (o la ausencia) en todas las entradas de esa 
   assert.deepEqual(conResolucion(lista, 1, null, 99).map((e) => [e.aid, e.comprobadoEn]), [[null, 99], [null, null], [null, null]]);
   assert.equal(lista[1]!.aid, null, 'no modifica la lista original');
 });
+
+test('conResolucion pone tu estado de la serie encontrada, para «Sigues» sin recargar', () => {
+  const lista = [entrada(1, 100), entrada(2, 200)];
+  const con = conResolucion(lista, 2, { aid: 55, slug: 'obra-2', titulo: 'Obra 2' }, 1234, 1);
+  assert.deepEqual(con.map((e) => e.estado), [null, 1]);
+  assert.equal(conResolucion(lista, 2, null, 1234, 1)[1]!.estado, null);
+});
