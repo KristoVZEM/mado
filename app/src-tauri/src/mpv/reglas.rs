@@ -136,22 +136,26 @@ pub fn validar_salto(segundos: f64, modo: &str) -> Result<[String; 2], String> {
     Ok([segundos.to_string(), modo.to_owned()])
 }
 
-/// Opciones con las que se crea mpv. Solo `hwdec` (ya validado) y `wid` vienen de fuera.
-pub fn opciones_iniciales(hwdec: &'static str, wid: i64) -> Vec<(&'static str, String)> {
-    vec![
-        ("vo", "gpu-next".to_owned()),
+/// Opciones que apagan los scripts internos de mpv. La libmpv de Linux se compila sin intérprete y no las conoce: ahí no
+/// hay nada que apagar.
+pub const APAGAN_SCRIPTS: [&str; 3] = ["ytdl", "load-scripts", "osc"];
+
+/// Opciones con las que se crea mpv. Solo vienen de fuera `salida` (cómo pinta en cada sistema: `Superficie::opciones`) y
+/// `hwdec`, ya validado.
+pub fn opciones_iniciales(hwdec: &'static str, salida: Vec<(&'static str, String)>) -> Vec<(&'static str, String)> {
+    let mut opciones = salida;
+    opciones.extend([
         ("hwdec", hwdec.to_owned()),
         ("keep-open", "yes".to_owned()),
-        ("force-window", "yes".to_owned()),
         ("ytdl", "no".to_owned()),
-        ("wid", wid.to_string()),
         // Refuerzo: sin scripts internos de mpv (Mado no los usa) y sin configuración del usuario; las tres últimas ya
         // son el valor por defecto de libmpv.
         ("load-scripts", "no".to_owned()),
         ("config", "no".to_owned()),
         ("input-default-bindings", "no".to_owned()),
         ("osc", "no".to_owned()),
-    ]
+    ]);
+    opciones
 }
 
 /// Formato con el que se observa una propiedad.
@@ -427,18 +431,16 @@ mod tests {
 
     #[test]
     fn opciones_iniciales_fijas() {
-        let o = opciones_iniciales("auto-copy", 4242);
+        let o = opciones_iniciales("auto-copy", vec![("vo", "x".to_owned())]);
         let valor = |n: &str| o.iter().find(|(k, _)| *k == n).map(|(_, v)| v.as_str());
-        assert_eq!(valor("vo"), Some("gpu-next"));
+        assert_eq!(valor("vo"), Some("x"));
         assert_eq!(valor("hwdec"), Some("auto-copy"));
-        assert_eq!(valor("wid"), Some("4242"));
         assert_eq!(valor("ytdl"), Some("no"));
         assert_eq!(valor("load-scripts"), Some("no"));
         assert_eq!(valor("config"), Some("no"));
         assert_eq!(valor("input-default-bindings"), Some("no"));
         assert_eq!(valor("osc"), Some("no"));
         assert_eq!(valor("keep-open"), Some("yes"));
-        assert_eq!(valor("force-window"), Some("yes"));
         assert_eq!(valor("input-vo-keyboard"), None);
     }
 
