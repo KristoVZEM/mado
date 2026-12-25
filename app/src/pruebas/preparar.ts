@@ -36,6 +36,7 @@ vi.mock('../lib/fuentes.ts', () => ({
   // Las tareas de fondo usan esta otra fachada (misma cola, prioridad baja).
   fuentesFondo: {
     buscar: vi.fn(async () => []),
+    catalogo: vi.fn(async () => []),
     episodios: vi.fn(async () => ({ title: '', episodes: [], synopsis: '', genres: [], status: '', anio: null })),
   },
 }));

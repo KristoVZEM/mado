@@ -401,21 +401,28 @@ pub struct EntradaEmision {
     pub banner: Option<String>,
     pub formato: Option<String>,
     pub sinonimos: Vec<String>,
-    /// Una serie tuya vinculada a esta obra (la de menor `aid`), si la hay.
+    /// La serie tuya vinculada a esta obra (la de menor `aid`); si no hay vínculo, la de `fuente_obra`.
     pub aid: Option<i64>,
     pub slug: Option<String>,
     pub titulo_serie: Option<String>,
     /// El menor estado de `siguiendo` entre las series vinculadas (1 = Viendo), si lo hay.
     pub estado: Option<u8>,
+    pub mal_id: Option<i64>,
+    pub relaciones: Vec<Relacion>,
+    /// La serie sale de `anilist_vinculo` (si no, de `fuente_obra`).
+    pub vinculada: bool,
+    /// Cuándo se comprobó la obra en animeav1 (`fuente_obra`, ms); `None` si nunca.
+    pub comprobado_en: Option<i64>,
 }
 
 pub fn emision_entre(conn: &Connection, desde: i64, hasta: i64) -> Resultado<Vec<EntradaEmision>> {
     let mut st = conn.prepare(
         "SELECT t.anilist_id, t.episodio, t.emite_en, t.titulo_romaji, t.titulo_ingles, t.portada, t.banner,
-                t.formato, t.sinonimos, t.aid, a.slug, a.titulo, t.estado
+                t.formato, t.sinonimos, COALESCE(t.aid, fo.aid), COALESCE(a.slug, fo.slug), COALESCE(a.titulo, fo.titulo),
+                t.estado, t.mal_id, t.relaciones, t.aid IS NOT NULL, fo.comprobado_en
          FROM (
              SELECT e.anilist_id, e.episodio, e.emite_en, m.titulo_romaji, m.titulo_ingles, m.portada,
-                    m.banner, m.formato, m.sinonimos, MIN(v.aid) AS aid, MIN(s.estado) AS estado
+                    m.banner, m.formato, m.sinonimos, m.mal_id, m.relaciones, MIN(v.aid) AS aid, MIN(s.estado) AS estado
              FROM anilist_emision e
              JOIN anilist_media m ON m.anilist_id = e.anilist_id
              LEFT JOIN anilist_vinculo v ON v.anilist_id = e.anilist_id
@@ -424,6 +431,7 @@ pub fn emision_entre(conn: &Connection, desde: i64, hasta: i64) -> Resultado<Vec
              GROUP BY e.anilist_id, e.episodio
          ) t
          LEFT JOIN anime a ON a.aid = t.aid
+         LEFT JOIN fuente_obra fo ON fo.anilist_id = t.anilist_id
          ORDER BY t.emite_en, t.anilist_id",
     )?;
     let filas = st.query_map(params![desde, hasta], |f| {
@@ -441,6 +449,10 @@ pub fn emision_entre(conn: &Connection, desde: i64, hasta: i64) -> Resultado<Vec
             slug: f.get(10)?,
             titulo_serie: f.get(11)?,
             estado: f.get(12)?,
+            mal_id: f.get(13)?,
+            relaciones: serde_json::from_str(&f.get::<_, String>(14)?).unwrap_or_default(),
+            vinculada: f.get(15)?,
+            comprobado_en: f.get(16)?,
         })
     })?;
     Ok(filas.collect::<Result<Vec<_>, _>>()?)
@@ -490,6 +502,7 @@ pub fn resumenes_vinculados(conn: &Connection) -> Resultado<Vec<ResumenSerie>> {
 mod pruebas {
     use super::*;
     use crate::datos::abrir_en_memoria;
+    use crate::datos::fuente_obra::{self, SerieFuente};
 
     pub(super) fn media(id: i64, titulo: &str) -> MediaAnilist {
         MediaAnilist { anilist_id: id, titulo_romaji: titulo.into(), ..Default::default() }
@@ -749,6 +762,34 @@ mod pruebas {
         let e = emision_entre(&conn, 0, 1000).unwrap();
         assert_eq!((e[0].aid, e[0].estado, e[0].slug.clone()), (None, None, None));
         assert!(emision_entre(&conn, 501, 1000).unwrap().is_empty());
+    }
+
+    #[test]
+    fn emision_entre_usa_fuente_obra_si_no_hay_vinculo_y_el_vinculo_gana() {
+        let conn = abrir_en_memoria().unwrap();
+        let mut m10 = media(10, "Con vínculo");
+        m10.mal_id = Some(110);
+        m10.relaciones = vec![Relacion { anilist_id: 11, tipo: "SEQUEL".into(), titulo: "Secuela".into(), ..Default::default() }];
+        let relaciones = m10.relaciones.clone();
+        guardar_emision(&conn, 1, 0, 1000, &[m10, media(20, "Solo fuente"), media(30, "No está"), media(40, "Sin comprobar")],
+            &[item(10, 1, 100), item(20, 1, 200), item(30, 1, 300), item(40, 1, 400)]).unwrap();
+        let s = |aid: i64, slug: &'static str| Serie { aid, slug, titulo: slug };
+        fijar_vinculo(&conn, 1, &s(7, "siete"), Some(10), 0.9, "auto").unwrap();
+        let fuente = |aid: i64, slug: &str| SerieFuente { aid, slug: slug.into(), titulo: slug.into() };
+        fuente_obra::guardar(&conn, 50, 10, Some(&fuente(99, "otra"))).unwrap();
+        fuente_obra::guardar(&conn, 60, 20, Some(&fuente(8, "ocho"))).unwrap();
+        fuente_obra::guardar(&conn, 70, 30, None).unwrap();
+        let e = emision_entre(&conn, 0, 1000).unwrap();
+        let v: Vec<_> = e.iter().map(|x| (x.anilist_id, x.aid, x.slug.as_deref(), x.vinculada, x.comprobado_en)).collect();
+        assert_eq!(v, vec![
+            (10, Some(7), Some("siete"), true, Some(50)),
+            (20, Some(8), Some("ocho"), false, Some(60)),
+            (30, None, None, false, Some(70)),
+            (40, None, None, false, None),
+        ]);
+        assert_eq!(e[0].mal_id, Some(110));
+        assert_eq!(e[0].relaciones, relaciones);
+        assert_eq!(e[1].titulo_serie.as_deref(), Some("ocho"));
     }
 
     #[test]

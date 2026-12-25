@@ -264,6 +264,12 @@ export interface EntradaEmision {
   slug: string | null;
   tituloSerie: string | null;
   estado: number | null;
+  malId: number | null;
+  relaciones: RelacionAnilist[];
+  /** La serie sale del vínculo de tu biblioteca; si no, de `fuente_obra`. */
+  vinculada: boolean;
+  /** Cuándo se comprobó en animeav1 (ms); `null` si nunca. */
+  comprobadoEn: number | null;
 }
 
 export interface ResumenSerie {

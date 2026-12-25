@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 // `fuentesFondo`, esperaría detrás de todo. Se mira el código fuente porque los módulos importan Tauri y no cargan en Node.
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url));
-const DE_FONDO = ['lib/popularesInicio.ts', 'lib/avisosApp.ts', 'lib/datosEsCarruselApp.ts', 'lib/malIdApp.ts'];
+const DE_FONDO = ['lib/popularesInicio.ts', 'lib/avisosApp.ts', 'lib/datosEsCarruselApp.ts', 'lib/malIdApp.ts', 'pantallas/Emision.svelte'];
 // Elige la fachada según un parámetro de prioridad (`alta` para lo que pulsa el usuario, `baja` para el fondo).
 const MIXTOS = ['lib/resolverObraApp.ts'];
 
@@ -35,6 +35,13 @@ test('solo las tareas de fondo importan fuentesFondo, y no usan la fachada princ
       `${f} usa la fachada principal (prioridad alta)`,
     );
     assert.ok(!/import \{[^}]*\bfuentes\b[^}]*\} from/.test(texto), `${f} importa la fachada principal`);
+  }
+  for (const f of MIXTOS) {
+    assert.match(
+      readFileSync(join(RAIZ, f), 'utf8'),
+      /prioridad === 'alta' \? fuentes : fuentesFondo\b/,
+      `${f} debe dar fuentes a 'alta' y fuentesFondo a 'baja'`,
+    );
   }
 });
 
