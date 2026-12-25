@@ -81,6 +81,13 @@ fn guardar_tamano(archivo: &Path, tamano: (i32, i32)) -> std::io::Result<()> {
     std::fs::write(archivo, serde_json::to_string(&tamano)?)
 }
 
+/// Limita las zonas de memoria de glibc. Por defecto hay casi una por hilo, y las que usan los de mpv se quedan medio vacías
+/// sin devolver nada al sistema. Va lo primero: las que ya existan no se quitan.
+pub(crate) fn preparar_memoria() {
+    // SAFETY: solo cambia un ajuste interno de glibc. Si no lo acepta, todo sigue como estaba.
+    unsafe { libc::mallopt(libc::M_ARENA_MAX, 2) };
+}
+
 /// Sube el límite de archivos abiertos hasta el máximo que permite el sistema. Con el de fábrica (1024), una pérdida de
 /// descriptores al pintar congela el vídeo: pasa en menos de un minuto con mpv 0.41 sin el parche que lleva la de Mado.
 pub(crate) fn preparar_proceso() -> Result<(), String> {
