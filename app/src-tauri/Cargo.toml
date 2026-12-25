@@ -30,12 +30,12 @@ tauri-plugin-window-state = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = "2"
 libloading = "0.9"
-raw-window-handle = "0.6"
 tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 
 # `keyring` sin una característica del sistema compila igual, pero usa un almacén simulado que pierde el token: cada
 # sistema lleva la suya.
 [target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
 keyring = { version = "3", features = ["windows-native"] }
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
 
@@ -44,6 +44,8 @@ keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 # La misma que usa `keyring` por dentro: hace falta para crear el llavero predeterminado, que él no crea.
 dbus-secret-service = { version = "4", features = ["crypto-rust"] }
 libc = "0.2"
+# La misma versión que usa Tauri por dentro: el vídeo va en su ventana.
+gtk = "0.19"
 
 [profile.release]
 codegen-units = 1

@@ -5,10 +5,11 @@ relativa, sin build). La reproducción usa libmpv.
 
 ## Requisitos
 
-- Node 24, Rust (MSVC) y las herramientas de compilación de C++ de Visual Studio.
-- `libmpv-2.dll` en `src-tauri/lib/` (no se versiona). Para obtener la que usa el proyecto, fijada por hash,
-  ejecuta desde la raíz del repo `node scripts/descargar-libmpv.ts`. El hash y la versión están en
-  `deps/libmpv.json`. La de Linux (`libmpv.so.2`) se compila con `deps/libmpv-linux/`.
+- Node 24 y Rust. En Windows, además, las herramientas de compilación de C++ de Visual Studio. En Linux, los paquetes
+  de desarrollo que instala el trabajo «Rust (Linux)» de `.github/workflows/ci.yml`.
+- libmpv en `src-tauri/lib/` (no se versiona): `libmpv-2.dll` en Windows y `libmpv.so.2` en Linux. Para obtener la que
+  usa el proyecto, fijada por hash, ejecuta desde la raíz del repo `node scripts/descargar-libmpv.ts`. El hash y la
+  versión están en `deps/libmpv.json`; la de Linux se compila con `deps/libmpv-linux/`.
 
 ## Comandos
 

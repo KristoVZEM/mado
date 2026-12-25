@@ -13,9 +13,9 @@ use tauri::{AppHandle, State};
 /// Crea mpv si no existe. Repetirlo (otra reproducción, una recarga de la ventana) no hace nada.
 #[tauri::command(async)]
 pub fn mpv_iniciar(app: AppHandle, estado: State<'_, EstadoMpv>, hwdec: String) -> Result<(), String> {
-    let mut instancia = estado.bloquear();
-    if instancia.is_none() {
-        *instancia = Some(crear(&app, &hwdec)?);
+    let mut reproductor = estado.bloquear();
+    if reproductor.is_none() {
+        *reproductor = Some(crear(&app, &hwdec)?);
     }
     Ok(())
 }
@@ -95,9 +95,9 @@ pub fn mpv_detener(app: AppHandle, estado: State<'_, EstadoMpv>) -> Result<(), S
 /// Destruye mpv antes de salir de verdad (X sin bandeja, actualizador). Sin instancia, no hace nada.
 #[tauri::command(async)]
 pub fn mpv_cerrar(app: AppHandle, estado: State<'_, EstadoMpv>) -> Result<(), String> {
-    let instancia = estado.bloquear().take();
-    if let Some(instancia) = instancia {
-        instancia.destruir();
+    let reproductor = estado.bloquear().take();
+    if let Some(reproductor) = reproductor {
+        reproductor.destruir();
     }
     crate::descargas::avisar(&app, crate::descargas::servicio::Orden::Streaming(false));
     Ok(())

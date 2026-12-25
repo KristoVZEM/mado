@@ -59,6 +59,11 @@ impl Instancia {
         }
     }
 
+    /// El `mpv_handle`, para unirlo a la superficie donde pinta. Vale hasta `destruir`.
+    pub fn manejador(&self) -> *mut MpvHandle {
+        self.h.0
+    }
+
     pub fn fijar(&self, nombre: &str, valor: &ValorMpv) -> Result<(), String> {
         let n = texto_c(nombre)?;
         let r = match valor {
@@ -137,7 +142,11 @@ fn preparar(lib: &Libmpv, h: Puntero, opciones: &[(&str, String)]) -> Result<(),
     for (nombre, valor) in opciones {
         let (n, v) = (texto_c(nombre)?, texto_c(valor)?);
         // SAFETY: handle sin inicializar (las opciones van antes de `mpv_initialize`) y cadenas válidas.
-        comprobar(lib, unsafe { (lib.opcion)(h.0, n.as_ptr(), v.as_ptr()) })
+        let r = unsafe { (lib.opcion)(h.0, n.as_ptr(), v.as_ptr()) };
+        if r == ffi::OPCION_DESCONOCIDA && reglas::APAGAN_SCRIPTS.contains(nombre) {
+            continue;
+        }
+        comprobar(lib, r)
             .map_err(|e| format!("opción {nombre} de mpv: {e}"))?;
     }
     // SAFETY: handle válido.
@@ -229,8 +238,8 @@ mod tests {
     fn lib() -> &'static Libmpv {
         static LIB: OnceLock<Libmpv> = OnceLock::new();
         LIB.get_or_init(|| {
-            let ruta = Path::new(env!("CARGO_MANIFEST_DIR")).join("lib").join(ffi::NOMBRE_DLL);
-            Libmpv::cargar(&ruta).expect("hace falta lib/libmpv-2.dll: node scripts/descargar-libmpv.ts")
+            let ruta = Path::new(env!("CARGO_MANIFEST_DIR")).join("lib").join(ffi::BIBLIOTECA);
+            Libmpv::cargar(&ruta).expect("hace falta la libmpv de lib/: node scripts/descargar-libmpv.ts")
         })
     }
 
@@ -239,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "necesita lib/libmpv-2.dll; cargo test -- --ignored"]
+    #[ignore = "necesita la libmpv de lib/; cargo test -- --ignored"]
     fn crea_fija_recibe_el_evento_y_se_destruye_a_tiempo() {
         let (tx, rx) = mpsc::channel();
         let instancia = Instancia::crear(lib(), &sin_ventana(), move |e| {
@@ -259,6 +268,14 @@ mod tests {
         let t0 = Instant::now();
         instancia.destruir();
         assert!(t0.elapsed() < TOPE_CIERRE, "tardó {:?}", t0.elapsed());
+    }
+
+    #[test]
+    #[ignore = "necesita la libmpv de lib/; cargo test -- --ignored"]
+    fn la_libmpv_acepta_las_opciones_de_la_app() {
+        Instancia::crear(lib(), &reglas::opciones_iniciales("auto-copy", sin_ventana()), |_| {}).expect("crear").destruir();
+        let inventada = [("opcion-que-no-existe", "no".to_owned())];
+        assert!(Instancia::crear(lib(), &inventada, |_| {}).is_err());
     }
 
     /// Carga un archivo local (sin agente ni cabeceras) y espera a que mpv dé su duración.
@@ -284,7 +301,7 @@ mod tests {
     /// `MADO_MP4_PRUEBA`: un `.mp4` corto en una unidad local (p. ej. generado con
     /// `mpv.exe av://lavfi:testsrc=duration=20 --o=prueba.mp4 --of=mp4 --ovc=mpeg4`).
     #[test]
-    #[ignore = "necesita lib/libmpv-2.dll, MADO_MP4_PRUEBA y acceso a \\\\localhost\\C$; cargo test -- --ignored"]
+    #[ignore = "necesita la libmpv de lib/, MADO_MP4_PRUEBA y acceso a \\\\localhost\\C$; cargo test -- --ignored"]
     fn reproduce_un_archivo_descargado_local_y_por_unc_con_espacios_y_coma() {
         let origen = std::env::var("MADO_MP4_PRUEBA").expect("falta MADO_MP4_PRUEBA");
         let carpeta = std::env::temp_dir().join("mado unc, prueba");
@@ -301,7 +318,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "necesita lib/libmpv-2.dll; cargo test -- --ignored"]
+    #[ignore = "necesita la libmpv de lib/; cargo test -- --ignored"]
     fn un_error_de_mpv_sale_como_texto() {
         let instancia = Instancia::crear(lib(), &sin_ventana(), |_| {}).expect("crear");
         let e = instancia.fijar("volume", &ValorMpv::Texto("no es un número".into())).unwrap_err();

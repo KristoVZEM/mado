@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 pub(crate) const HUBO_NOMBRE_ANTERIOR: bool = false;
 
 /// Sube el límite de archivos abiertos hasta el máximo que permite el sistema. Con el de fábrica (1024), una pérdida de
-/// descriptores del controlador gráfico congela el vídeo en menos de un minuto (visto en máquinas virtuales).
+/// descriptores al pintar congela el vídeo: pasa en menos de un minuto con mpv 0.41 sin el parche que lleva la de Mado.
 pub(crate) fn preparar_proceso() -> Result<(), String> {
     let mut limite = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
     // SAFETY: puntero a una estructura propia y válida.

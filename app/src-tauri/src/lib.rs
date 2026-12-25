@@ -148,6 +148,7 @@ pub fn run() {
             if let Err(e) = plataforma::preparar_proceso() {
                 log::warn!("[plataforma] límite de archivos abiertos: {e}");
             }
+            mpv::preparar_ventana(app.handle());
             // La base vive en el directorio de datos locales de la app (no Roaming). Si no se puede
             // abrir (p. ej. es de una versión más nueva), la app arranca igual y cada comando de
             // datos devuelve ese motivo: los datos nunca impiden ver un episodio.
