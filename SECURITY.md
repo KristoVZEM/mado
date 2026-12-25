@@ -4,8 +4,8 @@
 
 - Todo lo personal queda en tu equipo: historial, progreso y ajustes en una base SQLite dentro de la carpeta de datos
   locales de la app.
-- El token de AniList y la clave de TMDB se guardan solo en el Administrador de credenciales de Windows. No van a la
-  base de datos, ni a archivos, ni a los registros, y los mensajes de error nunca los incluyen.
+- El token de AniList y la clave de TMDB se guardan solo en el Administrador de credenciales de Windows o, en Linux,
+  en el llavero del sistema. No van a la base de datos, ni a archivos, ni a los registros, y los mensajes de error nunca los incluyen.
 - No hay telemetría ni cuentas propias. Las únicas conexiones son a las fuentes de vídeo, a AniList, a TMDB y a
   GitHub para comprobar si hay una versión nueva (se puede apagar en Ajustes).
 
@@ -17,11 +17,13 @@
 - La clave privada está cifrada con una contraseña y vive como secreto de un Environment de GitHub (`release`) que
   exige la aprobación del mantenedor cada vez que el flujo la usa. La cuenta del mantenedor tiene verificación en dos
   pasos.
-- Cada release se crea como borrador y la publica una persona después de revisarla. El instalador incluye una atestación
+- Cada release se crea como borrador y la publica una persona después de revisarla. Cada instalador incluye una atestación
   de procedencia que se puede comprobar con `gh attestation verify`, y la página de la release muestra la suma SHA-256 de
-  cada archivo. El flujo comprueba que las sumas del instalador y de su firma coinciden con las calculadas al
+  cada archivo. El flujo comprueba que las sumas de los instaladores y de sus firmas coinciden con las calculadas al
   compilar.
-- El instalador no está firmado con un certificado de Windows (de pago), así que SmartScreen puede avisar al ejecutarlo.
+- El AppImage se compila en un trabajo aparte, sin acceso a la clave: el empaquetador descarga herramientas que no están
+  fijadas por suma. Solo se firma el resultado.
+- El instalador de Windows no está firmado con un certificado (de pago), así que SmartScreen puede avisar al ejecutarlo.
 - Si sospechas que la clave de firma se ha comprometido, usa el aviso privado de más abajo.
 
 ## Cómo avisar de un fallo

@@ -8,7 +8,7 @@ se acepte.
 - Para un fallo o una idea, abre antes una incidencia: así se evita trabajo que luego no encaja.
 - Un cambio en la fuente de vídeo (por ejemplo, un formato que cambió) cuenta como arreglo. Añadir una fuente nueva
   se habla primero en una incidencia.
-- Mado solo se prueba en Windows 11.
+- Mado se prueba en Windows 11 y, en Linux, en máquinas virtuales con Ubuntu y Fedora.
 
 ## Cómo preparar el entorno
 

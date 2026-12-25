@@ -68,8 +68,7 @@ avisa de que no garantiza haber desactivado todos los paquetes incompatibles con
 
 ### Linux
 
-Todavía no hay versión de Mado para Linux. Cuando la haya llevará `libmpv.so.2`, una biblioteca LGPL que se compila en este repositorio
-con la receta de [`deps/libmpv-linux`](deps/libmpv-linux/LEEME.md): mpv con `-Dgpl=false` y FFmpeg sin `--enable-gpl` ni
+El AppImage lleva `libmpv.so.2`, una biblioteca LGPL que se compila en este repositorio con la receta de [`deps/libmpv-linux`](deps/libmpv-linux/LEEME.md): mpv con `-Dgpl=false` y FFmpeg sin `--enable-gpl` ni
 `--enable-nonfree`. Dentro lleva:
 
 | Componente | Versión | Licencia |
@@ -86,7 +85,19 @@ La biblioteca se publica en la release
 [`deps-libmpv-linux-2026-12-25`](https://github.com/KristoVZEM/mado/releases/tag/deps-libmpv-linux-2026-12-25). Junto a ella, `fuentes.tar`
 lleva el código fuente exacto, con las sumas SHA-256 y los scripts de compilación.
 
+Para usar otra versión compatible, extrae el AppImage, cambia el archivo y abre Mado desde la carpeta extraída:
+
+```
+./Mado_X.Y.Z_amd64.AppImage --appimage-extract
+cp mi-libmpv.so.2 squashfs-root/usr/lib/Mado/lib/libmpv.so.2
+./squashfs-root/AppRun
+```
+
+El AppImage incluye además, sin cambios, las bibliotecas de Ubuntu 24.04 que necesita la ventana: WebKitGTK, GTK 3, GLib y GStreamer (LGPL),
+entre otras. La licencia de cada una está dentro, en `usr/share/doc/<paquete>/copyright`, y su código fuente, en
+<https://packages.ubuntu.com/source/noble/>.
+
 ### Desde el código fuente
 
-En Windows, sin instalador, se obtiene la misma DLL en local con `node scripts/descargar-libmpv.ts`,
+Sin instalador, se obtiene la misma biblioteca en local con `node scripts/descargar-libmpv.ts`,
 que comprueba su SHA-256 contra `deps/libmpv.json`.
