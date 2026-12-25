@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android",
+  "description": "Permisos de la ventana principal en Android",
+  "platforms": ["android"],
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "log:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://animeav1.com" },
+        { "url": "https://graphql.anilist.co" },
+        { "url": "https://api.themoviedb.org" },
+        { "url": "https://player.zilla-networks.com" },
+        { "url": "https://api.aniskip.com/v2/skip-times/*" }
+      ]
+    }
+  ]
+}

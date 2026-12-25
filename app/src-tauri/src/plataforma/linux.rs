@@ -1,12 +1,11 @@
-//! Linux: tamaño de la ventana, espacio en disco, gestor de archivos, rutas, límite de descriptores y llavero del sistema.
+//! Linux: tamaño de la ventana, gestor de archivos, límite de descriptores y llavero del sistema.
 
 use gtk::gdk::WindowState;
 use gtk::glib;
 use gtk::prelude::*;
 use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_NOW};
 use std::cell::{Cell, RefCell};
-use std::ffi::{CString, OsString};
-use std::os::unix::ffi::OsStrExt;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -148,18 +147,6 @@ pub(crate) fn preparar_libmpv() {
     log::warn!("[plataforma] el sistema no tiene libva: puede que el vídeo se descodifique por software");
 }
 
-pub(crate) fn espacio_libre(ruta: &Path) -> Option<u64> {
-    let ruta = CString::new(ruta.as_os_str().as_bytes()).ok()?;
-    let mut datos = std::mem::MaybeUninit::<libc::statvfs>::uninit();
-    // SAFETY: cadena C que vive hasta que vuelve la llamada y puntero de salida válido.
-    if unsafe { libc::statvfs(ruta.as_ptr(), datos.as_mut_ptr()) } != 0 {
-        return None;
-    }
-    // SAFETY: `statvfs` devolvió 0, así que rellenó la estructura.
-    let datos = unsafe { datos.assume_init() };
-    Some(datos.f_bavail.saturating_mul(datos.f_frsize))
-}
-
 /// Abre la carpeta en el gestor de archivos. La ruta sale siempre de la base o de Tauri, nunca de la ventana.
 pub(crate) fn abrir_carpeta(carpeta: &Path) -> Result<(), String> {
     if !carpeta.is_dir() {
@@ -206,12 +193,6 @@ fn cambios_de_entorno(
             Some((nombre, (!resto.is_empty()).then(|| resto.into())))
         })
         .collect()
-}
-
-/// Mismo texto para la misma carpeta: sin `/` final, salvo la raíz. `\` es un carácter normal y no se toca.
-pub(crate) fn normalizar_raiz(texto: &str) -> String {
-    let s = texto.trim_end_matches('/');
-    if s.is_empty() && texto.starts_with('/') { "/".into() } else { s.into() }
 }
 
 /// Explica los fallos del llavero que el usuario puede arreglar.
@@ -273,28 +254,12 @@ mod pruebas {
     }
 
     #[test]
-    fn una_ruta_que_no_existe_no_tiene_dato_de_espacio() {
-        assert_eq!(espacio_libre(Path::new("/no/existe/seguro")), None);
-    }
-
-    #[test]
     fn preparar_el_proceso_deja_el_limite_en_el_maximo() {
         preparar_proceso().unwrap();
         let mut limite = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
         // SAFETY: puntero a una estructura propia y válida.
         assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limite) }, 0);
         assert_eq!(limite.rlim_cur, limite.rlim_max);
-    }
-
-    #[test]
-    fn normalizar_la_raiz_quita_la_barra_final() {
-        assert_eq!(normalizar_raiz("/home/ana/Vídeos/Mado/"), "/home/ana/Vídeos/Mado");
-        assert_eq!(normalizar_raiz("/home/ana/Vídeos/Mado"), "/home/ana/Vídeos/Mado");
-        assert_eq!(normalizar_raiz("/datos///"), "/datos");
-        assert_eq!(normalizar_raiz("/"), "/");
-        assert_eq!(normalizar_raiz("//"), "/");
-        assert_eq!(normalizar_raiz(r"/datos/a\b"), r"/datos/a\b", "la barra invertida es parte del nombre");
-        assert_eq!(normalizar_raiz(""), "");
     }
 
     #[test]

@@ -16,21 +16,25 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = [] }
 tauri-plugin-http = "2"
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri-plugin-dialog = "2"
-tauri-plugin-notification = "2"
 tauri-plugin-log = "2"
 log = "0.4"
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+
+# Lo que solo existe en escritorio.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-updater = "2"
 libloading = "0.9"
-tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 
 # `keyring` sin una característica del sistema compila igual, pero usa un almacén simulado que pierde el token: cada
 # sistema lleva la suya.
@@ -39,11 +43,13 @@ raw-window-handle = "0.6"
 keyring = { version = "3", features = ["windows-native"] }
 windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 # La misma que usa `keyring` por dentro: hace falta para crear el llavero predeterminado, que él no crea.
 dbus-secret-service = { version = "4", features = ["crypto-rust"] }
-libc = "0.2"
 # La misma versión que usa Tauri por dentro: el vídeo va en su ventana.
 gtk = "0.19"
 
