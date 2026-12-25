@@ -351,7 +351,7 @@ export const leerCuenta = () => invoke<Cuenta | null>('leer_cuenta');
 export const borrarCuenta = () => invoke<void>('borrar_cuenta');
 export const marcarSincronizada = () => invoke<void>('marcar_sincronizada');
 
-/** El token vive en el Administrador de credenciales de Windows; la interfaz solo lo pide al sincronizar. */
+/** El token vive en el llavero del sistema (en Windows, el Administrador de credenciales); la interfaz solo lo pide al sincronizar. */
 export const guardarTokenAnilist = (token: string) => invoke<void>('guardar_token_anilist', { token });
 export const leerTokenAnilist = () => invoke<string | null>('leer_token_anilist');
 export const borrarTokenAnilist = () => invoke<void>('borrar_token_anilist');

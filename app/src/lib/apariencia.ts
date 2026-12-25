@@ -1,6 +1,6 @@
 import { numeroDeAjuste } from './ajustes.ts';
 
-/** `tema`: lo que elige el usuario. `sistema` sigue al de Windows. */
+/** `tema`: lo que elige el usuario. `sistema` sigue al del sistema. */
 export type TemaElegido = 'sistema' | 'claro' | 'oscuro';
 export type TemaAplicado = 'claro' | 'oscuro';
 
@@ -28,7 +28,7 @@ export function valorDeTema(tema: TemaElegido): string {
   return String(TEMAS.findIndex((t) => t.id === tema));
 }
 
-/** El tema que se pinta de verdad: con `sistema`, el que diga Windows. */
+/** El tema que se pinta de verdad: con `sistema`, el que diga el sistema. */
 export function temaAplicado(elegido: TemaElegido, sistemaClaro: boolean): TemaAplicado {
   if (elegido === 'sistema') return sistemaClaro ? 'claro' : 'oscuro';
   return elegido;

@@ -12,6 +12,7 @@
     sync,
     urlDeAutorizacion,
   } from '../lib/sync.svelte.ts';
+  import { sistema } from '../lib/sistema.ts';
 
   let clientId = $state('');
   let token = $state('');
@@ -85,7 +86,7 @@
           <code>https://anilist.co/api/v2/oauth/pin</code> y escribe aquí su Client ID.
         </li>
         <li>Copia el enlace, ábrelo en tu navegador y autoriza. AniList te mostrará un token.</li>
-        <li>Pega el token y pulsa Conectar. Se guarda en el almacén de credenciales de Windows.</li>
+        <li>Pega el token y pulsa Conectar. Se guarda en {sistema.llavero}.</li>
       </ol>
     </details>
   </FilaAjuste>

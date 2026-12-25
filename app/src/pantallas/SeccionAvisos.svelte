@@ -7,6 +7,7 @@
   import { guardarAjuste, leerAjuste } from '../lib/datos.ts';
   import { avisosActivos, enviarAviso } from '../lib/avisosApp.ts';
   import { ALCANCES_AVISOS, INTERVALOS_AVISOS, alcanceAvisosDe, intervaloAvisosDe } from '../lib/avisosAjustes.ts';
+  import { sistema } from '../lib/sistema.ts';
 
   let activo = $state(true);
   let intervalo = $state(intervaloAvisosDe(null));
@@ -25,7 +26,7 @@
     inicio = await inicioPuesto().catch(() => false);
   });
 
-  // Seguir en la bandeja al cerrar. Al desactivarlo se quita también el inicio con Windows, que arranca oculto
+  // Seguir en la bandeja al cerrar. Al desactivarlo se quita también el inicio con la sesión, que arranca oculto
   // y sin icono no habría forma de llegar a la ventana.
   async function cambiarBandeja(nuevo: boolean) {
     bandeja = nuevo;
@@ -52,7 +53,7 @@
       console.error(e);
       inicio = !nuevo;
       falloAviso = true;
-      mensaje = 'No se pudo cambiar el inicio con Windows.';
+      mensaje = `No se pudo cambiar el inicio ${sistema.conLaSesion}.`;
     }
   }
 
@@ -94,7 +95,7 @@
     } catch (e) {
       console.error(e instanceof Error ? e.message : e);
       falloAviso = true;
-      mensaje = 'No se pudo enviar el aviso. Revisa que las notificaciones de Windows estén activadas para Mado.';
+      mensaje = `No se pudo enviar el aviso. Revisa que las notificaciones ${sistema.de} estén activadas para Mado.`;
     }
   }
 </script>
@@ -120,17 +121,17 @@
 <FilaAjuste
   id="bandeja"
   titulo="Seguir en la bandeja al cerrar"
-  ayuda="Al cerrar la ventana, la app se queda junto al reloj y sigue avisando. Para salir de verdad: clic derecho en su icono y «Salir»."
+  ayuda="Al cerrar la ventana, la app se queda junto al reloj y sigue avisando. Para salir de verdad: clic derecho en su icono y «Salir».{sistema.bandeja}"
 >
   <input id="bandeja" type="checkbox" checked={bandeja} onchange={(e) => cambiarBandeja(e.currentTarget.checked)} />
 </FilaAjuste>
 
 <FilaAjuste
-  id="inicio-windows"
-  titulo="Abrir al iniciar Windows"
+  id="inicio-sesion"
+  titulo={sistema.abrirAlIniciar}
   ayuda={bandeja ? 'Arranca sin ventana, directamente en la bandeja.' : 'Necesita «Seguir en la bandeja al cerrar».'}
 >
-  <input id="inicio-windows" type="checkbox" checked={inicio} disabled={!bandeja} onchange={(e) => cambiarInicio(e.currentTarget.checked)} />
+  <input id="inicio-sesion" type="checkbox" checked={inicio} disabled={!bandeja} onchange={(e) => cambiarInicio(e.currentTarget.checked)} />
 </FilaAjuste>
 
 <div class="prueba">
