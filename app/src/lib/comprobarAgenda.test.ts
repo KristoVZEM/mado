@@ -85,7 +85,7 @@ test('cancelada a media comprobación (salir de la pantalla): guarda lo ya sabid
   assert.deepEqual(avisadas, []);
 });
 
-for (const error of [new SinRed(), new SinConexion(), new Desafio()]) {
+for (const error of [new SinConexion(), new Desafio()]) {
   test(`${error.name}: se para al momento, sin recordar nada falso`, async () => {
     const { resolver, buscados } = conFallos({ Nada: error });
     const { d, guardadas, avisadas } = deps({ resolver });
@@ -102,6 +102,14 @@ test('una serie rota (FuenteCambio) no bloquea a las siguientes, y no se recuerd
   assert.equal(await comprobarAgenda(obras('Una', 'Rota', 'Otra'), DIA, d), 'incompleta');
   assert.deepEqual(guardadas, [[1, null], [3, null]]);
   assert.deepEqual(avisadas, [1, 3]);
+});
+
+test('un 5xx en una obra (SinRed) la salta y sigue con las siguientes', async () => {
+  const { resolver } = conFallos({ Rota: new SinRed() });
+  const { d, guardadas, avisadas } = deps({ resolver });
+  assert.equal(await comprobarAgenda(obras('Una', 'Rota', 'Otra', 'Más'), DIA, d), 'incompleta');
+  assert.deepEqual(guardadas, [[1, null], [3, null], [4, null]]);
+  assert.deepEqual(avisadas, [1, 3, 4]);
 });
 
 test('tres fallos seguidos: se para', async () => {

@@ -1,4 +1,4 @@
-import { Desafio, SinRed } from '../../../core/src/errors.ts';
+import { Desafio, SinConexion } from '../../../core/src/errors.ts';
 import type { ResultadoBusqueda } from '../../../core/src/index.ts';
 import type { EntradaEmision, SerieFuente } from './datos.ts';
 import { porComprobar } from './emision.ts';
@@ -7,7 +7,7 @@ import { aObraAResolver, resolverObra, type DepsResolver } from './resolverObra.
 /** Páginas de 20 que se piden como mucho del catálogo de emisión (medido el 2026-12-20: 3 páginas, 42 series). */
 const MAX_PAGINAS_CATALOGO = 10;
 const POR_PAGINA = 20;
-/** Fallos seguidos (que no sean de red ni desafío) a partir de los cuales se deja de insistir. */
+/** Fallos seguidos (que no sean falta de conexión ni desafío) a partir de los cuales se deja de insistir. */
 const MAX_FALLOS_SEGUIDOS = 3;
 
 export interface DepsComprobar {
@@ -42,8 +42,8 @@ const nombre = (e: unknown) => (e instanceof Error ? e.name : typeof e);
 /**
  * Comprueba en animeav1, de una en una, las obras de la agenda sin vínculo ni comprobación vigente: primero el día
  * `primero`. Cada resultado se guarda y se avisa al momento. Un fallo no se recuerda: no significa que animeav1 no la
- * tenga. Sin red o con desafío se para; otro fallo (p. ej. una serie que da 404) salta esa obra, y con
- * `MAX_FALLOS_SEGUIDOS` seguidos se para. Nunca lanza.
+ * tenga. Sin conexión (no llegó respuesta HTTP) o con desafío se para; otro fallo (p. ej. una serie que da 404 o 500)
+ * salta esa obra, para que no bloquee a las que van detrás, y con `MAX_FALLOS_SEGUIDOS` seguidos se para. Nunca lanza.
  */
 export async function comprobarAgenda(
   entradas: readonly EntradaEmision[],
@@ -68,7 +68,7 @@ export async function comprobarAgenda(
       serie = r.tipo === 'serie' ? { aid: r.aid, slug: r.slug, titulo: r.titulo } : null;
     } catch (err) {
       console.error('comprobar agenda', nombre(err));
-      if (err instanceof SinRed || err instanceof Desafio || ++fallosSeguidos >= MAX_FALLOS_SEGUIDOS) return 'incompleta';
+      if (err instanceof SinConexion || err instanceof Desafio || ++fallosSeguidos >= MAX_FALLOS_SEGUIDOS) return 'incompleta';
       fin = 'incompleta';
       continue;
     }
