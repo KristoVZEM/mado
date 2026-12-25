@@ -115,3 +115,11 @@ test('si animeav1 no tiene nada nuevo, decide AniList como antes; y nada si tamp
 test('una serie terminada nunca es «Nuevo», aunque animeav1 tenga más', () => {
   assert.equal(etiquetaNuevo(res(1, null, { estado: 'FINISHED', episodios: 12, disponible: 12 }), 3), undefined);
 });
+
+test('un número viejo de animeav1 no rebaja el de AniList: gana el mayor y, si empatan, animeav1', () => {
+  const vieja = res(1, null, { estado: 'RELEASING', siguienteEp: 13, disponible: 9 });
+  assert.deepEqual(nuevoDe(vieja, 5), { numero: 12, fuente: 'anilist' });
+  assert.equal(etiquetaNuevo(vieja, 5), 'Nuevo · Ep. 12 emitido');
+  assert.deepEqual(nuevoDe(res(1, null, { estado: 'RELEASING', siguienteEp: 10, disponible: 9 }), 5), { numero: 9, fuente: 'animeav1' });
+  assert.equal(nuevoDe(vieja, 12), null);
+});

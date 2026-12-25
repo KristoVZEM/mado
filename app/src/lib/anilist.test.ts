@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { esDudoso, hayNuevo, necesitaRefresco, textoProximo, ultimoEmitido } from './anilist.ts';
+import { esDudoso,necesitaRefresco, textoProximo, ultimoEmitido } from './anilist.ts';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 
@@ -10,14 +10,6 @@ test('ultimoEmitido: en emisión es el siguiente menos uno; terminada, el total'
   assert.equal(ultimoEmitido({ siguienteEp: 1, episodios: null, estado: 'RELEASING' }), 0);
   assert.equal(ultimoEmitido({ siguienteEp: null, episodios: null, estado: 'NOT_YET_RELEASED' }), null);
   assert.equal(ultimoEmitido({ siguienteEp: null, episodios: 12, estado: 'RELEASING' }), null);
-});
-
-test('hayNuevo exige un emitido mayor que lo visto', () => {
-  assert.equal(hayNuevo(7, 5), true);
-  assert.equal(hayNuevo(7, 7), false);
-  assert.equal(hayNuevo(7, null), true);
-  assert.equal(hayNuevo(0, null), false);
-  assert.equal(hayNuevo(null, 3), false);
 });
 
 test('textoProximo: hoy, mañana o el día de la semana, con la hora local', () => {

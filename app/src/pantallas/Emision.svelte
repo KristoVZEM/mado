@@ -75,6 +75,8 @@
   let ultimos = $state(new Map<number, number | null>());
   /** Cómo sigues cada una, para las que se encuentran en animeav1 durante la sesión. */
   let estados = new Map<number, number | null>();
+  /** La lectura de la biblioteca que rellena los dos mapas; si falla, se resuelve igual. */
+  let bibliotecaLeida: Promise<void> = Promise.resolve();
   /** Pósteres que no cargaron: solo entonces se ve la letra de respaldo (si no, se transparentaría al pasar el ratón). */
   let fallidas = $state<number[]>([]);
 
@@ -106,7 +108,7 @@
       cargando = false;
       return;
     }
-    void listarBiblioteca()
+    bibliotecaLeida = listarBiblioteca()
       .then((b) => {
         const mias = entradasDe(b, 'todos');
         ultimos = new Map(mias.map((x) => [x.aid, x.ultimoEpisodio]));
@@ -149,6 +151,8 @@
     if (comprobando) return;
     comprobando = true;
     try {
+      // Sin los estados, una serie que sigues y se resuelve ahora saldría sin «Sigues» hasta volver a abrir.
+      await bibliotecaLeida;
       const fin = await comprobarAgenda(entradas, dias[diaSel]!, {
         catalogoEmision: () => catalogoDeEmision((n) => fuentesFondo.catalogo({ estado: 'emision', pagina: n })),
         resolver: (previos) => depsResolver('baja', previos),

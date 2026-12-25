@@ -11,11 +11,6 @@ export function ultimoEmitido(m: { siguienteEp: number | null; episodios: number
   return null;
 }
 
-/** `true` si ya salió algún episodio que no has visto. */
-export function hayNuevo(emitido: number | null, ultimoVisto: number | null): boolean {
-  return emitido !== null && emitido > 0 && emitido > (ultimoVisto ?? 0);
-}
-
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 /** «Ep. 5 hoy a las 18:30», «mañana» o «el sábado»; `null` si falta el episodio o la hora, o si animeav1 ya lo tiene. */

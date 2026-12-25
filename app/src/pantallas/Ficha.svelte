@@ -196,7 +196,7 @@
   const numeros = $derived(ficha ? ficha.episodes.map((e) => e.number).sort((a, b) => a - b) : []);
   /** «Próximo» según AniList, salvo que la lista de animeav1 ya tenga ese número. */
   const proximo = $derived(
-    media ? textoProximo(media.siguienteEp, media.siguienteEn, Date.now() / 1000, numeros.length ? Math.max(...numeros) : null) : null,
+    media ? textoProximo(media.siguienteEp, media.siguienteEn, Date.now() / 1000, numeros.at(-1) ?? null) : null,
   );
   /** Año, nota, formato y estado, como chips bajo el título. */
   const chips = $derived(

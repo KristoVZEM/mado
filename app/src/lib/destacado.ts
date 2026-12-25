@@ -1,5 +1,5 @@
 import type { MediaAnilist } from '../../../core/src/index.ts';
-import { hayNuevo, ultimoEmitido } from './anilist.ts';
+import { ultimoEmitido } from './anilist.ts';
 import type { EntradaBiblioteca, EntradaContinuar, ResumenSerie } from './datos.ts';
 
 export interface Destacado {
@@ -55,18 +55,20 @@ export function elegirDestacado(
 }
 
 /**
- * Episodio nuevo sin ver: si animeav1 ya tiene uno mayor que el último visto, ese (es lo que se puede ver, con su
- * numeración); si no, el último emitido según AniList, como antes. `null` si no hay.
+ * Episodio nuevo sin ver: el mayor entre el disponible en animeav1 y el último emitido según AniList, solo si supera
+ * al último visto; si empatan, el de animeav1 (es lo que se puede ver, con su numeración). No basta con preferir
+ * animeav1: su número guardado puede tener semanas y rebajaría uno más reciente de AniList. `null` si no hay.
  */
 export function nuevoDe(
   resumen: ResumenSerie | undefined,
   ultimoVisto: number | null,
 ): { numero: number; fuente: 'animeav1' | 'anilist' } | null {
   if (!resumen) return null;
-  const disponible = resumen.disponible ?? null;
-  if (disponible !== null && disponible > (ultimoVisto ?? 0)) return { numero: disponible, fuente: 'animeav1' };
-  const emitido = ultimoEmitido(resumen);
-  return hayNuevo(emitido, ultimoVisto) ? { numero: emitido!, fuente: 'anilist' } : null;
+  const disponible = resumen.disponible ?? 0;
+  const emitido = ultimoEmitido(resumen) ?? 0;
+  const numero = Math.max(disponible, emitido);
+  if (numero <= (ultimoVisto ?? 0)) return null;
+  return { numero, fuente: disponible >= emitido ? 'animeav1' : 'anilist' };
 }
 
 /** Hay un episodio sin ver y la serie sigue en emisión: una serie terminada con episodios pendientes no es «nuevo». */
