@@ -5,6 +5,7 @@ mod descargas;
 mod token;
 mod migracion;
 mod mpv;
+mod plataforma;
 #[cfg(test)]
 mod pruebas_comunes;
 
@@ -83,16 +84,12 @@ async fn resolve_webview(
     result.ok_or_else(|| "sin captura válida (timeout)".to_string())
 }
 
-/// Abre en el Explorador la carpeta donde se escriben los registros (la crea si aún no existe).
+/// Abre en el gestor de archivos la carpeta donde se escriben los registros (la crea si aún no existe).
 #[tauri::command]
 fn abrir_registros(app: AppHandle) -> Result<(), String> {
     let carpeta = app.path().app_log_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&carpeta).map_err(|e| format!("no se pudo crear la carpeta de registros: {}", e.kind()))?;
-    std::process::Command::new("explorer")
-        .arg(&carpeta)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("no se pudo abrir la carpeta de registros: {}", e.kind()))
+    plataforma::abrir_carpeta(&carpeta)
 }
 
 /// Antes de que Tauri abra la ventana (que bloquea su carpeta de datos): pasa los datos de la app desde su nombre
@@ -108,7 +105,9 @@ fn migrar_nombre_anterior() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    migrar_nombre_anterior();
+    if plataforma::HUBO_NOMBRE_ANTERIOR {
+        migrar_nombre_anterior();
+    }
     tauri::Builder::default()
         .manage(mpv::EstadoMpv::default())
         // Una sola instancia (debe registrarse el primero): abrir la app otra vez trae al frente la que ya
@@ -146,6 +145,9 @@ pub fn run() {
         // instalación las pide la interfaz (nunca durante una reproducción) y la firma se verifica antes de instalar.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            if let Err(e) = plataforma::preparar_proceso() {
+                log::warn!("[plataforma] límite de archivos abiertos: {e}");
+            }
             // La base vive en el directorio de datos locales de la app (no Roaming). Si no se puede
             // abrir (p. ej. es de una versión más nueva), la app arranca igual y cada comando de
             // datos devuelve ese motivo: los datos nunca impiden ver un episodio.
@@ -160,8 +162,10 @@ pub fn run() {
             if let Err(motivo) = &conexion {
                 log::error!("[datos] no disponible: {motivo}");
             }
-            for aviso in migracion::migrar_credenciales(&migracion::AlmacenReal) {
-                log::warn!("[migracion] credenciales: {aviso}");
+            if plataforma::HUBO_NOMBRE_ANTERIOR {
+                for aviso in migracion::migrar_credenciales(&migracion::AlmacenReal) {
+                    log::warn!("[migracion] credenciales: {aviso}");
+                }
             }
             app.manage(datos::comandos::Datos(Mutex::new(conexion)));
             app.manage(descargas::servicio::arrancar(app.handle().clone()));

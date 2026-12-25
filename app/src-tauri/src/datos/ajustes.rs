@@ -241,15 +241,16 @@ pub fn reaplicar_locales(conn: &Connection, locales: &[(&'static str, Option<Str
 mod pruebas {
     use super::*;
     use crate::datos::abrir_en_memoria;
+    use crate::pruebas_comunes::{OTRA_RAIZ, RAIZ};
 
     #[test]
     fn la_ventana_no_puede_escribir_las_claves_de_descargas() {
         let conn = abrir_en_memoria().unwrap();
-        assert!(guardar(&conn, "descargas_carpeta", "C:\\Windows").is_err());
+        assert!(guardar(&conn, "descargas_carpeta", RAIZ).is_err());
         assert!(guardar(&conn, "descargas_pausadas", "1").is_err());
-        guardar_interna(&conn, "descargas_carpeta", "C:\\Videos\\Mado").unwrap();
+        guardar_interna(&conn, "descargas_carpeta", RAIZ).unwrap();
         guardar_interna(&conn, "descargas_pausadas", "1").unwrap();
-        assert_eq!(leer(&conn, "descargas_carpeta").unwrap().as_deref(), Some("C:\\Videos\\Mado"));
+        assert_eq!(leer(&conn, "descargas_carpeta").unwrap().as_deref(), Some(RAIZ));
         assert_eq!(leer(&conn, "descargas_pausadas").unwrap().as_deref(), Some("1"));
     }
 
@@ -370,7 +371,7 @@ mod pruebas {
         // Esta máquina no tenía ni carpeta ni pausa; la copia restaurada trae las dos.
         let conn = base_de_ajustes();
         let locales = leer_locales(&conn).unwrap();
-        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, r"D:/Anime").unwrap();
+        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, RAIZ).unwrap();
         guardar_interna(&conn, CLAVE_DESCARGAS_PAUSADAS, "1").unwrap();
         conn.execute("INSERT INTO ajustes VALUES ('tema', 'oscuro')", []).unwrap();
         reaplicar_locales(&conn, &locales).unwrap();
@@ -382,12 +383,12 @@ mod pruebas {
     #[test]
     fn restaurar_conserva_el_valor_local_aunque_la_copia_traiga_otro() {
         let conn = base_de_ajustes();
-        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, r"E:/A").unwrap();
+        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, OTRA_RAIZ).unwrap();
         let locales = leer_locales(&conn).unwrap();
-        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, r"D:/B").unwrap();
+        guardar_interna(&conn, CLAVE_CARPETA_DESCARGAS, RAIZ).unwrap();
         guardar_interna(&conn, CLAVE_DESCARGAS_PAUSADAS, "1").unwrap();
         reaplicar_locales(&conn, &locales).unwrap();
-        assert_eq!(leer(&conn, CLAVE_CARPETA_DESCARGAS).unwrap(), Some(r"E:/A".to_string()));
+        assert_eq!(leer(&conn, CLAVE_CARPETA_DESCARGAS).unwrap(), Some(OTRA_RAIZ.to_string()));
         assert_eq!(leer(&conn, CLAVE_DESCARGAS_PAUSADAS).unwrap(), None);
     }
 
@@ -395,16 +396,21 @@ mod pruebas {
     fn la_carpeta_de_respaldos_es_una_ruta_absoluta_o_vacia() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("CREATE TABLE ajustes (clave TEXT PRIMARY KEY, valor TEXT NOT NULL);").unwrap();
-        for buena in ["", r"C:\Copias", "D:/Mis copias/ukiku", r"\\servidor\recurso\copias"] {
+        let buenas = if cfg!(windows) {
+            ["", r"C:\Copias", "D:/Mis copias/ukiku", r"\\servidor\recurso\copias"]
+        } else {
+            ["", "/copias", "/mnt/Mis copias/ukiku", "/run/media/ana/disco/copias"]
+        };
+        for buena in buenas {
             assert!(guardar(&conn, "carpeta_respaldos", buena).is_ok(), "acepta {buena:?}");
         }
-        let larga = format!(r"C:\{}", "a".repeat(1100));
-        let con_salto = "C:\\a\nb";
-        let con_nul = "C:\\a\0b";
-        for mala in ["copias", r"..\copias", con_salto, con_nul, larga.as_str()] {
+        let larga = format!("{RAIZ}{}", "a".repeat(1100));
+        let con_salto = format!("{RAIZ}\nb");
+        let con_nul = format!("{RAIZ}\0b");
+        for mala in ["copias", "../copias", con_salto.as_str(), con_nul.as_str(), larga.as_str()] {
             assert!(guardar(&conn, "carpeta_respaldos", mala).is_err(), "rechaza {mala:?}");
         }
-        assert_eq!(leer(&conn, "carpeta_respaldos").unwrap(), Some(r"\\servidor\recurso\copias".to_string()));
+        assert_eq!(leer(&conn, "carpeta_respaldos").unwrap(), Some(buenas[3].to_string()));
     }
 
     #[test]

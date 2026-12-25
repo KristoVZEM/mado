@@ -92,7 +92,7 @@ pub fn buscar(dir_exe: &Path) -> Option<PathBuf> {
 }
 
 /// `MPV_MAKE_VERSION(major, minor)` = `major << 16 | minor`. Mado está escrito contra la API 2.x.
-pub fn comprobar_version(version: u64) -> Result<(), String> {
+pub fn comprobar_version(version: c_ulong) -> Result<(), String> {
     let (mayor, menor) = (version >> 16, version & 0xffff);
     if mayor == 2 {
         Ok(())
@@ -114,7 +114,7 @@ impl Libmpv {
         }
         let version: FnVersion = simbolo!(FnVersion, "mpv_client_api_version");
         // SAFETY: sin argumentos ni estado.
-        comprobar_version(u64::from(unsafe { version() }))?;
+        comprobar_version(unsafe { version() })?;
         let crear: FnCrear = simbolo!(FnCrear, "mpv_create");
         let opcion: FnTexto = simbolo!(FnTexto, "mpv_set_option_string");
         let iniciar: FnIniciar = simbolo!(FnIniciar, "mpv_initialize");

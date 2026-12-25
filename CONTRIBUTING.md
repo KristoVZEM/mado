@@ -29,4 +29,4 @@ Los requisitos y los comandos están en el [README](README.md#compilar-y-probar)
 
 - Los identificadores, comentarios y mensajes de la interfaz están en español, y se mantiene así por decisión del
   proyecto. Los tipos y términos propios de las API externas (`Playable`, `episodes`) conservan su nombre.
-- Los secretos (tokens, claves) nunca entran en el repositorio: viven en el Administrador de credenciales de Windows.
+- Los secretos (tokens, claves) nunca entran en el repositorio: viven en el almacén de credenciales del sistema.

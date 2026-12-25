@@ -2,12 +2,13 @@
 //! cuando la hay) o leen la base. Las rutas salen siempre de la base o del ajuste, nunca de la ventana.
 
 use super::Idioma;
-use super::disco::{abrir_en_explorador, espacio_libre, raiz_accesible};
+use super::disco::raiz_accesible;
 use super::nombres::ruta_en_raiz;
 use super::servicio::{self, Descargas, Orden, Resolucion};
 use crate::datos::comandos::Datos;
 use crate::datos::descargas::{self as filas, FilaDescarga};
 use crate::datos::ajustes;
+use crate::plataforma::{abrir_carpeta, espacio_libre, normalizar_raiz};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -217,7 +218,7 @@ pub async fn elegir_carpeta_descargas(
     if texto.is_empty() || !ajustes::carpeta_valida(texto) {
         return Err("la carpeta elegida no es válida".into());
     }
-    let normalizada = servicio::normalizar_raiz(texto);
+    let normalizada = normalizar_raiz(texto);
     servicio::con_base(&app, |c| ajustes::guardar_interna(c, ajustes::CLAVE_CARPETA_DESCARGAS, &normalizada))?;
     enviar(&servicio, Orden::CarpetaCambiada)?;
     Ok(Some(carpeta_ui(PathBuf::from(normalizada)).await))
@@ -246,7 +247,7 @@ pub async fn abrir_carpeta_descargas(
             archivo.parent().map(Path::to_path_buf).ok_or("ruta de descarga no válida")?
         }
     };
-    tokio::task::spawn_blocking(move || abrir_en_explorador(&carpeta))
+    tokio::task::spawn_blocking(move || abrir_carpeta(&carpeta))
         .await
         .map_err(|_| "no se pudo abrir la carpeta".to_string())?
 }

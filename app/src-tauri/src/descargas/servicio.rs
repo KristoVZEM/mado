@@ -9,7 +9,7 @@
 
 use super::Idioma;
 use super::destino::{DestinoReal, Servidor, validar_resuelta};
-use super::disco::{MIN_LIBRE, espacio_libre, raiz_accesible};
+use super::disco::{MIN_LIBRE, raiz_accesible};
 use super::m3u8::huella;
 use super::motor::{Control, Motor, terminar};
 use super::nombres::{elegir_carpeta, nombre_archivo, ruta_en_raiz, ruta_parcial};
@@ -18,6 +18,7 @@ use super::sonda::Sonda;
 use crate::datos::comandos::Datos;
 use crate::datos::descargas::{self as filas, FilaDescarga, NuevaDescarga};
 use crate::datos::{Resultado, ajustes};
+use crate::plataforma::{espacio_libre, normalizar_raiz};
 use rusqlite::Connection;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -193,21 +194,6 @@ pub fn raiz_actual(app: &AppHandle) -> Result<PathBuf, String> {
 // ---------------------------------------------------------------------------------------------------------------
 // Piezas puras
 // ---------------------------------------------------------------------------------------------------------------
-
-/// Mismo texto para la misma carpeta: `/` pasa a `\` y sin separador final, salvo la raíz de una unidad (`C:\`).
-/// Las rutas literales (`\\?\…`) no cambian sus `/`, que ahí son parte del nombre.
-pub(crate) fn normalizar_raiz(texto: &str) -> String {
-    let mut s = if texto.starts_with(r"\\?\") { texto.to_string() } else { texto.replace('/', "\\") };
-    while s.ends_with('\\') && !es_raiz_de_unidad(&s) {
-        s.pop();
-    }
-    s
-}
-
-fn es_raiz_de_unidad(s: &str) -> bool {
-    let b = s.strip_prefix(r"\\?\").unwrap_or(s).as_bytes();
-    b.len() == 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\'
-}
 
 /// El valor del ajuste, revalidado al leerlo (absoluta, sin controles, ≤ 1024) y normalizado. `None` si no sirve.
 pub(crate) fn raiz_de_ajuste(valor: &str) -> Option<String> {
@@ -1466,6 +1452,7 @@ pub(crate) fn validar_numeros(numeros: Vec<f64>) -> Result<Vec<f64>, String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::pruebas_comunes::RAIZ;
 
     #[test]
     fn la_carpeta_no_choca_con_otras_series_ni_con_carpetas_ajenas() {
@@ -1487,28 +1474,15 @@ mod pruebas {
     }
 
     #[test]
-    fn la_raiz_se_guarda_siempre_con_el_mismo_texto() {
-        assert_eq!(normalizar_raiz(r"C:\Videos\Mado\"), r"C:\Videos\Mado");
-        assert_eq!(normalizar_raiz(r"C:\Videos\Mado"), r"C:\Videos\Mado");
-        assert_eq!(normalizar_raiz(r"C:\Videos\Mado\\\"), r"C:\Videos\Mado");
-        assert_eq!(normalizar_raiz("C:/Videos/Mado/"), r"C:\Videos\Mado");
-        assert_eq!(normalizar_raiz(r"C:\"), r"C:\", "la raíz de una unidad conserva su separador");
-        assert_eq!(normalizar_raiz(r"C:\\"), r"C:\");
-        assert_eq!(normalizar_raiz("d:/"), r"d:\");
-        assert_eq!(normalizar_raiz(r"\\nas\anime\"), r"\\nas\anime");
-        assert_eq!(normalizar_raiz(r"\\?\C:\"), r"\\?\C:\");
-        assert_eq!(normalizar_raiz(r"\\?\C:\Mado\"), r"\\?\C:\Mado");
-    }
-
-    #[test]
     fn el_ajuste_de_carpeta_se_revalida_al_leerlo() {
-        assert_eq!(raiz_de_ajuste(r"C:\Videos\Anime\").as_deref(), Some(r"C:\Videos\Anime"));
+        assert_eq!(raiz_de_ajuste(&format!("{RAIZ}/")).as_deref(), Some(RAIZ));
+        #[cfg(windows)]
         assert_eq!(raiz_de_ajuste(r"\\nas\anime").as_deref(), Some(r"\\nas\anime"));
         assert_eq!(raiz_de_ajuste(""), None);
         assert_eq!(raiz_de_ajuste("relativa"), None);
         assert_eq!(raiz_de_ajuste("C:"), None, "sin separador no es absoluta");
-        assert_eq!(raiz_de_ajuste("C:\\a\u{7}b"), None);
-        assert_eq!(raiz_de_ajuste(&format!("C:\\{}", "x".repeat(1100))), None);
+        assert_eq!(raiz_de_ajuste(&format!("{RAIZ}\u{7}b")), None);
+        assert_eq!(raiz_de_ajuste(&format!("{RAIZ}{}", "x".repeat(1100))), None);
     }
 
     #[test]

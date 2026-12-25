@@ -268,6 +268,7 @@ impl TopeRegistro {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pruebas_comunes::RAIZ;
     use serde_json::json;
 
     #[test]
@@ -360,18 +361,22 @@ mod tests {
 
     #[test]
     fn carga_local_solo_mp4_absoluto_y_con_inicio() {
-        let ruta = "C:\\Videos\\Mado\\Frieren, la maga\\Frieren, la maga - 03.mp4";
-        let c = validar_carga_local(Path::new(ruta), Some(90.0)).unwrap();
-        assert_eq!(c.argumentos, vec![ruta, "replace", "-1", "start=90"]);
+        let raiz = Path::new(RAIZ);
+        let ruta = raiz.join("Frieren, la maga").join("Frieren, la maga - 03.mp4");
+        let texto = ruta.to_str().unwrap();
+        let c = validar_carga_local(&ruta, Some(90.0)).unwrap();
+        assert_eq!(c.argumentos, vec![texto, "replace", "-1", "start=90"]);
         assert_eq!((c.user_agent.as_str(), c.cabeceras.as_str()), ("", ""));
-        assert_eq!(validar_carga_local(Path::new(ruta), None).unwrap().argumentos, vec![ruta]);
-        assert_eq!(validar_carga_local(Path::new(ruta), Some(0.0)).unwrap().argumentos, vec![ruta]);
+        assert_eq!(validar_carga_local(&ruta, None).unwrap().argumentos, vec![texto]);
+        assert_eq!(validar_carga_local(&ruta, Some(0.0)).unwrap().argumentos, vec![texto]);
+        #[cfg(windows)]
         assert!(validar_carga_local(Path::new("\\\\nas\\anime\\X\\X - 01.MP4"), None).is_ok());
+        assert!(validar_carga_local(&raiz.join("X - 01.MP4"), None).is_ok());
         assert!(validar_carga_local(Path::new("relativa.mp4"), None).is_err());
-        assert!(validar_carga_local(Path::new("C:\\x\\y.exe"), None).is_err());
-        assert!(validar_carga_local(Path::new("C:\\x\\y.mp4"), Some(-1.0)).is_err());
-        assert!(validar_carga_local(Path::new("C:\\x\\y.mp4"), Some(f64::NAN)).is_err());
-        assert!(validar_carga_local(Path::new("C:\\x\\a\nb.mp4"), None).is_err());
+        assert!(validar_carga_local(&raiz.join("y.exe"), None).is_err());
+        assert!(validar_carga_local(&raiz.join("y.mp4"), Some(-1.0)).is_err());
+        assert!(validar_carga_local(&raiz.join("y.mp4"), Some(f64::NAN)).is_err());
+        assert!(validar_carga_local(&raiz.join("a\nb.mp4"), None).is_err());
     }
 
     #[test]

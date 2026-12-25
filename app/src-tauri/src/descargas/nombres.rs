@@ -39,10 +39,11 @@ pub fn sanear(texto: &str) -> String {
     s
 }
 
-/// Un componente que Windows no reinterpreta: sin `:` (flujos alternativos de NTFS, unidades) ni punto o espacio final
-/// (Windows los quita al abrir, y el nombre en disco dejaría de coincidir con el de la fila).
+/// Un componente que Windows no reinterpreta: sin `\` ni `:` (separador, flujos alternativos de NTFS, unidades) ni
+/// punto o espacio final (Windows los quita al abrir, y el nombre en disco dejaría de coincidir con el de la fila). Se
+/// exige en todos los sistemas: así una carpeta de descargas sirve igual en un disco compartido.
 fn sin_trampas_de_windows(s: &str) -> bool {
-    !s.contains(':') && !s.ends_with(['.', ' '])
+    !s.contains([':', '\\']) && !s.ends_with(['.', ' '])
 }
 
 /// `3.0` → `03`, `100.0` → `100`, `12.5` → `12.5`, `12.1` → `12.1`. Nunca se rellena a 3 cifras: así no se mezclan
@@ -110,6 +111,7 @@ pub fn ruta_parcial(final_: &Path) -> PathBuf {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::pruebas_comunes::RAIZ;
     use std::path::Path;
 
     #[test]
@@ -173,29 +175,34 @@ mod pruebas {
     }
 
     #[test]
-    fn ruta_en_raiz_acepta_lo_normal_y_unc() {
-        let r = ruta_en_raiz(Path::new("C:\\Videos\\Mado"), "Frieren", "Frieren - 03.mp4").unwrap();
-        assert_eq!(r, Path::new("C:\\Videos\\Mado\\Frieren\\Frieren - 03.mp4"));
+    fn ruta_en_raiz_acepta_lo_normal() {
+        let r = ruta_en_raiz(Path::new(RAIZ), "Frieren", "Frieren - 03.mp4").unwrap();
+        assert_eq!(r, Path::new(RAIZ).join("Frieren").join("Frieren - 03.mp4"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ruta_en_raiz_acepta_una_carpeta_de_red() {
         let u = ruta_en_raiz(Path::new("\\\\nas\\anime"), "Frieren", "Frieren - 03.mp4").unwrap();
         assert_eq!(u, Path::new("\\\\nas\\anime\\Frieren\\Frieren - 03.mp4"));
     }
 
     #[test]
     fn ruta_en_raiz_rechaza_escapes_y_extensiones_raras() {
-        let raiz = Path::new("C:\\Videos\\Mado");
+        let raiz = Path::new(RAIZ);
         assert!(ruta_en_raiz(raiz, "..", "x.mp4").is_err());
         assert!(ruta_en_raiz(raiz, "a\\..\\..", "x.mp4").is_err());
         assert!(ruta_en_raiz(raiz, "C:\\Windows", "x.mp4").is_err());
         assert!(ruta_en_raiz(raiz, "Frieren", "x.exe").is_err());
         assert!(ruta_en_raiz(raiz, "Frieren", "..\\x.mp4").is_err());
         assert!(ruta_en_raiz(Path::new("relativa"), "Frieren", "x.mp4").is_err());
-        assert!(ruta_en_raiz(Path::new("C:\\Videos\\..\\Windows"), "Frieren", "x.mp4").is_err());
+        assert!(ruta_en_raiz(&raiz.join("..").join("otra"), "Frieren", "x.mp4").is_err());
         assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4.part").is_ok());
     }
 
     #[test]
     fn ruta_en_raiz_rechaza_dos_puntos_y_punto_o_espacio_final() {
-        let raiz = Path::new("C:\\Videos\\Mado");
+        let raiz = Path::new(RAIZ);
         assert!(ruta_en_raiz(raiz, "Frieren", "x.mp4:oculto").is_err(), "flujo alternativo de NTFS");
         assert!(ruta_en_raiz(raiz, "Frieren", "x:y.mp4").is_err());
         assert!(ruta_en_raiz(raiz, "Frie:ren", "x.mp4").is_err());

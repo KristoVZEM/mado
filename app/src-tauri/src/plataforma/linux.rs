@@ -1,0 +1,190 @@
+//! Linux: espacio en disco, gestor de archivos, rutas, límite de descriptores y llavero del sistema.
+
+use std::ffi::{CString, OsString};
+use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+/// En Linux nunca hubo una versión con el nombre `ukiku-pc`: no hay nada que migrar.
+pub(crate) const HUBO_NOMBRE_ANTERIOR: bool = false;
+
+/// Sube el límite de archivos abiertos hasta el máximo que permite el sistema. Con el de fábrica (1024), una pérdida de
+/// descriptores del controlador gráfico congela el vídeo en menos de un minuto (visto en máquinas virtuales).
+pub(crate) fn preparar_proceso() -> Result<(), String> {
+    let mut limite = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: puntero a una estructura propia y válida.
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limite) } != 0 {
+        return Err(format!("no se pudo leer: {}", std::io::Error::last_os_error()));
+    }
+    limite.rlim_cur = limite.rlim_max;
+    // SAFETY: igual que arriba; no se pide más que el máximo que dio el sistema.
+    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limite) } != 0 {
+        return Err(format!("no se pudo subir: {}", std::io::Error::last_os_error()));
+    }
+    Ok(())
+}
+
+pub(crate) fn espacio_libre(ruta: &Path) -> Option<u64> {
+    let ruta = CString::new(ruta.as_os_str().as_bytes()).ok()?;
+    let mut datos = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: cadena C que vive hasta que vuelve la llamada y puntero de salida válido.
+    if unsafe { libc::statvfs(ruta.as_ptr(), datos.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    // SAFETY: `statvfs` devolvió 0, así que rellenó la estructura.
+    let datos = unsafe { datos.assume_init() };
+    Some(datos.f_bavail.saturating_mul(datos.f_frsize))
+}
+
+/// Abre la carpeta en el gestor de archivos. La ruta sale siempre de la base o de Tauri, nunca de la ventana.
+pub(crate) fn abrir_carpeta(carpeta: &Path) -> Result<(), String> {
+    if !carpeta.is_dir() {
+        return Err("la carpeta no existe".into());
+    }
+    let mut orden = Command::new("xdg-open");
+    orden.arg(carpeta).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if let Some(appdir) = std::env::var("APPDIR").ok().filter(|a| !a.is_empty()) {
+        for (nombre, valor) in cambios_de_entorno(std::env::vars_os(), &appdir) {
+            match valor {
+                Some(v) => orden.env(nombre, v),
+                None => orden.env_remove(nombre),
+            };
+        }
+    }
+    let mut hijo = orden.spawn().map_err(|e| format!("no se pudo abrir el gestor de archivos: {}", e.kind()))?;
+    // Alguien tiene que recoger el proceso al terminar, y `xdg-open` puede tardar lo que tarde el gestor de archivos.
+    std::thread::spawn(move || hijo.wait());
+    Ok(())
+}
+
+/// Lo que hay que cambiar en el entorno para lanzar un programa del sistema desde un AppImage: sus variables apuntan a
+/// bibliotecas de dentro del paquete (`appdir`), que no son las de ese programa. `None` = quitar la variable.
+fn cambios_de_entorno(
+    variables: impl Iterator<Item = (OsString, OsString)>,
+    appdir: &str,
+) -> Vec<(OsString, Option<OsString>)> {
+    let dentro = format!("{}/", appdir.trim_end_matches('/'));
+    variables
+        .filter_map(|(nombre, valor)| {
+            if ["APPDIR", "APPIMAGE", "ARGV0"].iter().any(|n| nombre == *n) {
+                return Some((nombre, None));
+            }
+            let texto = valor.to_str()?;
+            let es_del_paquete = |parte: &&str| format!("{}/", parte.trim_end_matches('/')).starts_with(&dentro);
+            if !texto.split(':').any(|p| es_del_paquete(&p)) {
+                return None;
+            }
+            let resto = texto.split(':').filter(|p| !p.is_empty() && !es_del_paquete(p)).collect::<Vec<_>>().join(":");
+            Some((nombre, (!resto.is_empty()).then(|| resto.into())))
+        })
+        .collect()
+}
+
+/// Mismo texto para la misma carpeta: sin `/` final, salvo la raíz. `\` es un carácter normal y no se toca.
+pub(crate) fn normalizar_raiz(texto: &str) -> String {
+    let s = texto.trim_end_matches('/');
+    if s.is_empty() && texto.starts_with('/') { "/".into() } else { s.into() }
+}
+
+/// Explica los fallos del llavero que el usuario puede arreglar.
+pub(crate) fn motivo_credenciales(e: &keyring::Error) -> Option<&'static str> {
+    match e {
+        keyring::Error::PlatformFailure(_) => {
+            Some("no hay un llavero del sistema disponible (GNOME Keyring o KWallet)")
+        }
+        keyring::Error::NoStorageAccess(_) => Some("el llavero del sistema está bloqueado"),
+        _ => None,
+    }
+}
+
+/// El llavero predeterminado aún no existe. Pasa en Ubuntu con inicio de sesión automático, hasta que una app guarda
+/// algo. `keyring` no lo crea: da el mismo error que con un llavero bloqueado.
+pub(crate) fn falta_llavero(e: &keyring::Error) -> bool {
+    matches!(e, keyring::Error::NoStorageAccess(x)
+        if matches!(x.downcast_ref(), Some(dbus_secret_service::Error::NoResult)))
+}
+
+/// Crea el llavero predeterminado. El sistema abre su propia ventana para que el usuario elija la contraseña, y esto
+/// espera a que responda. El nombre es el que usan las demás apps cuando les toca crearlo.
+pub(crate) fn crear_llavero() -> Result<(), String> {
+    use dbus_secret_service::{EncryptionType, Error, SecretService};
+    SecretService::connect(EncryptionType::Dh)
+        .and_then(|s| s.create_collection("Default keyring", "default").map(|_| ()))
+        .map_err(|e| match e {
+            Error::Prompt => "se canceló la creación del llavero del sistema".into(),
+            _ => "no se pudo crear el llavero del sistema".into(),
+        })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn una_ruta_que_no_existe_no_tiene_dato_de_espacio() {
+        assert_eq!(espacio_libre(Path::new("/no/existe/seguro")), None);
+    }
+
+    #[test]
+    fn preparar_el_proceso_deja_el_limite_en_el_maximo() {
+        preparar_proceso().unwrap();
+        let mut limite = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: puntero a una estructura propia y válida.
+        assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limite) }, 0);
+        assert_eq!(limite.rlim_cur, limite.rlim_max);
+    }
+
+    #[test]
+    fn normalizar_la_raiz_quita_la_barra_final() {
+        assert_eq!(normalizar_raiz("/home/ana/Vídeos/Mado/"), "/home/ana/Vídeos/Mado");
+        assert_eq!(normalizar_raiz("/home/ana/Vídeos/Mado"), "/home/ana/Vídeos/Mado");
+        assert_eq!(normalizar_raiz("/datos///"), "/datos");
+        assert_eq!(normalizar_raiz("/"), "/");
+        assert_eq!(normalizar_raiz("//"), "/");
+        assert_eq!(normalizar_raiz(r"/datos/a\b"), r"/datos/a\b", "la barra invertida es parte del nombre");
+        assert_eq!(normalizar_raiz(""), "");
+    }
+
+    #[test]
+    fn el_entorno_del_appimage_no_llega_al_gestor_de_archivos() {
+        let v = |n: &str, x: &str| (OsString::from(n), OsString::from(x));
+        let entorno = [
+            v("LD_LIBRARY_PATH", "/tmp/.mount_Mado1/usr/lib"),
+            v("XDG_DATA_DIRS", "/tmp/.mount_Mado1/usr/share:/usr/local/share:/usr/share"),
+            v("PATH", "/usr/bin:/tmp/.mount_Mado1/usr/bin/:/bin"),
+            v("HOME", "/home/ana"),
+            v("OTRA", "/tmp/.mount_Mado10/usr"),
+            v("APPDIR", "/tmp/.mount_Mado1"),
+            v("APPIMAGE", "/home/ana/Mado.AppImage"),
+        ];
+        let c = cambios_de_entorno(entorno.into_iter(), "/tmp/.mount_Mado1");
+        let s = |n: &str, x: Option<&str>| (OsString::from(n), x.map(OsString::from));
+        assert_eq!(
+            c,
+            [
+                s("LD_LIBRARY_PATH", None),
+                s("XDG_DATA_DIRS", Some("/usr/local/share:/usr/share")),
+                s("PATH", Some("/usr/bin:/bin")),
+                s("APPDIR", None),
+                s("APPIMAGE", None),
+            ]
+        );
+    }
+
+    #[test]
+    fn los_fallos_del_llavero_se_explican() {
+        let fallo = || Box::new(std::io::Error::other("x"));
+        assert!(motivo_credenciales(&keyring::Error::PlatformFailure(fallo())).unwrap().contains("no hay un llavero"));
+        assert!(motivo_credenciales(&keyring::Error::NoStorageAccess(fallo())).unwrap().contains("bloqueado"));
+        assert_eq!(motivo_credenciales(&keyring::Error::NoEntry), None);
+    }
+
+    #[test]
+    fn un_llavero_sin_crear_no_es_un_llavero_bloqueado() {
+        let sin_acceso = |e: dbus_secret_service::Error| keyring::Error::NoStorageAccess(Box::new(e));
+        assert!(falta_llavero(&sin_acceso(dbus_secret_service::Error::NoResult)));
+        assert!(!falta_llavero(&sin_acceso(dbus_secret_service::Error::Locked)));
+        assert!(!falta_llavero(&sin_acceso(dbus_secret_service::Error::Prompt)));
+        assert!(!falta_llavero(&keyring::Error::NoEntry));
+    }
+}

@@ -1,0 +1,87 @@
+//! Windows: espacio en disco, Explorador, rutas y Administrador de credenciales.
+
+use std::os::windows::ffi::OsStrExt;
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+/// Hubo versiones de Windows con el nombre `ukiku-pc`: hay datos que migrar.
+pub(crate) const HUBO_NOMBRE_ANTERIOR: bool = true;
+
+pub(crate) fn preparar_proceso() -> Result<(), String> {
+    Ok(())
+}
+
+pub(crate) fn espacio_libre(ruta: &Path) -> Option<u64> {
+    let ancha: Vec<u16> = ruta.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut libre: u64 = 0;
+    // SAFETY: cadena terminada en NUL que vive hasta que vuelve la llamada; los punteros de salida son válidos o nulos.
+    let ok = unsafe { GetDiskFreeSpaceExW(ancha.as_ptr(), &mut libre, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (ok != 0).then_some(libre)
+}
+
+/// Abre la carpeta en el Explorador. La ruta sale siempre de la base o de Tauri, nunca de la ventana.
+pub(crate) fn abrir_carpeta(carpeta: &Path) -> Result<(), String> {
+    if !carpeta.is_dir() {
+        return Err("la carpeta no existe".into());
+    }
+    // Entre comillas y en crudo: el Explorador parte el argumento por comas, y una ruta de Windows no puede llevar `"`.
+    std::process::Command::new("explorer")
+        .raw_arg(format!("\"{}\"", carpeta.display()))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Mismo texto para la misma carpeta: `/` pasa a `\` y sin separador final, salvo la raíz de una unidad (`C:\`).
+/// Las rutas literales (`\\?\…`) no cambian sus `/`, que ahí son parte del nombre.
+pub(crate) fn normalizar_raiz(texto: &str) -> String {
+    let mut s = if texto.starts_with(r"\\?\") { texto.to_string() } else { texto.replace('/', "\\") };
+    while s.ends_with('\\') && !es_raiz_de_unidad(&s) {
+        s.pop();
+    }
+    s
+}
+
+fn es_raiz_de_unidad(s: &str) -> bool {
+    let b = s.strip_prefix(r"\\?\").unwrap_or(s).as_bytes();
+    b.len() == 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\'
+}
+
+/// Los mensajes genéricos ya sirven en Windows: el Administrador de credenciales siempre está.
+pub(crate) fn motivo_credenciales(_: &keyring::Error) -> Option<&'static str> {
+    None
+}
+
+/// En Windows el almacén existe siempre.
+pub(crate) fn falta_llavero(_: &keyring::Error) -> bool {
+    false
+}
+
+pub(crate) fn crear_llavero() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn sin_unidad_no_hay_dato_de_espacio() {
+        assert_eq!(espacio_libre(Path::new("Z:\\no\\existe\\seguro")), None);
+    }
+
+    #[test]
+    fn normalizar_la_raiz_quita_el_separador_final() {
+        assert_eq!(normalizar_raiz(r"C:\Videos\Mado\"), r"C:\Videos\Mado");
+        assert_eq!(normalizar_raiz(r"C:\Videos\Mado"), r"C:\Videos\Mado");
+        assert_eq!(normalizar_raiz(r"C:\Videos\Mado\\\"), r"C:\Videos\Mado");
+        assert_eq!(normalizar_raiz("C:/Videos/Mado/"), r"C:\Videos\Mado");
+        assert_eq!(normalizar_raiz(r"C:\"), r"C:\", "la raíz de una unidad conserva su separador");
+        assert_eq!(normalizar_raiz(r"C:\\"), r"C:\");
+        assert_eq!(normalizar_raiz("d:/"), r"d:\");
+        assert_eq!(normalizar_raiz(r"\\nas\anime\"), r"\\nas\anime");
+        assert_eq!(normalizar_raiz(r"\\?\C:\"), r"\\?\C:\");
+        assert_eq!(normalizar_raiz(r"\\?\C:\Mado\"), r"\\?\C:\Mado");
+    }
+}
