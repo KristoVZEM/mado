@@ -10,6 +10,31 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.20.0 — 2026-12-25
+
+Emisión solo muestra las series que puedes ver en Mado, y las obras relacionadas abren la serie correcta.
+
+### Cambia
+
+- **Emisión solo muestra las series que están en la web de episodios.** Antes salían también las que no se podían ver.
+  La primera vez, Mado tarda unos minutos en comprobarlas y las series van apareciendo; después salen al momento. Si la
+  web no responde, un aviso dice que puede faltar alguna.
+- **«Nuevo» tiene en cuenta los episodios de la web,** además de los que anuncia AniList. Dice «disponible» si el episodio ya
+  está en la web y «emitido» si solo consta en AniList.
+
+### Arreglado
+
+- **Las obras relacionadas y las recomendaciones de la ficha abren la serie correcta.** Antes se buscaban por el nombre
+  y a veces se abría otra. Si la obra forma parte de la serie que ya tienes abierta, Mado te lo dice.
+- **«Próximo» ya no anuncia un episodio que ya está en la lista.** Pasaba en series que AniList y la web numeran distinto,
+  como Steel Ball Run.
+- **Abrir una serie desde Emisión ya no cambia con qué obra de AniList está vinculada.**
+- **«Sigues» y «Solo lo que sigo» de Emisión** ahora incluyen las series que AniList divide en varias partes.
+
+### Por dentro
+
+- La primera vez que abras Mado tras actualizar, la app ajusta la base de datos y antes guarda una copia de seguridad.
+
 ## 0.19.1 — 2026-12-20
 
 Las series con un nombre muy largo ya se pueden descargar y abrir sin conexión.
