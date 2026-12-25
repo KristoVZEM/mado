@@ -80,7 +80,7 @@ mod pruebas {
     }
 
     /// Toca el almacén real (con otro nombre de servicio): se corre a mano con
-    /// `cargo test --manifest-path app/src-tauri/Cargo.toml -- --ignored token`.
+    /// `cargo test --manifest-path app/src-tauri/Cargo.toml -- --ignored almacen_real`.
     #[test]
     #[ignore]
     fn guardar_leer_y_borrar_en_el_almacen_real() {
