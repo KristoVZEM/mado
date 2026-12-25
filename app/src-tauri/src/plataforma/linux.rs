@@ -1,12 +1,85 @@
-//! Linux: espacio en disco, gestor de archivos, rutas, límite de descriptores y llavero del sistema.
+//! Linux: tamaño de la ventana, espacio en disco, gestor de archivos, rutas, límite de descriptores y llavero del sistema.
 
+use gtk::gdk::WindowState;
+use gtk::glib;
+use gtk::prelude::*;
+use std::cell::{Cell, RefCell};
 use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::rc::Rc;
+use std::time::Duration;
+use tauri::{AppHandle, Manager, Runtime};
+use tauri_plugin_window_state::StateFlags;
 
 /// En Linux nunca hubo una versión con el nombre `ukiku-pc`: no hay nada que migrar.
 pub(crate) const HUBO_NOMBRE_ANTERIOR: bool = false;
+
+/// Lo que recuerda `tauri-plugin-window-state` de la ventana principal. El tamaño no: en Wayland lo mide con la sombra y la
+/// barra de título y luego se lo aplica al contenido, así que la ventana crecería cada vez que se abre.
+pub(crate) const ESTADO_DE_VENTANA: StateFlags = StateFlags::POSITION.union(StateFlags::MAXIMIZED);
+
+/// Lo que tiene que pasar sin cambios de tamaño para guardarlo: al arrastrar el borde llegan muchos seguidos, y al maximizar
+/// en X11 el tamaño puede llegar antes que el estado.
+const TAMANO_ASENTADO: Duration = Duration::from_millis(300);
+
+/// Devuelve a la ventana principal el tamaño de la última vez y lo guarda cuando cambia, sin contar los de maximizada, a
+/// pantalla completa o pegada a un lado. Se llama en `setup`, en el hilo de GTK.
+pub(crate) fn recordar_tamano<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let ventana = app.get_webview_window("main").ok_or("no está la ventana principal")?;
+    let ventana = ventana.gtk_window().map_err(|e| e.to_string())?;
+    let archivo = app.path().app_config_dir().map_err(|e| e.to_string())?.join("tamano-ventana.json");
+    let guardado = Rc::new(Cell::new(leer_tamano(&archivo)));
+    if let Some((ancho, alto)) = guardado.get() {
+        ventana.resize(ancho, alto);
+    }
+    let espera = Rc::new(RefCell::new(None::<glib::SourceId>));
+    ventana.connect_configure_event(move |ventana, _| {
+        if let Some(anterior) = espera.take() {
+            anterior.remove();
+        }
+        let (ventana, archivo, guardado, turno) = (ventana.clone(), archivo.clone(), guardado.clone(), espera.clone());
+        espera.replace(Some(glib::timeout_add_local_once(TAMANO_ASENTADO, move || {
+            turno.take();
+            let tamano = ventana.size();
+            if !esta_suelta(&ventana) || guardado.replace(Some(tamano)) == Some(tamano) {
+                return;
+            }
+            if let Err(e) = guardar_tamano(&archivo, tamano) {
+                log::warn!("[plataforma] no se pudo guardar el tamaño de la ventana: {e}");
+            }
+        })));
+        false
+    });
+    Ok(())
+}
+
+/// Si el tamaño que tiene la ventana es el que eligió el usuario.
+fn esta_suelta(ventana: &gtk::ApplicationWindow) -> bool {
+    let ajena = WindowState::MAXIMIZED
+        | WindowState::FULLSCREEN
+        | WindowState::ICONIFIED
+        | WindowState::WITHDRAWN
+        | WindowState::TILED
+        | WindowState::TOP_TILED
+        | WindowState::RIGHT_TILED
+        | WindowState::BOTTOM_TILED
+        | WindowState::LEFT_TILED;
+    ventana.window().is_some_and(|v| !v.state().intersects(ajena))
+}
+
+fn leer_tamano(archivo: &Path) -> Option<(i32, i32)> {
+    let texto = std::fs::read_to_string(archivo).ok()?;
+    serde_json::from_str(&texto).ok().filter(|(ancho, alto)| *ancho > 0 && *alto > 0)
+}
+
+fn guardar_tamano(archivo: &Path, tamano: (i32, i32)) -> std::io::Result<()> {
+    if let Some(carpeta) = archivo.parent() {
+        std::fs::create_dir_all(carpeta)?;
+    }
+    std::fs::write(archivo, serde_json::to_string(&tamano)?)
+}
 
 /// Sube el límite de archivos abiertos hasta el máximo que permite el sistema. Con el de fábrica (1024), una pérdida de
 /// descriptores al pintar congela el vídeo: pasa en menos de un minuto con mpv 0.41 sin el parche que lleva la de Mado.
@@ -119,6 +192,19 @@ pub(crate) fn crear_llavero() -> Result<(), String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_tamano_guardado_se_lee_igual_y_uno_estropeado_se_ignora() {
+        let archivo = std::env::temp_dir().join(format!("mado-tamano-{}", std::process::id())).join("tamano-ventana.json");
+        assert_eq!(leer_tamano(&archivo), None);
+        guardar_tamano(&archivo, (1100, 680)).unwrap();
+        assert_eq!(leer_tamano(&archivo), Some((1100, 680)));
+        for malo in ["", "{}", "[0,680]", "[1100,-1]"] {
+            std::fs::write(&archivo, malo).unwrap();
+            assert_eq!(leer_tamano(&archivo), None, "{malo:?}");
+        }
+        std::fs::remove_dir_all(archivo.parent().unwrap()).unwrap();
+    }
 
     #[test]
     fn una_ruta_que_no_existe_no_tiene_dato_de_espacio() {
