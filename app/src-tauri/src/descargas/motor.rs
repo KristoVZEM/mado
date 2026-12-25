@@ -353,8 +353,7 @@ mod pruebas {
         pub struct Carpeta(pub std::path::PathBuf);
         impl Carpeta {
             pub fn nueva() -> Self {
-                let p = std::env::temp_dir().join(format!("mado-motor-{}-{}", std::process::id(),
-                    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+                let p = std::env::temp_dir().join(format!("mado-motor-{}", crate::pruebas_comunes::unico()));
                 std::fs::create_dir_all(&p).unwrap();
                 Carpeta(p)
             }
