@@ -13,5 +13,19 @@
         "url": "https://github.com/KristoVZEM/mado/releases/download/deps-libmpv-2026-11-08/libmpv-2.dll.gz"
       }
     ]
+  },
+  "linux": {
+    "release": "deps-libmpv-linux-2026-12-25",
+    "versiones": {
+      "mpv": "0.41.0",
+      "ffmpeg": "8.1.4"
+    },
+    "archivos": [
+      {
+        "nombre": "libmpv.so.2",
+        "sha256": "d82fec4a7ca2989fe23cb8a3c5b9ca0382f45ecc614f5033623bb6ac08931f98",
+        "url": "https://github.com/KristoVZEM/mado/releases/download/deps-libmpv-linux-2026-12-25/libmpv.so.2.gz"
+      }
+    ]
   }
 }
