@@ -78,7 +78,6 @@
   const media = $derived(vinculo?.media ?? null);
   const dudoso = $derived(vinculo ? esDudoso(vinculo.vinculo) : false);
   const opcionesObra = $derived([...(media ? [media] : []), ...candidatos]);
-  const proximo = $derived(media ? textoProximo(media.siguienteEp, media.siguienteEn, Date.now() / 1000) : null);
   const textoPlano = (t: string) => t.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
   async function cargarAniList() {
@@ -195,6 +194,10 @@
   );
 
   const numeros = $derived(ficha ? ficha.episodes.map((e) => e.number).sort((a, b) => a - b) : []);
+  /** «Próximo» según AniList, salvo que la lista de animeav1 ya tenga ese número. */
+  const proximo = $derived(
+    media ? textoProximo(media.siguienteEp, media.siguienteEn, Date.now() / 1000, numeros.length ? Math.max(...numeros) : null) : null,
+  );
   /** Año, nota, formato y estado, como chips bajo el título. */
   const chips = $derived(
     [

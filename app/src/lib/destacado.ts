@@ -54,20 +54,28 @@ export function elegirDestacado(
   return elegirDestacados(continuar, viendo, resumenes, 1)[0] ?? null;
 }
 
-/** Último episodio emitido si ya salió alguno que no has visto; si no, `null`. */
-export function nuevoDe(resumen: ResumenSerie | undefined, ultimoVisto: number | null): number | null {
+/**
+ * Episodio nuevo sin ver: si animeav1 ya tiene uno mayor que el último visto, ese (es lo que se puede ver, con su
+ * numeración); si no, el último emitido según AniList, como antes. `null` si no hay.
+ */
+export function nuevoDe(
+  resumen: ResumenSerie | undefined,
+  ultimoVisto: number | null,
+): { numero: number; fuente: 'animeav1' | 'anilist' } | null {
   if (!resumen) return null;
+  const disponible = resumen.disponible ?? null;
+  if (disponible !== null && disponible > (ultimoVisto ?? 0)) return { numero: disponible, fuente: 'animeav1' };
   const emitido = ultimoEmitido(resumen);
-  return hayNuevo(emitido, ultimoVisto) ? emitido : null;
+  return hayNuevo(emitido, ultimoVisto) ? { numero: emitido!, fuente: 'anilist' } : null;
 }
 
-/** Hay un episodio emitido sin ver y la serie sigue en emisión: una serie terminada con episodios pendientes no es «nuevo». */
+/** Hay un episodio sin ver y la serie sigue en emisión: una serie terminada con episodios pendientes no es «nuevo». */
 export function tieneNuevo(resumen: ResumenSerie | undefined, ultimoVisto: number | null): boolean {
   return resumen?.estado === 'RELEASING' && nuevoDe(resumen, ultimoVisto) !== null;
 }
 
 /**
- * Series de la lista (las que sigues o tienes pendientes) que se están emitiendo con un episodio emitido que aún
+ * Series de la lista (las que sigues o tienes pendientes) que se están emitiendo con un episodio que aún
  * no has visto, en el orden de la lista.
  * Una serie ya terminada con episodios sin ver no cuenta: no es «nuevo».
  */
@@ -78,7 +86,9 @@ export function conNuevoEpisodio(
   return lista.filter((v) => tieneNuevo(resumenes.get(v.aid), v.ultimoEpisodio));
 }
 
-/** Texto de la pastilla de una tarjeta: «Nuevo · Ep. 7 emitido»; `undefined` si no hay episodio nuevo o la serie ya no se emite. */
+/** Texto de la pastilla de una tarjeta: «Nuevo · Ep. 7 disponible» (está en animeav1) o «emitido» (según AniList); `undefined` si no hay episodio nuevo o la serie ya no se emite. */
 export function etiquetaNuevo(resumen: ResumenSerie | undefined, ultimoVisto: number | null): string | undefined {
-  return tieneNuevo(resumen, ultimoVisto) ? `Nuevo · Ep. ${nuevoDe(resumen, ultimoVisto)} emitido` : undefined;
+  if (!tieneNuevo(resumen, ultimoVisto)) return undefined;
+  const n = nuevoDe(resumen, ultimoVisto)!;
+  return `Nuevo · Ep. ${n.numero} ${n.fuente === 'animeav1' ? 'disponible' : 'emitido'}`;
 }

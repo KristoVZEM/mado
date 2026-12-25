@@ -140,6 +140,18 @@ describe('Ficha: relacionadas y recomendaciones', () => {
     expect(screen.queryByText(/Buscando «/)).toBeNull();
   });
 
+  it.each([
+    { numeros: [10, 11], seVe: false },
+    { numeros: [9, 10], seVe: true },
+  ])('el chip «Próximo» (Ep. 11) con los episodios $numeros de animeav1: se ve = $seVe', async ({ numeros, seVe }) => {
+    conVinculo(media({ siguienteEp: 11, siguienteEn: Math.floor(Date.now() / 1000) + 3600 }));
+    vi.mocked(fuentes.episodios).mockResolvedValue({ title: SBR.title, episodes: numeros.map((n) => ({ id: n, number: n })), synopsis: '', genres: [], status: '', anio: 2026, malId: 61469 });
+    const { container } = render(Ficha, { anime: SBR });
+    await asentar();
+    expect(container.textContent).toContain('2 episodios');
+    expect(container.textContent?.includes('Próximo: Ep. 11')).toBe(seVe);
+  });
+
   it('sin recomendaciones (o si AniList falla) no hay sección ni errores a la vista', async () => {
     conVinculo(media());
     vi.mocked(recomendacionesDe).mockRejectedValue(new Error('sin red'));

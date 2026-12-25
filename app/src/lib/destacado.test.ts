@@ -45,11 +45,11 @@ test('elegirDestacado devuelve null si nadie tiene banner o no hay resúmenes', 
 
 test('nuevoDe devuelve el último episodio emitido solo si es mayor que el último visto', () => {
   const emision = res(1, null, { siguienteEp: 8, episodios: 12, estado: 'RELEASING' });
-  assert.equal(nuevoDe(emision, 5), 7);
+  assert.deepEqual(nuevoDe(emision, 5), { numero: 7, fuente: 'anilist' });
   assert.equal(nuevoDe(emision, 7), null);
-  assert.equal(nuevoDe(emision, null), 7);
+  assert.deepEqual(nuevoDe(emision, null), { numero: 7, fuente: 'anilist' });
   const terminada = res(2, null, { episodios: 24, estado: 'FINISHED' });
-  assert.equal(nuevoDe(terminada, null), 24);
+  assert.deepEqual(nuevoDe(terminada, null), { numero: 24, fuente: 'anilist' });
   assert.equal(nuevoDe(terminada, 24), null);
   assert.equal(nuevoDe(undefined, 3), null);
   assert.equal(nuevoDe(res(3, null), 3), null);
@@ -97,4 +97,21 @@ test('elegirDestacados respeta el máximo y devuelve [] si ninguna tiene banner'
   const r = [1, 2, 3, 4].map((a) => res(a, `b${a}`));
   assert.equal(elegirDestacados([], [bib(1), bib(2), bib(3), bib(4)], r, 2).length, 2);
   assert.deepEqual(elegirDestacados([cont(1)], [bib(2)], [res(1, null), res(2, null)]), []);
+});
+
+test('Nuevo con la numeración de animeav1 (Steel Ball Run: el 11 de animeav1 es el 10 de AniList)', () => {
+  const sbr = res(1, null, { estado: 'RELEASING', siguienteEp: 11, disponible: 12 });
+  assert.deepEqual(nuevoDe(sbr, 11), { numero: 12, fuente: 'animeav1' });
+  assert.equal(etiquetaNuevo(sbr, 11), 'Nuevo · Ep. 12 disponible');
+});
+
+test('si animeav1 no tiene nada nuevo, decide AniList como antes; y nada si tampoco', () => {
+  const vieja = res(1, null, { estado: 'RELEASING', siguienteEp: 7, disponible: 5 });
+  assert.deepEqual(nuevoDe(vieja, 5), { numero: 6, fuente: 'anilist' });
+  assert.equal(etiquetaNuevo(vieja, 5), 'Nuevo · Ep. 6 emitido');
+  assert.equal(nuevoDe(res(1, null, { estado: 'RELEASING', siguienteEp: 11, disponible: 11 }), 11), null);
+});
+
+test('una serie terminada nunca es «Nuevo», aunque animeav1 tenga más', () => {
+  assert.equal(etiquetaNuevo(res(1, null, { estado: 'FINISHED', episodios: 12, disponible: 12 }), 3), undefined);
 });

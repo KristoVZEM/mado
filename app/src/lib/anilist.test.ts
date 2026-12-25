@@ -53,3 +53,11 @@ test('necesitaRefresco: una obra sin duración se vuelve a pedir pasada 1 h, no 
   assert.equal(necesitaRefresco({ actualizado: hace(0.5), siguienteEn: null, duracion: null }, ahora), false);
   assert.equal(necesitaRefresco({ actualizado: hace(2), siguienteEn: null, duracion: 24 }, ahora), false);
 });
+
+test('textoProximo se calla si animeav1 ya tiene ese episodio', () => {
+  const ahora = 1_800_000_000;
+  assert.equal(textoProximo(11, ahora + 3600, ahora, 11), null);
+  assert.equal(textoProximo(11, ahora + 3600, ahora, 12), null);
+  assert.notEqual(textoProximo(11, ahora + 3600, ahora, 10), null);
+  assert.notEqual(textoProximo(11, ahora + 3600, ahora, null), null);
+});
