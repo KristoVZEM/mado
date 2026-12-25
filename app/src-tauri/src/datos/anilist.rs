@@ -405,7 +405,8 @@ pub struct EntradaEmision {
     pub aid: Option<i64>,
     pub slug: Option<String>,
     pub titulo_serie: Option<String>,
-    /// El menor estado de `siguiendo` entre las series vinculadas (1 = Viendo), si lo hay.
+    /// El menor estado de `siguiendo` entre las series vinculadas (1 = Viendo), si lo hay; sin vínculo, el de la serie
+    /// de `fuente_obra` (AniList parte en obras lo que animeav1 junta, y la que se emite puede no ser la vinculada).
     pub estado: Option<u8>,
     pub mal_id: Option<i64>,
     pub relaciones: Vec<Relacion>,
@@ -419,7 +420,8 @@ pub fn emision_entre(conn: &Connection, desde: i64, hasta: i64) -> Resultado<Vec
     let mut st = conn.prepare(
         "SELECT t.anilist_id, t.episodio, t.emite_en, t.titulo_romaji, t.titulo_ingles, t.portada, t.banner,
                 t.formato, t.sinonimos, COALESCE(t.aid, fo.aid), COALESCE(a.slug, fo.slug), COALESCE(a.titulo, fo.titulo),
-                t.estado, t.mal_id, t.relaciones, t.aid IS NOT NULL, fo.comprobado_en
+                CASE WHEN t.aid IS NULL THEN sf.estado ELSE t.estado END, t.mal_id, t.relaciones, t.aid IS NOT NULL,
+                fo.comprobado_en
          FROM (
              SELECT e.anilist_id, e.episodio, e.emite_en, m.titulo_romaji, m.titulo_ingles, m.portada,
                     m.banner, m.formato, m.sinonimos, m.mal_id, m.relaciones, MIN(v.aid) AS aid, MIN(s.estado) AS estado
@@ -432,6 +434,7 @@ pub fn emision_entre(conn: &Connection, desde: i64, hasta: i64) -> Resultado<Vec
          ) t
          LEFT JOIN anime a ON a.aid = t.aid
          LEFT JOIN fuente_obra fo ON fo.anilist_id = t.anilist_id
+         LEFT JOIN siguiendo sf ON sf.aid = fo.aid
          ORDER BY t.emite_en, t.anilist_id",
     )?;
     let filas = st.query_map(params![desde, hasta], |f| {
@@ -811,6 +814,24 @@ mod pruebas {
         assert_eq!(e[0].mal_id, Some(110));
         assert_eq!(e[0].relaciones, relaciones);
         assert_eq!(e[1].titulo_serie.as_deref(), Some("ocho"));
+    }
+
+    #[test]
+    fn emision_entre_toma_el_estado_de_la_serie_de_fuente_obra_solo_sin_vinculo() {
+        let conn = abrir_en_memoria().unwrap();
+        guardar_emision(&conn, 1, 0, 1000, &[media(10, "Solo fuente"), media(20, "Con vínculo"), media(30, "Sin seguir")],
+            &[item(10, 1, 100), item(20, 1, 200), item(30, 1, 300)]).unwrap();
+        let s = |aid: i64, slug: &'static str| Serie { aid, slug, titulo: slug };
+        fijar_vinculo(&conn, 1, &s(7, "siete"), Some(20), 0.9, "auto").unwrap();
+        let fuente = |aid: i64, slug: &str| SerieFuente { aid, slug: slug.into(), titulo: slug.into() };
+        for (obra, aid, slug) in [(10, 8, "ocho"), (20, 8, "ocho"), (30, 9, "nueve")] {
+            fuente_obra::guardar(&conn, 50, obra, Some(&fuente(aid, slug))).unwrap();
+        }
+        conn.execute("INSERT OR IGNORE INTO anime (aid, slug, titulo) VALUES (8, 'ocho', 'ocho')", []).unwrap();
+        conn.execute("INSERT INTO siguiendo (aid, estado) VALUES (8, 1)", []).unwrap();
+        let e = emision_entre(&conn, 0, 1000).unwrap();
+        let v: Vec<_> = e.iter().map(|x| (x.anilist_id, x.aid, x.estado)).collect();
+        assert_eq!(v, vec![(10, Some(8), Some(1)), (20, Some(7), None), (30, Some(9), None)]);
     }
 
     #[test]

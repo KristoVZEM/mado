@@ -73,6 +73,8 @@
   let diaSel = $state(indiceHoy);
   /** Último episodio visto de cada serie de tu biblioteca, para marcar lo que ya salió y no has visto. */
   let ultimos = $state(new Map<number, number | null>());
+  /** Cómo sigues cada una, para las que se encuentran en animeav1 durante la sesión. */
+  let estados = new Map<number, number | null>();
   /** Pósteres que no cargaron: solo entonces se ve la letra de respaldo (si no, se transparentaría al pasar el ratón). */
   let fallidas = $state<number[]>([]);
 
@@ -105,7 +107,11 @@
       return;
     }
     void listarBiblioteca()
-      .then((b) => (ultimos = new Map(entradasDe(b, 'todos').map((x) => [x.aid, x.ultimoEpisodio]))))
+      .then((b) => {
+        const mias = entradasDe(b, 'todos');
+        ultimos = new Map(mias.map((x) => [x.aid, x.ultimoEpisodio]));
+        estados = new Map(mias.map((x) => [x.aid, x.estado]));
+      })
       .catch((e) => console.error(e));
     // Primero lo que ya hay guardado, para no esperar a la red.
     entradas = await emisionEntre(inicioS, finS).catch((e) => {
@@ -147,7 +153,8 @@
         catalogoEmision: () => catalogoDeEmision((n) => fuentesFondo.catalogo({ estado: 'emision', pagina: n })),
         resolver: (previos) => depsResolver('baja', previos),
         guardar: fuenteObraGuardar,
-        alResolver: (id, serie) => (entradas = conResolucion(entradas, id, serie, Date.now())),
+        alResolver: (id, serie) =>
+          (entradas = conResolucion(entradas, id, serie, Date.now(), serie ? (estados.get(serie.aid) ?? null) : null)),
         cancelado: () => cancelado,
         ahoraMs: () => Date.now(),
       });

@@ -203,6 +203,17 @@ describe('Emisión: solo lo que está en animeav1', () => {
     expect(llamadasA('fuente_obra_guardar')).toEqual([{ anilistId: 3, serie: null }]);
   });
 
+  it('una serie que sigues, encontrada en esta sesión, sale con «Sigues» sin recargar', async () => {
+    responder('emision_entre', [e(2, 'Sousou no Frieren')]);
+    responder('listar_biblioteca', {
+      siguiendo: [{ aid: FRIEREN.aid, slug: FRIEREN.slug, titulo: FRIEREN.title, estado: 1, ultimoEpisodio: 1, vistoEn: null, vistos: 1, total: null, puntuacion: null, generos: [] }],
+      favoritos: [],
+    });
+    const { container } = render(Emision);
+    await asentar();
+    expect(container.querySelector('.sigues')?.textContent).toBe('Sigues');
+  });
+
   it('pulsar una serie encontrada abre su ficha sin buscar ni fijar vínculos', async () => {
     responder('emision_entre', [e(2, 'Sousou no Frieren')]);
     await montado();
