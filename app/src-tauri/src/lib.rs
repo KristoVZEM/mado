@@ -14,7 +14,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_window_state::StateFlags;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
 const CAPTURE_SCRIPT: &str = include_str!("capture.js");
@@ -119,7 +118,7 @@ pub fn run() {
         // (es del Reproductor) y las ventanas ocultas del resolutor quedan fuera.
         .plugin(
             tauri_plugin_window_state::Builder::new()
-                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .with_state_flags(plataforma::ESTADO_DE_VENTANA)
                 .with_filter(|etiqueta| etiqueta == "main")
                 .build(),
         )
@@ -149,6 +148,9 @@ pub fn run() {
                 log::warn!("[plataforma] límite de archivos abiertos: {e}");
             }
             mpv::preparar_ventana(app.handle());
+            if let Err(e) = plataforma::recordar_tamano(app.handle()) {
+                log::warn!("[plataforma] no se recordará el tamaño de la ventana: {e}");
+            }
             // La base vive en el directorio de datos locales de la app (no Roaming). Si no se puede
             // abrir (p. ej. es de una versión más nueva), la app arranca igual y cada comando de
             // datos devuelve ese motivo: los datos nunca impiden ver un episodio.

@@ -3,10 +3,21 @@
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
+use tauri::{AppHandle, Runtime};
+use tauri_plugin_window_state::StateFlags;
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
 /// Hubo versiones de Windows con el nombre `ukiku-pc`: hay datos que migrar.
 pub(crate) const HUBO_NOMBRE_ANTERIOR: bool = true;
+
+/// Lo que recuerda `tauri-plugin-window-state` de la ventana principal.
+pub(crate) const ESTADO_DE_VENTANA: StateFlags =
+    StateFlags::SIZE.union(StateFlags::POSITION).union(StateFlags::MAXIMIZED);
+
+/// Ya lo hace el complemento.
+pub(crate) fn recordar_tamano<R: Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
+    Ok(())
+}
 
 pub(crate) fn preparar_proceso() -> Result<(), String> {
     Ok(())
