@@ -23,6 +23,7 @@ const e = (anilistId: number, titulo: string, extra: Partial<EntradaEmision> = {
 
 const FRIEREN = { aid: 20, slug: 'sousou-no-frieren', title: 'Sousou no Frieren' };
 const AVISO = 'No se pudo comprobar toda la agenda en animeav1; puede faltar alguna serie.';
+const AVISO_RED = 'No se pudo actualizar la agenda; se muestra la última guardada.';
 const titulos = () => [...document.querySelectorAll('.agenda strong')].map((s) => s.textContent);
 
 /** Se monta y espera a que acaben la carga y la comprobación. */
@@ -90,6 +91,7 @@ describe('Emisión: solo lo que está en animeav1', () => {
     await montado();
     expect(screen.getByRole('heading', { name: 'Nada de este día está en animeav1' })).toBeTruthy();
     expect(screen.queryByText('Sin emisiones guardadas este día')).toBeNull();
+    expect(document.querySelector('.hoy')).toBeNull();
     expect(screen.queryByText(AVISO)).toBeNull();
   });
 
@@ -105,6 +107,7 @@ describe('Emisión: solo lo que está en animeav1', () => {
     expect(screen.getByText(AVISO)).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Sin series comprobadas este día' })).toBeTruthy();
     expect(screen.queryByText('Nada de este día está en animeav1')).toBeNull();
+    expect(document.querySelector('.hoy')).toBeNull();
     expect(consola.mensajes()).toEqual([expect.stringContaining('comprobar agenda SinRed')]);
   });
 
@@ -115,6 +118,7 @@ describe('Emisión: solo lo que está en animeav1', () => {
     expect(screen.getByRole('status', { name: 'Cargando' })).toBeTruthy();
     expect(screen.getByText('Comprobando qué series están en animeav1…')).toBeTruthy();
     expect(document.querySelector('.vacio')).toBeNull();
+    expect(document.querySelector('.hoy')).toBeNull();
 
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Solo lo que sigo' }));
     expect(screen.getByRole('heading', { name: 'Nada de lo que sigues sale este día' })).toBeTruthy();
@@ -129,6 +133,60 @@ describe('Emisión: solo lo que está en animeav1', () => {
     expect(screen.getByText('Actualizando la agenda…')).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Cargando' })).toBeTruthy();
     expect(document.querySelector('.vacio')).toBeNull();
+  });
+
+  it('si falla la actualización, comprueba y enseña lo guardado', async () => {
+    responder('leer_ajuste', null);
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('sin respuesta'));
+    responder('emision_entre', [e(2, 'Sousou no Frieren')]);
+    await montado();
+    expect(screen.getByText(AVISO_RED)).toBeTruthy();
+    expect(titulos()).toEqual(['Sousou no Frieren']);
+    expect(llamadasA('fuente_obra_guardar')).toEqual([expect.objectContaining({ anilistId: 2 })]);
+    expect(consola.mensajes()).toEqual([expect.stringContaining('sin respuesta de AniList')]);
+  });
+
+  it('tras actualizar, comprueba y enseña las entradas nuevas', async () => {
+    responder('leer_ajuste', null);
+    // Antes de actualizar no hay nada guardado; la agenda nueva llega en la segunda lectura.
+    responder('emision_entre', () => (llamadasA('emision_entre').length === 1 ? [] : [e(2, 'Sousou no Frieren')]));
+    await montado();
+    expect(llamadasA('guardar_emision')).toHaveLength(1);
+    expect(titulos()).toEqual(['Sousou no Frieren']);
+    expect(llamadasA('fuente_obra_guardar')).toEqual([expect.objectContaining({ anilistId: 2 })]);
+    expect(screen.queryByText(AVISO_RED)).toBeNull();
+  });
+
+  it('si AniList no responde en 60 s, comprueba lo guardado y descarta la respuesta tardía', async () => {
+    vi.useFakeTimers({ now: AHORA });
+    const tardia = pendiente<Response>();
+    responder('leer_ajuste', null);
+    vi.mocked(fetch).mockReturnValueOnce(tardia.promesa);
+    responder('emision_entre', [e(2, 'Sousou no Frieren')]);
+    render(Emision);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(screen.getByText('Actualizando la agenda…')).toBeTruthy();
+    expect(titulos()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByText(AVISO_RED)).toBeTruthy();
+    expect(titulos()).toEqual(['Sousou no Frieren']);
+    tardia.resolver(new Response(JSON.stringify({ data: {} }), { status: 200 }));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(llamadasA('guardar_emision')).toEqual([]);
+    expect(consola.mensajes()).toEqual([expect.stringContaining('no respondió a tiempo')]);
+  });
+
+  it('mientras no se sabe si hay que actualizar, enseña lo visible y no da el día por vacío', async () => {
+    responder('leer_ajuste', () => new Promise(() => {}));
+    responder('emision_entre', [e(2, 'Sousou no Frieren')]);
+    const sinComprobar = await montado();
+    expect(screen.getByRole('status', { name: 'Cargando' })).toBeTruthy();
+    expect(document.querySelector('.vacio')).toBeNull();
+    sinComprobar.unmount();
+
+    responder('emision_entre', [e(1, 'Mi serie', { aid: 7, slug: 'mi-serie', vinculada: true })]);
+    await montado();
+    expect(titulos()).toEqual(['Mi serie']);
   });
 
   it('al salir de la pantalla a media comprobación no pide ni guarda nada más', async () => {

@@ -35,12 +35,15 @@
   import { textoDeError } from '../lib/errores.ts';
   import { fuentesFondo } from '../lib/fuentes.ts';
   import { inicialDe, portadaGrande } from '../lib/imagenes.ts';
+  import { conLimite } from '../lib/limite.ts';
   import { abrir } from '../lib/navegacion.svelte.ts';
   import { depsResolver } from '../lib/resolverObraApp.ts';
 
   /** Páginas de 50 que se piden como máximo a AniList para una semana (600 emisiones). */
   const MAX_PAGINAS = 12;
   const CLAVE_CARGA = 'anilist_agenda_cargada';
+  /** AniList puede esperar minutos tras un 429, y hasta que responda lo no comprobado sigue oculto. */
+  const LIMITE_AGENDA_MS = 60_000;
 
   const inicioS = inicioDeSemana(Date.now());
   const dias = diasDeSemana(inicioS);
@@ -55,6 +58,8 @@
 
   let entradas = $state<EntradaEmision[]>([]);
   let cargando = $state(true);
+  /** Aún no se sabe si toca actualizar la agenda: un día sin nada visible no se da todavía por vacío. */
+  let preparando = $state(true);
   let actualizando = $state(false);
   let avisoDatos = $state('');
   let avisoRed = $state('');
@@ -111,12 +116,15 @@
 
     const ultima = Number(await leerAjuste(CLAVE_CARGA).catch(() => null));
     if (!debeRefrescarAgenda(Number.isFinite(ultima) && ultima > 0 ? ultima : null, Date.now())) {
+      preparando = false;
       void comprobar();
       return;
     }
     actualizando = true;
+    preparando = false;
     try {
-      const { medias, items } = await agendaSemana(clienteAnilist, inicioS, finS, MAX_PAGINAS);
+      // El límite envuelve solo la petición: una respuesta tardía se descarta y no llega a guardarse.
+      const { medias, items } = await conLimite(agendaSemana(clienteAnilist, inicioS, finS, MAX_PAGINAS), LIMITE_AGENDA_MS);
       await guardarEmision(inicioS, finS, medias, items);
       // Primero se muestra lo guardado; anotar la hora de la carga es secundario y no debe dejar la lista vacía.
       entradas = await emisionEntre(inicioS, finS);
@@ -204,7 +212,7 @@
         <Vacio titulo="Nada de lo que sigues sale este día" texto="Prueba otro día o mira toda la agenda.">
           <button onclick={() => (soloSigues = false)}>Ver toda la agenda</button>
         </Vacio>
-      {:else if actualizando || comprobando}
+      {:else if preparando || actualizando || comprobando}
         <Esqueleto variante="fila" cantidad={6} />
       {:else}
         <Vacio titulo={vacio.titulo} texto={vacio.texto} />
