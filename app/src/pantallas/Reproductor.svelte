@@ -8,7 +8,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { mensajeDeError, textoDeError } from '../lib/errores.ts';
+  import { textoDeError } from '../lib/errores.ts';
   import { abrir } from '../lib/navegacion.svelte.ts';
   import {
     alternarPausa,
@@ -23,19 +23,18 @@
     saltarAbsoluto,
     saltarRelativo,
   } from '../lib/reproductor.svelte.ts';
-  import { cambiarIdioma } from '../lib/idioma.ts';
+  import { crearCambioDeVideo, type EstadoVideo } from '../lib/cambioVideo.ts';
+  import { crearGuardado } from '../lib/guardado.ts';
   import { VELOCIDADES, etiquetaVelocidad } from '../lib/velocidad.ts';
   import { estadoSiguiente } from '../lib/siguiente.ts';
   import { recordarServidor, resolverEpisodio } from '../lib/resolverEpisodio.ts';
-  import { conExcluido, estaEsperandoDatos, fraccionAlmacenada } from '../lib/buffer.ts';
-  import { soloServidor } from '../lib/servidores.ts';
+  import { estaEsperandoDatos, fraccionAlmacenada } from '../lib/buffer.ts';
   import { fuentes } from '../lib/fuentes.ts';
   import { avisarFalloDeFuente, fuenteRecuperada, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
   import SelectorServidor from '../lib/componentes/SelectorServidor.svelte';
   import BotonIntro from '../lib/componentes/BotonIntro.svelte';
   import { cambioDeCorte, introVisible, type TramoIntro } from '../lib/intro.ts';
   import { tramoDeIntro } from '../lib/aniskip.ts';
-  import { SinServidor } from '../../../core/src/index.ts';
   import { ajustes, asegurarAjustes, guardarAjusteSilencioso } from '../lib/ajustes.svelte.ts';
   import { completarSiTermino } from '../lib/completar.ts';
   import { asegurarFilasDescargas, filaDe } from '../lib/descargas.svelte.ts';
@@ -45,9 +44,9 @@
   import { fijarEstado, guardarProgreso, marcarVisto, progresoDe, seriesParaSync, type SerieRef } from '../lib/datos.ts';
   import { avisarCambio } from '../lib/sync.svelte.ts';
   import { alCerrar } from '../lib/cierre.ts';
-  import { anterioresDe, debeGuardar, esVisto, posicionDeRetoma } from '../lib/progreso.ts';
+  import { anterioresDe, esVisto, posicionDeRetoma } from '../lib/progreso.ts';
   import { formatearTiempo, tiempoDeDigito, tiempoEnPosicion } from '../lib/saltos.ts';
-  import type { Idioma, Playable, ResultadoBusqueda } from '../../../core/src/index.ts';
+  import type { Idioma, ResultadoBusqueda } from '../../../core/src/index.ts';
 
   let {
     anime,
@@ -63,9 +62,9 @@
     origen?: OrigenPedido;
   } = $props();
 
-  let estado = $state<'cargando' | 'listo' | 'error'>('cargando');
-  let mensaje = $state('');
-  let playable = $state<Playable | null>(null);
+  const video = $state<EstadoVideo>({
+    fase: 'cargando', mensaje: '', playable: null, cambiandoServidor: false, cambiandoIdioma: false,
+  });
   /** Se reproduce el archivo descargado: no hay `playable` ni servidores. */
   let enLocal = $state(false);
   let origen = $state<Origen>({ tipo: 'stream', alternativaLocal: null });
@@ -80,16 +79,33 @@
   let destruido = false;
   let yaSaltado = false;
   const serie: SerieRef = $derived({ aid: anime.aid, slug: anime.slug, titulo: anime.title });
-  /** Ya se marcó este episodio como visto: no se vuelve a guardar su progreso. */
-  let visto = false;
-  let ultimoGuardadoMs = Date.now();
-  let ultimaPosicionGuardada = 0;
-  let cambiandoIdioma = $state(false);
-  // Servidores que en esta pantalla ya resolvieron pero no entregaron el vídeo (o que el usuario descartó).
-  let excluidos: string[] = [];
-  let cambiandoServidor = $state(false);
-  // El servidor actual ya se anotó como «el de la última vez».
-  let servidorRecordado = false;
+  const guardado = crearGuardado({
+    video: () => reproductor,
+    guardar: (posicion, duracion) => guardarProgreso(serie, numero, posicion, duracion),
+    // Deja listo el siguiente en 0:00 en la base. Si con este episodio se completa la serie, el estado cambia antes de
+    // avisar a la sincronización.
+    marcarVisto: async () => {
+      await marcarVisto(serie, numero, siguiente, anterioresDe(numeros, numero));
+      await completarSiTermino(serie, { local: async (aid) => (await seriesParaSync(aid))[0], fijarEstado });
+      avisarCambio(serie.aid);
+    },
+    alFallar: falloDeDatos,
+  });
+  const cambio = crearCambioDeVideo(video, {
+    idioma: () => idioma,
+    posicion: () => reproductor.posicion,
+    resolver: (i, excluidos, elegido) => resolverEpisodio(anime.slug, numero, i, excluidos, elegido),
+    cargar,
+    empezarEn: guardado.empezarEn,
+    recordarServidor,
+    alCambiarIdioma: (nuevo) => {
+      // La pantalla se identifica por el número de episodio, así que esto no la remonta.
+      abrir({ tipo: 'reproducir', anime, numeros, numero, idioma: nuevo });
+      guardarAjusteSilencioso(`idioma:${anime.aid}`, nuevo);
+    },
+    avisar,
+    viva: () => !destruido,
+  });
   let aviso = $state('');
   let temporizadorAviso: ReturnType<typeof setTimeout> | undefined;
   let menuIdioma = $state(false);
@@ -122,7 +138,7 @@
   // Como Netflix: en los últimos segundos aparece el botón de siguiente episodio, que se rellena y,
   // un instante antes del final, pasa solo. No hay forma de desactivarlo.
   const proximo = $derived(
-    estado === 'listo' && siguiente !== undefined
+    video.fase === 'listo' && siguiente !== undefined
       ? estadoSiguiente(reproductor.posicion, reproductor.duracion)
       : null,
   );
@@ -148,10 +164,10 @@
     const posicion = reproductor.posicion;
     const duracion = reproductor.duracion;
     const terminado = reproductor.terminado;
-    if (estado !== 'listo') return;
+    if (video.fase !== 'listo') return;
     if (terminado || esVisto(posicion, duracion)) {
-      // untrack: marcarComoVisto lee estado reactivo (visto, numeros...) que no debe volver a disparar este efecto.
-      untrack(marcarComoVisto);
+      // untrack: marcarVisto lee estado reactivo (serie, numeros...) que no debe volver a disparar este efecto.
+      untrack(guardado.marcarVisto);
       return;
     }
     untrack(() => guardarAhora());
@@ -167,20 +183,15 @@
   $effect(() => {
     // `cambiandoServidor` se lee aquí a propósito: si el servidor nuevo falla antes de que termine el cambio,
     // el efecto vuelve a correr al acabar y prueba el siguiente.
-    if (reproductor.falloCarga && (estado === 'listo' || estado === 'cargando') && !cambiandoIdioma && !cambiandoServidor) {
-      untrack(() => (enLocal ? fallarLocal('No se pudo abrir la descarga.') : void probarOtroServidor()));
+    if (reproductor.falloCarga && (video.fase === 'listo' || video.fase === 'cargando') && !video.cambiandoIdioma && !video.cambiandoServidor) {
+      untrack(() => (enLocal ? fallarLocal('No se pudo abrir la descarga.') : void cambio.probarOtroServidor()));
     }
   });
 
   // El servidor se recuerda cuando mpv ya abrió el vídeo (conoce su duración), no al resolverlo.
   $effect(() => {
-    if (estado !== 'listo' || !playable || !(reproductor.duracion > 0) || reproductor.falloCarga) return;
-    const actual = playable;
-    untrack(() => {
-      if (servidorRecordado) return;
-      servidorRecordado = true;
-      recordarServidor(actual);
-    });
+    if (video.fase !== 'listo' || !video.playable || !(reproductor.duracion > 0) || reproductor.falloCarga) return;
+    untrack(cambio.videoAbierto);
   });
 
   // Tramo del opening según AniSkip (solo con el ajuste activo). Se pide una vez por corte del vídeo: la duración
@@ -189,8 +200,8 @@
   let duracionIntro: number | null = null;
   $effect(() => {
     const duracion = reproductor.duracion;
-    if (!ajustes.aniskipActivo || estado !== 'listo' || !(duracion > 0) || reproductor.falloCarga) return;
-    const malId = enLocal ? malIdLocal : playable?.malId;
+    if (!ajustes.aniskipActivo || video.fase !== 'listo' || !(duracion > 0) || reproductor.falloCarga) return;
+    const malId = enLocal ? malIdLocal : video.playable?.malId;
     if (malId == null) return;
     untrack(() => {
       if (!cambioDeCorte(duracionIntro, duracion)) return;
@@ -208,8 +219,8 @@
   }
 
   const esperando = $derived(
-    estado === 'listo' &&
-      (cambiandoServidor ||
+    video.fase === 'listo' &&
+      (video.cambiandoServidor ||
         (reproductor.duracion <= 0 && !reproductor.falloCarga) ||
         estaEsperandoDatos({
           pausadoPorCache: reproductor.pausadoPorCache,
@@ -252,9 +263,8 @@
     }
     if (destruido) return true;
     enLocal = true;
-    ultimoGuardadoMs = Date.now();
-    ultimaPosicionGuardada = inicio;
-    estado = 'listo';
+    guardado.empezarEn(inicio);
+    video.fase = 'listo';
     guardarAjusteSilencioso(`idioma:${anime.aid}`, idioma);
     mostrarControles();
     // Solo para el botón de intro: sale de la caché de la ficha y, si no está, de la fuente con prioridad baja.
@@ -267,9 +277,9 @@
   }
 
   function fallarLocal(texto: string) {
-    mensaje = texto;
+    video.mensaje = texto;
     falloLocal = true;
-    estado = 'error';
+    video.fase = 'error';
   }
 
   /** El mismo episodio, por otro camino: la pantalla se remonta (cambia el `origen` del destino). */
@@ -280,10 +290,10 @@
   async function volverADescargar() {
     try {
       await encolarDescargas(serie, [numero], filaDe(anime.aid, numero)?.idioma ?? idioma, true);
-      mensaje = 'Puesto en la cola de descargas.';
+      video.mensaje = 'Puesto en la cola de descargas.';
       falloLocal = false;
     } catch (e) {
-      mensaje = `No se pudo volver a descargar: ${textoDeError(e)}`;
+      video.mensaje = `No se pudo volver a descargar: ${textoDeError(e)}`;
     }
   }
 
@@ -296,26 +306,25 @@
       if (origen.tipo === 'local' && (await empezarLocal())) return;
       const p = await resolverEpisodio(anime.slug, numero, idioma);
       if (destruido) return;
-      playable = p;
+      video.playable = p;
       fuenteRecuperada();
       const inicio = await inicioGuardado();
       if (destruido) return;
       await cargar(p, inicio > 0 ? inicio : undefined);
       if (destruido) return;
-      ultimoGuardadoMs = Date.now();
-      ultimaPosicionGuardada = inicio;
-      estado = 'listo';
+      guardado.empezarEn(inicio);
+      video.fase = 'listo';
       guardarAjusteSilencioso(`idioma:${anime.aid}`, idioma);
       mostrarControles();
     } catch (e) {
       console.error(e);
-      mensaje = mensajeDeFalloDeFuente(e);
+      video.mensaje = mensajeDeFalloDeFuente(e);
       // Se intentó la descarga antes y tampoco se pudo: se dice y se ofrece bajarla de nuevo.
       if (origen.tipo === 'local') {
-        mensaje = `No se pudo abrir la descarga. ${mensaje}`;
+        video.mensaje = `No se pudo abrir la descarga. ${video.mensaje}`;
         falloLocal = true;
       }
-      estado = 'error';
+      video.fase = 'error';
       // Solo cuenta si es de la fuente (formato, red o desafío); un fallo de mpv lo ignora `registrarFallo`.
       avisarFalloDeFuente(e, anime.slug);
     }
@@ -363,140 +372,30 @@
     avisar('No se pudo guardar el progreso de este episodio.');
   }
 
-  /** Guarda la posición actual si toca (o siempre, con `forzar`). No hace nada si ya está visto. */
   function guardarAhora(forzar = false): Promise<void> {
-    if (visto || estado !== 'listo' || reproductor.duracion <= 0) return Promise.resolve();
-    const posicion = reproductor.posicion;
-    const ahoraMs = Date.now();
-    if (
-      !forzar &&
-      !debeGuardar({
-        ahoraMs,
-        ultimoMs: ultimoGuardadoMs,
-        posicion,
-        ultimaPosicion: ultimaPosicionGuardada,
-        velocidad: reproductor.velocidad,
-      })
-    ) {
-      return Promise.resolve();
-    }
-    if (!(posicion > 0)) return Promise.resolve();
-    ultimoGuardadoMs = ahoraMs;
-    ultimaPosicionGuardada = posicion;
-    return guardarProgreso(serie, numero, posicion, reproductor.duracion).catch(falloDeDatos);
+    return video.fase === 'listo' ? guardado.guardar(forzar) : Promise.resolve();
   }
 
-  /** Marca el episodio como visto una sola vez (y deja listo el siguiente en 0:00 en la base). */
-  function marcarComoVisto() {
-    if (visto) return;
-    visto = true;
-    marcarVisto(serie, numero, siguiente, anterioresDe(numeros, numero))
-      // Si con este episodio se completa la serie, el estado cambia antes de avisar a la sincronización.
-      .then(() =>
-        completarSiTermino(serie, { local: async (aid) => (await seriesParaSync(aid))[0], fijarEstado }),
-      )
-      .then(() => avisarCambio(serie.aid))
-      .catch(falloDeDatos);
-  }
-
-  // Carga el vídeo de otro servidor retomando en el mismo segundo y deja la pantalla lista.
-  async function cargarEnOtroServidor(p: Playable, retoma: number) {
-    playable = p;
-    servidorRecordado = false;
-    await cargar(p, retoma > 0 ? retoma : undefined);
-    if (destruido) return;
-    estado = 'listo';
-    ultimoGuardadoMs = Date.now();
-    ultimaPosicionGuardada = retoma;
-    avisar(`Reproduciendo desde ${p.servidor ?? 'otro servidor'}.`);
-  }
-
-  // El usuario elige un servidor: se retoma el segundo y, si ese servidor no sirve, el vídeo actual sigue. Elegir
-  // a mano borra lo descartado por fallos (si no, no se podría volver a un servidor que falló antes).
-  async function elegirServidor(nombre: string, delEpisodio: string[]) {
+  function elegirServidor(nombre: string, delEpisodio: string[]) {
     menuServidor = false;
-    if (nombre === playable?.servidor || cambiandoServidor || cambiandoIdioma || destruido) return;
-    cambiandoServidor = true;
-    const retoma = reproductor.posicion;
-    try {
-      const { preferido, excluidos: fuera } = soloServidor(delEpisodio, nombre);
-      const p = await resolverEpisodio(anime.slug, numero, idioma, fuera, preferido);
-      if (destruido) return;
-      excluidos = [];
-      await cargarEnOtroServidor(p, retoma);
-    } catch (e) {
-      console.error(e);
-      if (destruido) return;
-      avisar(e instanceof SinServidor ? `${nombre} no está disponible ahora para este episodio.` : `No se pudo cambiar de servidor: ${mensajeDeError(e)}`);
-    } finally {
-      cambiandoServidor = false;
-    }
-  }
-
-  // El servidor actual no entregó el vídeo: pasa al siguiente de la cadena conservando el segundo. Si no queda
-  // ninguno, la pantalla pasa a error. Elegir uno a mano es `elegirServidor`.
-  async function probarOtroServidor() {
-    if (cambiandoServidor || cambiandoIdioma || destruido) return;
-    const actual = playable?.servidor;
-    cambiandoServidor = true;
-    const retoma = reproductor.posicion;
-    const candidatos = conExcluido(excluidos, actual);
-    try {
-      if (actual === undefined) throw new SinServidor('no se sabe qué servidor falló', []);
-      avisar(`${actual} no entregó el vídeo. Probando otro servidor…`);
-      const p = await resolverEpisodio(anime.slug, numero, idioma, candidatos);
-      if (destruido) return;
-      excluidos = candidatos;
-      await cargarEnOtroServidor(p, retoma);
-    } catch (e) {
-      console.error(e);
-      if (destruido) return;
-      const sinMas = e instanceof SinServidor;
-      mensaje = sinMas ? 'El servidor no entregó el vídeo y no hay otro disponible para este episodio.' : mensajeDeError(e);
-      estado = 'error';
-    } finally {
-      cambiandoServidor = false;
-    }
+    void cambio.elegirServidor(nombre, delEpisodio);
   }
 
   /** Cambia SUB/DUB conservando el segundo; si el idioma nuevo falla, el vídeo actual sigue. */
   async function elegirIdioma(nuevo: Idioma) {
     menuIdioma = false;
-    if (nuevo === idioma || cambiandoIdioma) return;
+    if (nuevo === idioma || video.cambiandoIdioma) return;
     // Entrar en lo descargado o salir de ello es otro camino: se guarda el segundo y se remonta la pantalla.
     const haciaLocal = decidirOrigen(filaDe(anime.aid, numero), nuevo, undefined).tipo === 'local';
     // Con el mismo `origen` la pantalla no se remontaría (Descargas abre siempre con el idioma de la fila: no pasa).
     if ((enLocal || haciaLocal) && (haciaLocal ? 'local' : 'stream') !== pedido) {
-      cambiandoIdioma = true;
+      video.cambiandoIdioma = true;
       await guardarAhora(true);
       guardarAjusteSilencioso(`idioma:${anime.aid}`, nuevo);
       verPor(haciaLocal ? 'local' : 'stream', nuevo);
       return;
     }
-    cambiandoIdioma = true;
-    try {
-      const p = await cambiarIdioma({
-        nuevo,
-        posicion: reproductor.posicion,
-        resolver: (i) => resolverEpisodio(anime.slug, numero, i),
-        cargar,
-      });
-      if (destruido) return;
-      playable = p;
-      // Otro idioma son otros embeds: lo descartado antes ya no cuenta.
-      excluidos = [];
-      servidorRecordado = false;
-      // La pantalla se identifica por el número de episodio, así que esto no la remonta.
-      abrir({ tipo: 'reproducir', anime, numeros, numero, idioma: nuevo });
-      guardarAjusteSilencioso(`idioma:${anime.aid}`, nuevo);
-      ultimoGuardadoMs = Date.now();
-      ultimaPosicionGuardada = reproductor.posicion;
-    } catch (e) {
-      console.error(e);
-      if (!destruido) avisar(`No se pudo cambiar a ${nuevo}: ${mensajeDeError(e)}`);
-    } finally {
-      cambiandoIdioma = false;
-    }
+    await cambio.elegirIdioma(nuevo);
   }
 
   /** Segundo que señala un evento de puntero sobre la barra de progreso. */
@@ -569,7 +468,7 @@
       } else volver();
       return;
     }
-    if (estado !== 'listo') return;
+    if (video.fase !== 'listo') return;
     // Con Ctrl o Alt la tecla es de otro (Ctrl+K, Alt+F4): no es un atajo del reproductor.
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     switch (e.code) {
@@ -627,14 +526,14 @@
   onpointerdown={alClicFuera}
 />
 
-<div class="reproductor" class:transparente={estado === 'listo'} class:sin-cursor={estado === 'listo' && !controlesVisibles}>
-  {#if estado === 'cargando'}
+<div class="reproductor" class:transparente={video.fase === 'listo'} class:sin-cursor={video.fase === 'listo' && !controlesVisibles}>
+  {#if video.fase === 'cargando'}
     <div class="centro">Resolviendo el episodio…</div>
   {/if}
 
-  {#if estado === 'error'}
+  {#if video.fase === 'error'}
     <div class="centro">
-      <p class="error">{mensaje}</p>
+      <p class="error">{video.mensaje}</p>
       {#if falloLocal}
         <button onclick={() => verPor('stream')}>Ver en streaming</button>
         <button onclick={volverADescargar}>Volver a descargar</button>
@@ -645,7 +544,7 @@
     </div>
   {/if}
 
-  {#if estado === 'listo'}
+  {#if video.fase === 'listo'}
     <!-- Superficie transparente sobre el vídeo: un clic en la imagen pausa o reanuda. -->
     <button class="superficie" tabindex="-1" aria-label="Pausar o reanudar" onclick={pausarDesdeImagen} ondblclick={alternarPantallaCompleta}></button>
 
@@ -670,7 +569,7 @@
     <header class="barra arriba" class:oculta={!controlesVisibles}>
       <button onclick={volver}>← Volver</button>
       <span>{anime.title} · Ep. {numero}</span>
-      {#if cambiandoIdioma}<span>Cambiando de idioma…</span>{/if}
+      {#if video.cambiandoIdioma}<span>Cambiando de idioma…</span>{/if}
     </header>
 
     {#if proximo?.visible && siguiente !== undefined}
@@ -770,14 +669,14 @@
             </div>
           {/if}
         </div>
-        {#if playable?.servidor}
+        {#if video.playable?.servidor}
           <SelectorServidor
-            servidor={playable.servidor}
-            calidad={playable.calidad}
+            servidor={video.playable.servidor}
+            calidad={video.playable.calidad}
             clave={`${numero}:${idioma}`}
             pedirServidores={() => fuentes.servidores(anime.slug, numero, idioma)}
             alElegir={elegirServidor}
-            ocupado={cambiandoServidor || cambiandoIdioma}
+            ocupado={video.cambiandoServidor || video.cambiandoIdioma}
             bind:abierto={menuServidor}
           />
         {:else if enLocal}
@@ -787,7 +686,7 @@
           <button
             aria-haspopup="menu"
             aria-expanded={menuIdioma}
-            disabled={cambiandoIdioma}
+            disabled={video.cambiandoIdioma}
             onclick={() => (menuIdioma = !menuIdioma)}>{idioma} ▾</button
           >
           {#if menuIdioma}
