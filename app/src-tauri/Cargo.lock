@@ -2136,6 +2136,7 @@ name = "mado"
 version = "0.20.0"
 dependencies = [
  "keyring",
+ "libc",
  "libloading",
  "log",
  "raw-window-handle",

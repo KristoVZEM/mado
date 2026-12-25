@@ -44,7 +44,7 @@ fn wid<R: Runtime>(app: &AppHandle<R>) -> Result<i64, String> {
     let mango = ventana.window_handle().map_err(|_| "la ventana no tiene identificador".to_string())?;
     match mango.as_raw() {
         RawWindowHandle::Win32(w) => Ok(w.hwnd.get() as i64),
-        _ => Err("el reproductor solo funciona en Windows por ahora".to_string()),
+        _ => Err("el reproductor aún no está disponible en Linux".to_string()),
     }
 }
 
