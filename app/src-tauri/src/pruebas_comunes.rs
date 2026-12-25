@@ -2,6 +2,10 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
+/// Dos carpetas absolutas en el sistema donde corren las pruebas. No hace falta que existan.
+pub const RAIZ: &str = if cfg!(windows) { r"C:\Videos\Mado" } else { "/videos/Mado" };
+pub const OTRA_RAIZ: &str = if cfg!(windows) { "E:/A" } else { "/otra/A" };
+
 static SECUENCIA: AtomicU32 = AtomicU32::new(0);
 
 /// Sufijo para archivos y carpetas temporales de prueba. El contador es necesario: las pruebas corren en hilos y el

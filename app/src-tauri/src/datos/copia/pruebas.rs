@@ -183,6 +183,7 @@ fn rechaza_rutas_relativas_inexistentes_y_que_no_son_carpeta() {
     assert!(err.contains("no es una carpeta"), "{err}");
 }
 
+#[cfg(windows)]
 #[test]
 fn rechaza_rutas_de_red_y_de_dispositivo_con_cualquier_separador() {
     for ruta in [

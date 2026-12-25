@@ -1466,6 +1466,7 @@ pub(crate) fn validar_numeros(numeros: Vec<f64>) -> Result<Vec<f64>, String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::pruebas_comunes::RAIZ;
 
     #[test]
     fn la_carpeta_no_choca_con_otras_series_ni_con_carpetas_ajenas() {
@@ -1502,13 +1503,14 @@ mod pruebas {
 
     #[test]
     fn el_ajuste_de_carpeta_se_revalida_al_leerlo() {
-        assert_eq!(raiz_de_ajuste(r"C:\Videos\Anime\").as_deref(), Some(r"C:\Videos\Anime"));
+        assert_eq!(raiz_de_ajuste(&format!("{RAIZ}/")).as_deref(), Some(RAIZ));
+        #[cfg(windows)]
         assert_eq!(raiz_de_ajuste(r"\\nas\anime").as_deref(), Some(r"\\nas\anime"));
         assert_eq!(raiz_de_ajuste(""), None);
         assert_eq!(raiz_de_ajuste("relativa"), None);
         assert_eq!(raiz_de_ajuste("C:"), None, "sin separador no es absoluta");
-        assert_eq!(raiz_de_ajuste("C:\\a\u{7}b"), None);
-        assert_eq!(raiz_de_ajuste(&format!("C:\\{}", "x".repeat(1100))), None);
+        assert_eq!(raiz_de_ajuste(&format!("{RAIZ}\u{7}b")), None);
+        assert_eq!(raiz_de_ajuste(&format!("{RAIZ}{}", "x".repeat(1100))), None);
     }
 
     #[test]
