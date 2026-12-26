@@ -94,3 +94,10 @@ test('difuminar miniaturas: ausente o inválido es sí; solo «0» lo desactiva'
   assert.equal(difuminarMiniaturasDe('1'), true);
   assert.equal(difuminarMiniaturasDe('0'), false);
 });
+
+test('las partes ocultas de Inicio se resumen en una frase', async () => {
+  const { resumenPartes } = await import('./apariencia.ts');
+  assert.equal(resumenPartes(0), 'Se ven todas');
+  assert.equal(resumenPartes(0b10), '1 oculta');
+  assert.equal(resumenPartes(0b101), '2 ocultas');
+});

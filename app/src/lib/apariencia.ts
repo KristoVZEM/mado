@@ -92,6 +92,13 @@ export function conParte(mascara: number, parte: ParteInicio, oculta: boolean): 
   return oculta ? mascara | bit(parte) : mascara & ~bit(parte);
 }
 
+/** Cuántas partes de Inicio están ocultas, para leerlo de un vistazo. */
+export function resumenPartes(mascara: number): string {
+  const ocultas = PARTES_INICIO.filter((p) => parteOculta(mascara, p.id)).length;
+  if (ocultas === 0) return 'Se ven todas';
+  return ocultas === 1 ? '1 oculta' : `${ocultas} ocultas`;
+}
+
 /** Luminancia relativa de un color `#rrggbb` (WCAG). */
 function luminancia(hex: string): number {
   const canal = (i: number) => {

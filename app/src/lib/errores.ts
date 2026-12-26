@@ -26,7 +26,7 @@ export function mensajeDeError(e: unknown, causaFuente?: CausaFuente | null): st
     }
     return `Ningún servidor pudo reproducir este episodio (${e.causas.length} intentos fallidos).`;
   }
-  return 'Error inesperado. El detalle está en el registro (Ajustes > Datos y red).';
+  return 'Error inesperado. El detalle está en el registro de errores, en Ajustes.';
 }
 
 /** Los rechazos de `invoke` llegan como texto; el resto de errores pasan por `mensajeDeError`. */

@@ -254,7 +254,8 @@ Se ha probado en emuladores con Android 16, en tamaño móvil y tablet. En Andro
 móviles reales. Si algo falla, abre una [incidencia](https://github.com/KristoVZEM/mado/issues) con tu modelo y tu versión de Android.
 
 - **Qué falta:** las descargas y los avisos de episodios nuevos.
-- **Tus datos se borran si desinstalas Mado**, también las copias automáticas. Antes, exporta una copia en Ajustes → Datos y red.
+- **Tus datos se borran si desinstalas Mado**, también las copias automáticas. Antes, exporta una copia en Ajustes → Copias e importar
+  (en una tablet, Datos y red).
 - **Desde otro dispositivo o desde Ukiku:** en ese mismo apartado se restaura una copia de Mado de Windows o Linux, o se importa la de Ukiku.
 
 ### Comprobar la descarga
@@ -278,7 +279,7 @@ El APK lleva siempre la misma clave de Android. Su huella SHA-256 está en [`dep
 Mado comprueba si hay una versión nueva poco después de abrir, como mucho una vez al día. Si la hay, lo avisa y
 espera a que pulses «Actualizar»: nunca se instala sola ni durante un episodio. Cada actualización está firmada y la
 app la rechaza si la firma no coincide con la clave pública que lleva incorporada. Se puede apagar en Ajustes →
-Datos y red → «Comprobar al abrir». La única conexión que hace para esto es a `github.com`.
+Datos y red → «Comprobar al abrir» (en el móvil, Más ajustes → «Buscar actualizaciones al abrir»). La única conexión que hace para esto es a `github.com`.
 
 En Android, además, el sistema pregunta antes de instalar y cierra Mado al terminar: hay que volver a abrirlo. La primera vez pide
 permiso para que Mado instale apps.

@@ -47,6 +47,11 @@
   :global([data-movil]) .fila {
     flex-wrap: wrap;
     gap: 10px 16px;
+    margin-bottom: 8px;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: var(--radio);
+    background: var(--relleno-hover);
   }
   :global([data-movil]) .texto {
     flex: 1 1 180px;

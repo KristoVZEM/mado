@@ -1,54 +1,15 @@
 <script lang="ts">
   import FilaAjuste from '../lib/componentes/FilaAjuste.svelte';
-  import { ajustes, guardarAjusteSilencioso } from '../lib/ajustes.svelte.ts';
-  import {
-    ACENTOS,
-    PARTES_INICIO,
-    TAMANOS_POSTER,
-    TEMAS,
-    conParte,
-    parteOculta,
-    temaDe,
-    valorDeTema,
-    type ParteInicio,
-  } from '../lib/apariencia.ts';
+  import { ajustes } from '../lib/ajustes.svelte.ts';
+  import { ACENTOS, PARTES_INICIO, TAMANOS_POSTER, TEMAS, parteOculta, type TemaElegido } from '../lib/apariencia.ts';
+  import { cambiarAcento, cambiarDifuminado, cambiarOrden, cambiarTamanoPosters, cambiarTema, mostrarParte } from '../lib/cambiosAjustes.ts';
   import { sistema } from '../lib/sistema.ts';
-
-  function elegirOrden(v: string) {
-    ajustes.ordenDescendente = v === 'desc';
-    guardarAjusteSilencioso('orden_episodios', ajustes.ordenDescendente ? '1' : '0');
-  }
-
-  function elegirTema(v: string) {
-    ajustes.tema = temaDe(String(TEMAS.findIndex((t) => t.id === v)));
-    guardarAjusteSilencioso('tema', valorDeTema(ajustes.tema));
-  }
-
-  function elegirAcento(i: number) {
-    ajustes.acento = i;
-    guardarAjusteSilencioso('acento', String(i));
-  }
-
-  function elegirTamano(v: string) {
-    ajustes.tamanoPosters = Number(v);
-    guardarAjusteSilencioso('tamano_posters', v);
-  }
-
-  function cambiarDifuminado(activo: boolean) {
-    ajustes.difuminarMiniaturas = activo;
-    guardarAjusteSilencioso('difuminar_miniaturas', activo ? '1' : '0');
-  }
-
-  function mostrarParte(parte: ParteInicio, visible: boolean) {
-    ajustes.inicioOcultas = conParte(ajustes.inicioOcultas, parte, !visible);
-    guardarAjusteSilencioso('inicio_ocultas', String(ajustes.inicioOcultas));
-  }
 </script>
 
 <h2>Apariencia</h2>
 
 <FilaAjuste id="tema" titulo="Tema" ayuda="«Como el sistema» sigue el modo claro u oscuro {sistema.de}.">
-  <select id="tema" value={ajustes.tema} onchange={(e) => elegirTema(e.currentTarget.value)}>
+  <select id="tema" value={ajustes.tema} onchange={(e) => cambiarTema(e.currentTarget.value as TemaElegido)}>
     {#each TEMAS as t (t.id)}<option value={t.id}>{t.nombre}</option>{/each}
   </select>
 </FilaAjuste>
@@ -63,20 +24,20 @@
         aria-label={a.nombre}
         title={a.nombre}
         style:background={a.color}
-        onclick={() => elegirAcento(i)}
+        onclick={() => cambiarAcento(i)}
       ></button>
     {/each}
   </div>
 </FilaAjuste>
 
 <FilaAjuste id="tamano" titulo="Tamaño de los pósters" ayuda="Catálogo, Biblioteca, Emisión y las filas de Inicio.">
-  <select id="tamano" value={String(ajustes.tamanoPosters)} onchange={(e) => elegirTamano(e.currentTarget.value)}>
+  <select id="tamano" value={String(ajustes.tamanoPosters)} onchange={(e) => cambiarTamanoPosters(Number(e.currentTarget.value))}>
     {#each TAMANOS_POSTER as t, i (t.nombre)}<option value={String(i)}>{t.nombre}</option>{/each}
   </select>
 </FilaAjuste>
 
 <FilaAjuste id="orden" titulo="Orden de los episodios" ayuda="Cómo se listan los episodios en la ficha de cada serie.">
-  <select id="orden" value={ajustes.ordenDescendente ? 'desc' : 'asc'} onchange={(e) => elegirOrden(e.currentTarget.value)}>
+  <select id="orden" value={ajustes.ordenDescendente ? 'desc' : 'asc'} onchange={(e) => cambiarOrden(e.currentTarget.value === 'desc')}>
     <option value="asc">Del primero al último</option>
     <option value="desc">Del último al primero</option>
   </select>
