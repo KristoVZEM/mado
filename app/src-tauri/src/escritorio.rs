@@ -24,7 +24,6 @@ pub fn antes_de_empezar() {
 
 pub fn complementos(app: Builder<Wry>) -> Builder<Wry> {
     app.manage(mpv::EstadoMpv::default())
-        .manage(enlace::Pendiente::default())
         // Una sola instancia (debe registrarse el primero): abrir la app otra vez trae al frente la que ya
         // está. Dos a la vez duplicarían la sincronización y los avisos, y escribirían la misma base.
         // También es por donde vuelve AniList si Mado ya estaba abierto.

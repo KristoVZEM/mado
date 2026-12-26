@@ -51,9 +51,7 @@ pub fn borrar_clave_tmdb() -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-#[cfg_attr(mobile, allow(unused_variables))]
 pub fn guardar_token_anilist(datos: State<'_, Datos>, token: String) -> Result<(), String> {
-    #[cfg(desktop)]
     crate::enlace::olvidar_espera(&datos);
     guardar_anilist(&token)
 }

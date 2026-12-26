@@ -14,12 +14,12 @@
     sync,
     urlDeAutorizacion,
   } from '../lib/sync.svelte.ts';
-  import { funciones, sistema } from '../lib/sistema.ts';
+  import { sistema } from '../lib/sistema.ts';
 
   let clientId = $state('');
   let token = $state('');
   let copiado = $state(false);
-  let conToken = $state(!funciones.botonAnilist);
+  let conToken = $state(false);
 
   const clientIdOk = $derived(/^[1-9]\d{0,9}$/.test(clientId.trim()) && Number(clientId) <= 2_000_000_000);
   const ocupado = $derived(sync.fase === 'trabajando');
@@ -85,12 +85,10 @@
   {/if}
 {:else}
   <FilaAjuste id="anilist-estado" titulo="Cuenta sin conectar" ayuda="Conecta tu cuenta para sincronizar tu lista con la de AniList.">
-    {#if funciones.botonAnilist}
-      <button class="principal" onclick={pulsarAutorizar} disabled={ocupado}>Conectar con AniList</button>
-    {/if}
+    <button class="principal" onclick={pulsarAutorizar} disabled={ocupado}>Conectar con AniList</button>
   </FilaAjuste>
   <details class="reserva" bind:open={conToken}>
-    <summary>{funciones.botonAnilist ? '¿No vuelve a Mado? Conectar con un token' : 'Conectar con un token'}</summary>
+    <summary>¿No vuelve a Mado? Conectar con un token</summary>
     <ol>
       <li>Copia el enlace, ábrelo en tu navegador y autoriza. AniList te mostrará un token.</li>
       <li>Pega el token y pulsa Conectar. Se guarda en {sistema.llavero}.</li>
