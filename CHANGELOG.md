@@ -10,6 +10,26 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.22.0 — 2026-12-26
+
+Mado llega a Android, en versión beta. En Windows y Linux solo se arregla un botón.
+
+### Nuevo
+
+- **Mado para Android (beta).** Puedes buscar series, ver episodios, seguir por donde ibas y sincronizar con AniList desde
+  el móvil o la tablet. Necesita Android 10 o posterior y un procesador ARM de 64 bits. De momento casi todas las
+  pruebas se han hecho en emuladores: si algo falla, cuéntalo en una incidencia. Los pasos para instalarlo están en el README.
+- **Ventana flotante en Android.** El episodio sigue en una ventana pequeña mientras usas otras apps.
+- **Tus datos, también en Android.** Puedes restaurar una copia hecha en Windows o Linux, o importar la de Ukiku, en
+  Ajustes → Datos y red. Si desinstalas Mado, se borran tus datos: exporta antes una copia.
+- **Actualizaciones desde la app en Android.** Mado descarga la versión nueva y Android te pide permiso para instalarla.
+
+En Android todavía no se pueden descargar episodios ni recibir avisos de los nuevos.
+
+### Arreglado
+
+- **El aviso de «No se pudo actualizar» ya se puede cerrar.** El botón «Cerrar» no hacía nada.
+
 ## 0.21.0 — 2026-12-25
 
 Mado llega a Linux, en versión beta. En Windows, restaurar una copia es más rápido.
