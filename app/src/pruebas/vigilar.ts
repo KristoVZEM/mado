@@ -41,4 +41,5 @@ export function reiniciarNavegacion(): void {
   nav.superior = null;
   nav.catalogo = { texto: '', resultados: [], buscado: false, pendiente: false, listados: {}, abierto: null, enfoque: 0 };
   nav.biblioteca = { pestana: 'todos', filtros: { ...SIN_FILTROS } };
+  nav.cuentasPedidas = false;
 }

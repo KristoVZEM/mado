@@ -355,6 +355,10 @@ export const marcarSincronizada = () => invoke<void>('marcar_sincronizada');
 export const guardarTokenAnilist = (token: string) => invoke<void>('guardar_token_anilist', { token });
 export const leerTokenAnilist = () => invoke<string | null>('leer_token_anilist');
 export const borrarTokenAnilist = () => invoke<void>('borrar_token_anilist');
+/** Abre en el navegador la página de AniList para autorizar a Mado. */
+export const autorizarAnilist = () => invoke<void>('anilist_autorizar');
+/** Cómo fue la autorización, una sola vez; `null` = nada nuevo. Sin error, el token ya está guardado. */
+export const retornoAnilist = () => invoke<{ error: string | null } | null>('anilist_retorno');
 
 /** Un vínculo `auto` con el título de la serie y su obra en caché; para repasarlo con las reglas de hoy. */
 export interface VinculoAuto {

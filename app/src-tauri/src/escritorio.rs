@@ -1,6 +1,6 @@
 //! Lo que solo existe en Windows y Linux: ventana, bandeja, instancia única, actualizador, libmpv y descargas.
 
-use crate::{bandeja, descargas, migracion, mpv, plataforma, resolver};
+use crate::{bandeja, descargas, enlace, migracion, mpv, plataforma, resolver};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -24,9 +24,14 @@ pub fn antes_de_empezar() {
 
 pub fn complementos(app: Builder<Wry>) -> Builder<Wry> {
     app.manage(mpv::EstadoMpv::default())
+        .manage(enlace::Pendiente::default())
         // Una sola instancia (debe registrarse el primero): abrir la app otra vez trae al frente la que ya
         // está. Dos a la vez duplicarían la sincronización y los avisos, y escribirían la misma base.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| bandeja::mostrar_principal(app)))
+        // También es por donde vuelve AniList si Mado ya estaba abierto.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            bandeja::mostrar_principal(app);
+            enlace::recibir(app, args.into_iter());
+        }))
         // Inicio con Windows (lo activa el usuario en Ajustes): arranca escondida en la bandeja.
         .plugin(tauri_plugin_autostart::Builder::new().arg(bandeja::ARG_OCULTA).build())
         // Recuerda tamaño, posición y maximizado de la ventana principal. La pantalla completa no se guarda
@@ -67,6 +72,7 @@ pub fn arrancar(app: &App) {
     if let Err(e) = bandeja::crear(app, oculta) {
         log::error!("[bandeja] no se pudo crear el icono: {e}");
     }
+    enlace::recibir(app.handle(), std::env::args_os().map(|a| a.to_string_lossy().into_owned()));
 }
 
 pub fn al_evento(app: &AppHandle, evento: &RunEvent) {

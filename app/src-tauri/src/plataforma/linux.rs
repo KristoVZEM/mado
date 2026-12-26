@@ -9,7 +9,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_window_state::StateFlags;
 
@@ -161,6 +161,74 @@ pub(crate) fn abrir_carpeta(carpeta: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Abre una dirección en el navegador predeterminado. Sale siempre de `enlace.rs`, nunca de la ventana.
+pub(crate) fn abrir_en_navegador(direccion: &str) -> Result<(), String> {
+    let mut orden = Command::new("xdg-open");
+    orden.arg(direccion).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    entorno_del_sistema(&mut orden);
+    let mut hijo = orden.spawn().map_err(|e| format!("no se pudo abrir el navegador: {}", e.kind()))?;
+    // Sin navegador, `xdg-open` termina enseguida con un error. Si el navegador lo abre él, no termina hasta que se cierre.
+    let limite = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < limite {
+        match hijo.try_wait() {
+            Ok(Some(s)) if s.success() => return Ok(()),
+            Ok(Some(_)) => return Err("no se encontró un navegador".into()),
+            _ => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    std::thread::spawn(move || hijo.wait());
+    Ok(())
+}
+
+/// El archivo que le dice al escritorio que los enlaces `mado://` los abre Mado.
+const ARCHIVO_ENLACE: &str = "dev.kristovzem.mado-enlace.desktop";
+
+/// Un AppImage no se instala: el enlace lo registra Mado para el usuario. Se hace cada vez que se va a usar, porque el archivo
+/// puede haber cambiado de sitio.
+pub(crate) fn registrar_enlace() -> Result<(), String> {
+    let fallo = |e: std::io::Error| format!("no se pudo registrar el enlace de Mado: {}", e.kind());
+    let programa = match std::env::var_os("APPIMAGE").filter(|a| !a.is_empty()) {
+        Some(a) => PathBuf::from(a),
+        None => std::env::current_exe().map_err(fallo)?,
+    };
+    let contenido = archivo_de_enlace(&programa).ok_or("la ruta de Mado tiene caracteres que el sistema no admite")?;
+    let datos = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|d| d.is_absolute());
+    let datos = datos.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")));
+    let carpeta = datos.ok_or("no se encontró la carpeta del usuario")?.join("applications");
+    std::fs::create_dir_all(&carpeta).map_err(fallo)?;
+    std::fs::write(carpeta.join(ARCHIVO_ENLACE), contenido).map_err(fallo)?;
+    // Algunos escritorios solo miran este índice. No todos los sistemas traen el programa, y sin él basta con `xdg-mime`.
+    let _ = orden_del_sistema("update-desktop-database").arg(&carpeta).status();
+    let hecho = orden_del_sistema("xdg-mime").args(["default", ARCHIVO_ENLACE, "x-scheme-handler/mado"]).status();
+    if hecho.map_err(fallo)?.success() { Ok(()) } else { Err("no se pudo registrar el enlace de Mado".into()) }
+}
+
+fn orden_del_sistema(programa: &str) -> Command {
+    let mut orden = Command::new(programa);
+    orden.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    entorno_del_sistema(&mut orden);
+    orden
+}
+
+/// `NoDisplay`: no es otra entrada del menú, solo dice quién abre el enlace.
+fn archivo_de_enlace(programa: &Path) -> Option<String> {
+    let ruta = programa.to_str().filter(|r| !r.chars().any(char::is_control))?;
+    let mut exec = String::new();
+    for c in ruta.chars() {
+        match c {
+            // Dos veces: la barra que escapa dentro de las comillas también se escapa en el valor.
+            '\\' => exec.push_str(r"\\\\"),
+            '"' | '`' | '$' => exec.extend(['\\', '\\', c]),
+            '%' => exec.push_str("%%"),
+            _ => exec.push(c),
+        }
+    }
+    Some(format!(
+        "[Desktop Entry]\nType=Application\nName=Mado\nExec=\"{exec}\" %u\nTerminal=false\nNoDisplay=true\n\
+         MimeType=x-scheme-handler/mado;\n"
+    ))
+}
+
 /// Quita del entorno de otro programa lo que pone el AppImage: apunta a bibliotecas de dentro del paquete, que no son las
 /// de ese programa.
 pub(crate) fn entorno_del_sistema(orden: &mut Command) {
@@ -286,6 +354,19 @@ mod pruebas {
                 s("APPIMAGE", None),
             ]
         );
+    }
+
+    #[test]
+    fn el_archivo_del_enlace_abre_este_mado_aunque_la_ruta_tenga_simbolos() {
+        let exec = |ruta: &str| {
+            let t = archivo_de_enlace(Path::new(ruta)).unwrap();
+            assert!(t.contains("\nMimeType=x-scheme-handler/mado;\n") && t.contains("\nNoDisplay=true\n"));
+            t.lines().find_map(|l| l.strip_prefix("Exec=")).unwrap().to_string()
+        };
+        assert_eq!(exec("/home/ana/Mis apps/Mado.AppImage"), r#""/home/ana/Mis apps/Mado.AppImage" %u"#);
+        assert_eq!(exec("/a/50% $x"), r#""/a/50%% \\$x" %u"#);
+        assert_eq!(exec(r#"/a/"b\c"#), r#""/a/\\"b\\\\c" %u"#);
+        assert_eq!(archivo_de_enlace(Path::new("/a/b\nExec=otro")), None);
     }
 
     #[test]

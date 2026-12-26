@@ -22,7 +22,7 @@ use tauri::{AppHandle, Manager, State};
 /// Estado de Tauri: la conexión, o el motivo por el que no se pudo abrir (p. ej. base más nueva).
 pub struct Datos(pub Mutex<Result<Connection, String>>);
 
-fn ahora_ms() -> i64 {
+pub(crate) fn ahora_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
@@ -44,7 +44,7 @@ fn para_interfaz(e: &Error) -> String {
 }
 
 /// Toma la conexión y ejecuta `f`. Si la base no está disponible, devuelve ese mensaje.
-fn con<T>(datos: &State<'_, Datos>, f: impl FnOnce(&Connection) -> Resultado<T>) -> Result<T, String> {
+pub(crate) fn con<T>(datos: &State<'_, Datos>, f: impl FnOnce(&Connection) -> Resultado<T>) -> Result<T, String> {
     let guardia = datos.0.lock().map_err(|_| "la base de datos quedó en un estado inconsistente".to_string())?;
     match &*guardia {
         Ok(conn) => f(conn).map_err(|e| para_interfaz(&e)),

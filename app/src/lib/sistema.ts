@@ -17,6 +17,8 @@ export interface Funciones {
   descargas: boolean;
   /** Avisos de episodios nuevos. */
   avisos: boolean;
+  /** Conectar AniList con un botón: el navegador vuelve solo a Mado. */
+  botonAnilist: boolean;
   /** Ventana propia: bandeja, cierre con la X e inicio con la sesión. */
   ventana: boolean;
   /** Las versiones nuevas las instala el sistema: pregunta antes, cierra Mado al terminar y no lo vuelve a abrir. */
@@ -69,7 +71,7 @@ export function textosDeSistema(userAgent: string): TextosDeSistema {
 export function funcionesDe(userAgent: string): Funciones {
   const escritorio = !esAndroid(userAgent);
   return {
-    descargas: escritorio, avisos: escritorio, ventana: escritorio, carpetas: escritorio,
+    descargas: escritorio, avisos: escritorio, botonAnilist: escritorio, ventana: escritorio, carpetas: escritorio,
     controlesDeEscritorio: escritorio, instalaElSistema: !escritorio, pantallaDeVideo: !escritorio, tactil: !escritorio,
   };
 }

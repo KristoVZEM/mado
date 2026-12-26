@@ -7,6 +7,8 @@ use std::process::Command;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_window_state::StateFlags;
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+use windows_sys::Win32::UI::Shell::ShellExecuteW;
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 /// Hubo versiones de Windows con el nombre `ukiku-pc`: hay datos que migrar.
 pub(crate) const HUBO_NOMBRE_ANTERIOR: bool = true;
@@ -53,6 +55,22 @@ pub(crate) fn abrir_carpeta(carpeta: &Path) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+/// Abre una dirección en el navegador predeterminado. Sale siempre de `enlace.rs`, nunca de la ventana.
+pub(crate) fn abrir_en_navegador(direccion: &str) -> Result<(), String> {
+    let ancho = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (accion, direccion) = (ancho("open"), ancho(direccion));
+    let (nulo, sin_ventana) = (std::ptr::null(), std::ptr::null_mut());
+    // SAFETY: cadenas terminadas en NUL que viven hasta que vuelve la llamada; lo demás admite nulos.
+    let r = unsafe { ShellExecuteW(sin_ventana, accion.as_ptr(), direccion.as_ptr(), nulo, nulo, SW_SHOWNORMAL) };
+    // Por herencia de Windows de 16 bits, hasta 32 es un código de error.
+    if r as usize > 32 { Ok(()) } else { Err(format!("no se pudo abrir el navegador (código {})", r as usize)) }
+}
+
+/// `mado://` lo registra el instalador y lo quita al desinstalar (`plugins.deep-link` en `tauri.conf.json`).
+pub(crate) fn registrar_enlace() -> Result<(), String> {
+    Ok(())
 }
 
 /// Mismo texto para la misma carpeta: `/` pasa a `\` y sin separador final, salvo la raíz de una unidad (`C:\`).

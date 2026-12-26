@@ -40,6 +40,8 @@ interface Estado {
   };
   /** Pestaña y filtros de la Biblioteca: se conservan al volver de una Ficha y se reinician al cerrar la app. */
   biblioteca: { pestana: Pestana; filtros: Filtros };
+  /** Alguien pidió ver las cuentas: Ajustes lo atiende abriendo esa parte y lo quita. */
+  cuentasPedidas: boolean;
 }
 
 export const nav = $state<Estado>({
@@ -47,6 +49,7 @@ export const nav = $state<Estado>({
   superior: null,
   catalogo: { texto: '', resultados: [], buscado: false, pendiente: false, listados: {}, abierto: null, enfoque: 0 },
   biblioteca: { pestana: 'todos', filtros: { ...SIN_FILTROS } },
+  cuentasPedidas: false,
 });
 
 /** Fichas por las que se pasó hasta la actual; «Volver» las recorre hacia atrás. Detalle en `pila.ts`. */
@@ -95,6 +98,13 @@ export function cerrarSuperior(): void {
 export function irABusqueda(): void {
   nav.catalogo.enfoque++;
   irASeccion('catalogo');
+}
+
+/** Va a Ajustes, a la parte de las cuentas. Con un episodio en marcha no se mueve. */
+export function irACuentas(): void {
+  if (nav.superior?.tipo === 'reproducir') return;
+  nav.cuentasPedidas = true;
+  irASeccion('ajustes');
 }
 
 /** Va a Catálogo con el texto puesto; Catálogo lanza la búsqueda al montarse. */

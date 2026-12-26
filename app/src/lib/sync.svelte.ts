@@ -1,9 +1,11 @@
+import { listen } from '@tauri-apps/api/event';
 import { untrack } from 'svelte';
 import { entradaDe, guardarEntradas, listaUsuario, obtenerUsuario } from '../../../core/src/index.ts';
 import type { Plan } from '../../../core/src/index.ts';
 import { clienteCuenta, olvidarTokenEnMemoria } from './anilistCliente.ts';
 import {
   aplicarBajadas,
+  autorizarAnilist,
   borrarCuenta,
   borrarTokenAnilist,
   estadoDatos,
@@ -14,11 +16,13 @@ import {
   guardarTokenAnilist,
   leerCuenta,
   marcarSincronizada,
+  retornoAnilist,
   seriesParaSync,
   vinculosAuto,
   type Cuenta,
 } from './datos.ts';
 import { textoDeError } from './errores.ts';
+import { irACuentas } from './navegacion.svelte.ts';
 import { crearSincronizador, type ResumenSync } from './sincronizacion.ts';
 import { repasarSiHaceFalta } from './repaso.ts';
 
@@ -54,6 +58,12 @@ const sincronizador = crearSincronizador({
   ahora: () => Date.now(),
 });
 
+/**
+ * La app de AniList con la que se conecta pegando el token: su página lo enseña para copiarlo. La del botón es otra, porque
+ * AniList solo admite una dirección de retorno por app, y está en `enlace.rs`. Ninguno de los dos números es secreto.
+ */
+export const CLIENT_ID_TOKEN = '56474';
+
 export const urlDeAutorizacion = (clientId: number) =>
   `https://anilist.co/api/v2/oauth/authorize?client_id=${clientId}&response_type=token`;
 
@@ -86,6 +96,17 @@ export async function conectar(token: string) {
   sync.mensaje = 'Comprobando el token…';
   try {
     await guardarTokenAnilist(token);
+  } catch (e) {
+    return fallo(e, 'conectar');
+  }
+  await comprobarCuenta();
+}
+
+/** Pide a AniList de quién es el token recién guardado y guarda la cuenta. */
+async function comprobarCuenta() {
+  sync.fase = 'trabajando';
+  sync.mensaje = 'Comprobando la cuenta…';
+  try {
     olvidarTokenEnMemoria();
     const usuario = await obtenerUsuario(clienteCuenta);
     await guardarCuenta(usuario.id, usuario.nombre);
@@ -97,6 +118,44 @@ export async function conectar(token: string) {
     olvidarTokenEnMemoria();
     fallo(e, 'conectar');
   }
+}
+
+/** Botón «Conectar con AniList»: sigue en el navegador. Devuelve si se pudo abrir. */
+export async function autorizar(): Promise<boolean> {
+  try {
+    await autorizarAnilist();
+    sync.fase = 'reposo';
+    sync.mensaje = 'Sigue en el navegador: al autorizar, volverás a Mado.';
+    return true;
+  } catch (e) {
+    fallo(e, 'abrir AniList');
+    return false;
+  }
+}
+
+/** Recoge lo que trajo el navegador y enseña la vista previa. Hasta que se confirme, no se sube ni se baja nada. */
+async function recogerAutorizacion() {
+  const r = await retornoAnilist();
+  if (!r) return;
+  irACuentas();
+  if (r.error !== null) {
+    sync.fase = 'error';
+    sync.mensaje = r.error;
+    return;
+  }
+  await comprobarCuenta();
+  if (sync.fase === 'reposo') await sincronizarAhora();
+}
+
+/** Atiende la vuelta de AniList mientras la app esté abierta, y la que llegó antes que la página. Nunca lanza. */
+export async function atenderAutorizacion() {
+  const recoger = () => recogerAutorizacion().catch((e) => console.error('vuelta de AniList:', e));
+  try {
+    await listen('anilist-retorno', recoger);
+  } catch (e) {
+    console.error('vuelta de AniList:', e);
+  }
+  await recoger();
 }
 
 export async function desconectar() {
