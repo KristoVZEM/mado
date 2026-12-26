@@ -51,7 +51,7 @@
   </div>
 {/if}
 
-<div class="envoltura" class:con-cabecera={!!titulo}>
+<div class={['envoltura', { 'con-cabecera': !!titulo }]}>
   {#if !titulo && !funciones.tactil}
     <button class="flecha izquierda" aria-label={`${etiqueta}: anteriores`} disabled={alInicio} onclick={() => mover(-1)}>
       ‹

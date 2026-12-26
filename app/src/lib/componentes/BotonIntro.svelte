@@ -4,7 +4,7 @@
 </script>
 
 {#if visible}
-  <button class="intro" class:alto onclick={alSaltar}>Saltar intro ▸</button>
+  <button class={['intro', { alto }]} onclick={alSaltar}>Saltar intro ▸</button>
 {/if}
 
 <style>

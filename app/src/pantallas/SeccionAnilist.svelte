@@ -108,7 +108,7 @@
 {/if}
 
 {#if sync.mensaje}
-  <p class="mensaje" role={sync.fase === 'error' ? 'alert' : 'status'} class:error={sync.fase === 'error'}>{sync.mensaje}</p>
+  <p class={['mensaje', { error: sync.fase === 'error' }]} role={sync.fase === 'error' ? 'alert' : 'status'}>{sync.mensaje}</p>
 {/if}
 
 <style>

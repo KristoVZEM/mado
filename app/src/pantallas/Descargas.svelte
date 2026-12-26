@@ -127,8 +127,8 @@
     <section aria-labelledby="titulo-en-curso">
       <h2 id="titulo-en-curso">En curso</h2>
       {#if vista.activa}
-        {@const f = vista.activa}
-        {@const pct = activaEnVivo ? porcentaje(activaEnVivo) : null}
+        {const f = $derived(vista.activa)}
+        {const pct = $derived(activaEnVivo ? porcentaje(activaEnVivo) : null)}
         <div class="activa">
           <button class="portada" onclick={() => abrirFicha(f)} aria-label={`Abrir ${f.titulo}`}>
             <Portada aid={f.aid} titulo={f.titulo} />
@@ -150,7 +150,7 @@
       {#if vista.problemas.length > 0}
         <ul class="lista">
           {#each vista.problemas as f (`${f.aid}-${f.numero}`)}
-            {@const m = f.motivo ? textoMotivo(f.motivo) : { corto: 'Error', detalle: 'No se pudo descargar.' }}
+            {const m = $derived(f.motivo ? textoMotivo(f.motivo) : { corto: 'Error', detalle: 'No se pudo descargar.' })}
             <li class="fila">
               <span class="nombre">{nombreEp(f)}</span>
               <span class="motivo" title={m.detalle}>{m.corto}</span>
@@ -189,7 +189,7 @@
       <h2 id="titulo-descargadas">Descargadas</h2>
       <ul class="grupos">
         {#each vista.descargadas as g (g.aid)}
-          {@const abierto = abiertos.includes(g.aid)}
+          {const abierto = $derived(abiertos.includes(g.aid))}
           <li class="grupo" data-aid={g.aid}>
             <div class="cabeza">
               <button class="portada" onclick={() => abrirFicha(g)} aria-label={`Abrir ${g.titulo}`}>
@@ -206,8 +206,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /></svg>
               </button>
               <button
-                class="icono"
-                class:confirmando={pidiendoBorrar === `${g.aid}`}
+                class={['icono', { confirmando: pidiendoBorrar === `${g.aid}` }]}
                 title={pidiendoBorrar === `${g.aid}` ? 'Pulsa otra vez para borrar' : 'Borrar la serie'}
                 aria-label={pidiendoBorrar === `${g.aid}` ? `Pulsa otra vez para borrar ${g.titulo}` : `Borrar las descargas de ${g.titulo}`}
                 onclick={() => borrar(g.aid, null)}
@@ -230,8 +229,7 @@
                     </span>
                     <span class="detalle">{textoTamano(f.bytes)}</span>
                     <button
-                      class="icono"
-                      class:confirmando={pidiendoBorrar === `${g.aid}:${f.numero}`}
+                      class={['icono', { confirmando: pidiendoBorrar === `${g.aid}:${f.numero}` }]}
                       title={pidiendoBorrar === `${g.aid}:${f.numero}` ? 'Pulsa otra vez para borrar' : 'Borrar'}
                       aria-label={pidiendoBorrar === `${g.aid}:${f.numero}` ? `Pulsa otra vez para borrar el episodio ${f.numero}` : `Borrar el episodio ${f.numero}`}
                       onclick={() => borrar(g.aid, f.numero)}

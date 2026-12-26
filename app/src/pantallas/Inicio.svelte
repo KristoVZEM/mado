@@ -262,11 +262,11 @@
   }
 </script>
 
-<main class="pantalla inicio" class:con-destacado={verDestacados}>
+<main class={['pantalla inicio', { 'con-destacado': verDestacados }]}>
   <h1 class="solo-lectores">Inicio</h1>
 
   {#if pantalla.movil}
-    <div class="marca" class:zona-oscura={verDestacados}>
+    <div class={['marca', { 'zona-oscura': verDestacados }]}>
       <span aria-hidden="true">Mado</span>
       <button aria-label="Ajustes" onclick={() => irASeccion('ajustes')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONOS_SECCION.ajustes} /></svg>
@@ -292,8 +292,8 @@
       <section aria-label="Continuar viendo">
         <FilaDesplazable etiqueta="Continuar viendo" titulo="Continuar viendo">
           {#each pendientes as p (p.aid)}
-            {@const fr = fraccionVista(p.posicionS, p.duracionS)}
-            {@const descarga = filaDe(p.aid, p.numero)}
+            {const fr = $derived(fraccionVista(p.posicionS, p.duracionS))}
+            {const descarga = $derived(filaDe(p.aid, p.numero))}
             <li class="continuar">
               {#if descarga?.estado === 'completa' && descarga.falta !== true}
                 <span class="descargado"><EstadoDescarga fila={descarga} /></span>
@@ -304,8 +304,7 @@
                 <span class="detalle">{abriendo === p.aid ? 'Abriendo…' : textoRestante(p.numero, p.posicionS, p.duracionS)}</span>
               </button>
               <button
-                class="x"
-                class:confirmando={quitando === p.aid}
+                class={['x', { confirmando: quitando === p.aid }]}
                 aria-label={quitando === p.aid ? `Confirmar: quitar ${p.titulo} de Continuar viendo` : `Quitar ${p.titulo} de Continuar viendo`}
                 onclick={() => descartar(p)}
                 onblur={() => confirmarQuitar.cancelar()}>{quitando === p.aid ? '¿Quitar?' : '✕'}</button>

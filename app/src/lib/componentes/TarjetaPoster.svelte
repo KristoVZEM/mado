@@ -40,7 +40,7 @@
 
 <div class="envoltura">
   <button class="tarjeta" onclick={alAbrir} oncontextmenu={contextual} onkeydown={tecla}>
-    <span class="marco" class:con-acciones={!!acciones}>
+    <span class={['marco', { 'con-acciones': !!acciones }]}>
       <Portada {aid} {titulo} />
       {#if etiqueta}<span class="pastilla">{etiqueta}</span>{/if}
       {#if favorito}<span class="estrella" aria-hidden="true">★</span>{/if}

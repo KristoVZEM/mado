@@ -80,7 +80,7 @@
     </div>
   </dialog>
 {:else if abierto}
-  <div class="menu" class:arriba class:derecha role="menu" aria-label={etiqueta} bind:this={caja}>
+  <div class={['menu', { arriba, derecha }]} role="menu" aria-label={etiqueta} bind:this={caja}>
     {@render children()}
   </div>
 {/if}

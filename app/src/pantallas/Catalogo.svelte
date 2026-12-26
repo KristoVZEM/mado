@@ -247,7 +247,7 @@
     {/if}
   {:else}
     {#each LISTADOS as l (l.id)}
-      {@const datos = nav.catalogo.listados[l.id]}
+      {const datos = $derived(nav.catalogo.listados[l.id])}
       <section aria-label={l.titulo} aria-busy={!datos && cargandoFilas}>
         {#if datos}
           <FilaDesplazable

@@ -19,16 +19,14 @@ export function sobreImagen(): boolean {
   return pantalla.altoImagen > 0 && pantalla.bajado < pantalla.altoImagen * 0.6;
 }
 
-/** Acción para la imagen que llega hasta arriba: anota su alto mientras está en pantalla. */
-export function imagenArriba(nodo: HTMLElement): { destroy: () => void } {
+/** Para la imagen que llega hasta arriba: anota su alto mientras está en pantalla. */
+export function imagenArriba(nodo: HTMLElement): () => void {
   const observador = new ResizeObserver(() => (pantalla.altoImagen = nodo.offsetHeight));
   pantalla.altoImagen = nodo.offsetHeight;
   observador.observe(nodo);
-  return {
-    destroy() {
-      observador.disconnect();
-      pantalla.altoImagen = 0;
-    },
+  return () => {
+    observador.disconnect();
+    pantalla.altoImagen = 0;
   };
 }
 
@@ -80,17 +78,16 @@ export function iniciarPantalla(): () => void {
 }
 
 /**
- * Acción para una línea de botones que se desliza: deja a la vista el elegido, también al cambiar. `elegido` solo sirve para
+ * Para una línea de botones que se desliza: deja a la vista el elegido, también al cambiar. `elegido` solo sirve para
  * saber que cambió; cuál es lo dicen los atributos del botón.
  */
-export function elegidoALaVista(linea: HTMLElement, _elegido: unknown): { update: () => void } {
-  const mover = () => {
+export function elegidoALaVista(_elegido: unknown): (linea: HTMLElement) => void {
+  const mover = (linea: HTMLElement) => {
     if (!pantalla.movil) return;
     const boton = linea.querySelector<HTMLElement>('[aria-pressed="true"], [aria-selected="true"], [aria-current="page"]');
     if (boton) linea.scrollLeft += boton.getBoundingClientRect().left + boton.offsetWidth / 2 - (linea.getBoundingClientRect().left + linea.clientWidth / 2);
   };
-  void tick().then(mover);
-  return { update: () => void tick().then(mover) };
+  return (linea) => void tick().then(() => mover(linea));
 }
 
 /** Iconos oscuros en las barras del sistema, para cuando detrás hay un fondo claro. */
@@ -98,7 +95,7 @@ export function iconosOscuros(oscuros: boolean): Promise<void> {
   return invoke('pantalla_iconos', { oscuros });
 }
 
-/** Acción: al aparecer, el elemento se pone a la vista. En el móvil, un aviso al final de la página quedaría fuera. */
+/** Al aparecer, el elemento se pone a la vista. En el móvil, un aviso al final de la página quedaría fuera. */
 export function aLaVista(nodo: HTMLElement): void {
   if (funciones.tactil) nodo.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }

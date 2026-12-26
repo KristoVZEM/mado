@@ -29,17 +29,16 @@
 <svelte:window onscroll={() => (desplazado = window.scrollY > 20)} />
 
 <div class="armazon">
-  <div class="velo" class:oculto={desplazado} aria-hidden="true"></div>
+  <div class={['velo', { oculto: desplazado }]} aria-hidden="true"></div>
   {#if funciones.tactil}
     <!-- Tras la hora y la batería: al bajar, el contenido no se mezcla con ellas. -->
-    <div class="franja" class:oscura class:sobre-imagen={sobreImagen()} class:visible={pantalla.bajado > 4} aria-hidden="true"></div>
-    <div class="sombra" class:oscura aria-hidden="true"></div>
+    <div class={['franja', { oscura, 'sobre-imagen': sobreImagen(), visible: pantalla.bajado > 4 }]} aria-hidden="true"></div>
+    <div class={['sombra', { oscura }]} aria-hidden="true"></div>
   {/if}
-  <nav class="cabecera" class:desplazado class:zona-oscura={pantalla.movil && oscura} class:oscura aria-label="Secciones">
+  <nav class={['cabecera', { desplazado, 'zona-oscura': pantalla.movil && oscura, oscura }]} aria-label="Secciones">
     {#each secciones as e (e.id)}
       <button
-        class="elemento"
-        class:aparte={e.id === 'ajustes'}
+        class={['elemento', { aparte: e.id === 'ajustes' }]}
         title={e.nombre}
         aria-label={e.nombre}
         aria-current={nav.seccion === e.id && !nav.superior ? 'page' : undefined}

@@ -188,7 +188,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <section
     class="destacados zona-oscura"
-    use:imagenArriba
+    {@attach imagenArriba}
     onpointerdown={funciones.tactil && items.length > 1 && !menuAbierto ? deslizar.baja : undefined}
     onpointerup={funciones.tactil && !menuAbierto ? deslizar.sube : undefined}
     onpointercancel={deslizar.cancela}
@@ -204,9 +204,9 @@
     <div class="fondos" aria-hidden="true">
       {#each items as it, i (it.destacado.aid)}
         {#if pintadas[it.destacado.aid]}
-          {@const f = fondoDe(it)}
+          {const f = $derived(fondoDe(it))}
           {#if f.url}
-            <img class="fondo" class:activo={i === indice} class:panoramico={f.panoramico} src={f.url} alt="" style:transition-duration={`${MS_FUNDIDO}ms`} />
+            <img class={['fondo', { activo: i === indice, panoramico: f.panoramico }]} src={f.url} alt="" style:transition-duration={`${MS_FUNDIDO}ms`} />
           {/if}
         {/if}
       {/each}
@@ -226,13 +226,13 @@
     {/if}
 
     {#key indice}
-      {@const it = actual}
-      {@const logo = logoDe(it)}
-      {@const m = it.media}
-      {@const es = datosEs[it.destacado.aid]}
-      {@const b = biblio[it.destacado.aid]}
-      {@const generos = es && es !== 'fallo' && es.generos.length > 0 ? es.generos : (m?.generos ?? [])}
-      {@const sinopsis = es && es !== 'fallo' ? es.sinopsis : null}
+      {const it = $derived(actual)}
+      {const logo = $derived(logoDe(it))}
+      {const m = $derived(it.media)}
+      {const es = $derived(datosEs[it.destacado.aid])}
+      {const b = $derived(biblio[it.destacado.aid])}
+      {const generos = $derived(es && es !== 'fallo' && es.generos.length > 0 ? es.generos : (m?.generos ?? []))}
+      {const sinopsis = $derived(es && es !== 'fallo' ? es.sinopsis : null)}
       <div class="contenido" in:fly={{ x: 40, duration: MS_TEXTO }} out:fade={{ duration: 0 }}>
         {#if logo}
           <h2 class="titulo-logo">
@@ -253,7 +253,7 @@
         {/if}
         {#if !pantalla.movil && lineaDe(m)}<p class="linea">{lineaDe(m)}</p>{/if}
         {#if es && !pantalla.movil}
-          {@const texto = sinopsis ?? (m?.sinopsis ? textoPlano(m.sinopsis) : '')}
+          {const texto = $derived(sinopsis ?? (m?.sinopsis ? textoPlano(m.sinopsis) : ''))}
           {#if texto}<p class="sinopsis">{texto}</p>{/if}
         {/if}
         <div class="botones">
@@ -269,22 +269,21 @@
               aria-label={b?.favorito ? 'Quitar de favoritos' : 'Marcar como favorito'}
               onclick={() => alternarFav(it.destacado)}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={b?.favorito}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" class={{ relleno: b?.favorito }}>
                 <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" />
               </svg>
             </button>
           {/if}
           <div class="ancla">
             <button
-              class={pantalla.movil ? 'grande con-nombre' : 'icono'}
-              class:activo={!pantalla.movil && (b?.estado ?? 0) !== 0}
+              class={[pantalla.movil ? 'grande con-nombre' : 'icono', { activo: !pantalla.movil && (b?.estado ?? 0) !== 0 }]}
               aria-haspopup="menu"
               aria-expanded={menuAbierto}
               title={b && b.estado !== 0 ? `En tu biblioteca: ${nombreEstado(b.estado)}` : 'Guardar en tu biblioteca'}
               aria-label={b && b.estado !== 0 ? `En tu biblioteca: ${nombreEstado(b.estado)}. Cambiar` : 'Guardar en tu biblioteca'}
               onclick={() => (menuAbierto = !menuAbierto)}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={(b?.estado ?? 0) !== 0}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" class={{ relleno: (b?.estado ?? 0) !== 0 }}>
                 <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
               </svg>
               {#if pantalla.movil}{b && b.estado !== 0 ? nombreEstado(b.estado) : 'Guardar'}{/if}
@@ -311,7 +310,7 @@
         </div>
         {#if pantalla.movil && items.length > 1}
           <div class="puntos" aria-hidden="true">
-            {#each items as p, i (p.destacado.aid)}<span class:activo={i === indice}></span>{/each}
+            {#each items as p, i (p.destacado.aid)}<span class={{ activo: i === indice }}></span>{/each}
           </div>
         {/if}
         {#if avisoBiblio}<p class="aviso" role="alert">{avisoBiblio}</p>{/if}

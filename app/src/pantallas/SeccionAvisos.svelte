@@ -138,7 +138,7 @@
   <button onclick={probar}>Probar aviso</button>
 </div>
 {#if mensaje}
-  <p role={falloAviso ? 'alert' : 'status'} class:error={falloAviso}>{mensaje}</p>
+  <p role={falloAviso ? 'alert' : 'status'} class={{ error: falloAviso }}>{mensaje}</p>
 {/if}
 
 <style>

@@ -514,7 +514,7 @@
 />
 <svelte:document onvisibilitychange={alCambiarVisibilidad} />
 
-<div class="reproductor" class:transparente={video.fase === 'listo'} class:sin-cursor={video.fase === 'listo' && !controlesVisibles}>
+<div class={['reproductor', { transparente: video.fase === 'listo', 'sin-cursor': video.fase === 'listo' && !controlesVisibles }]}>
   {#if video.fase === 'cargando'}
     <div class="centro">Resolviendo el episodio…</div>
   {/if}
@@ -578,7 +578,7 @@
     {/if}
 
     {#if reproductor.terminado}
-      <div class="centro fondo" class:tactil={funciones.tactil}>
+      <div class={['centro fondo', { tactil: funciones.tactil }]}>
         <p>Fin del episodio {numero}</p>
         {#if siguiente !== undefined}
           <button onclick={irAlSiguiente}>Siguiente episodio ({siguiente})</button>
@@ -588,7 +588,7 @@
     {/if}
 
     {#if !funciones.tactil}
-      <header class="barra arriba" class:oculta={!controlesVisibles}>
+      <header class={['barra arriba', { oculta: !controlesVisibles }]}>
         <button onclick={volver}>← Volver</button>
         <span>{anime.title} · Ep. {numero}</span>
         {#if video.cambiandoIdioma}<span>Cambiando de idioma…</span>{/if}
@@ -597,7 +597,7 @@
 
     <!-- Al terminar, en Android los controles siguen a la vista y el aviso de fin ya trae este botón. -->
     {#if proximo?.visible && siguiente !== undefined && !(funciones.tactil && reproductor.terminado)}
-      <button class="siguiente" class:alto={controlesVisibles} onclick={irAlSiguiente}>
+      <button class={['siguiente', { alto: controlesVisibles }]} onclick={irAlSiguiente}>
         <span class="relleno-siguiente" style:width="{ajustes.siguienteAuto ? proximo.progreso * 100 : 0}%"></span>
         <span class="texto-siguiente">Siguiente episodio ({siguiente}) ▸</span>
       </button>
@@ -610,7 +610,7 @@
     {/if}
 
     {#if !funciones.tactil}
-      <footer class="barra abajo" class:oculta={!controlesVisibles}>
+      <footer class={['barra abajo', { oculta: !controlesVisibles }]}>
         <BarraProgreso
           posicion={reproductor.posicion}
           duracion={reproductor.duracion}
@@ -672,7 +672,7 @@
                   <button
                     role="menuitemradio"
                     aria-checked={v === reproductor.velocidad}
-                    class:activo={v === reproductor.velocidad}
+                    class={{ activo: v === reproductor.velocidad }}
                     onclick={() => {
                       menuVelocidad = false;
                       fijarVelocidad(v).catch((e) => console.error('no se pudo cambiar la velocidad', e));
@@ -708,7 +708,7 @@
                   <button
                     role="menuitemradio"
                     aria-checked={i === idioma}
-                    class:activo={i === idioma}
+                    class={{ activo: i === idioma }}
                     onclick={() => elegirIdioma(i)}>{i === idioma ? '✓ ' : ''}{i}</button
                   >
                 {/each}

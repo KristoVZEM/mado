@@ -427,10 +427,9 @@
 
 <main class="pantalla ficha zona-oscura">
   {#if fondo}
-    <div class="fondo" class:panoramico={fondo === urlFondo} aria-hidden="true" use:imagenArriba>
+    <div class={['fondo', { panoramico: fondo === urlFondo }]} aria-hidden="true" {@attach imagenArriba}>
       <img
-        class:listo={fondoListo}
-        class:difuso={fondo !== media?.banner && fondo !== urlFondo}
+        class={{ listo: fondoListo, difuso: fondo !== media?.banner && fondo !== urlFondo }}
         src={fondo}
         alt=""
         onload={() => (fondoListo = true)}
@@ -478,24 +477,21 @@
           {/if}
           {#if bibliotecaOk}
             <button
-              class="icono"
+              class={['icono', { 'con-nombre': pantalla.movil }]}
               onclick={alternar}
-              class:con-nombre={pantalla.movil}
               disabled={guardando}
               aria-pressed={favorito}
               title={favorito ? 'Quitar de favoritos' : 'Marcar como favorito'}
               aria-label="Favorito"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={favorito}>
+              <svg viewBox="0 0 24 24" aria-hidden="true" class={{ relleno: favorito }}>
                 <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" />
               </svg>
               {#if pantalla.movil}Favorita{/if}
             </button>
             <div class="ancla">
               <button
-                class="icono"
-                class:activo={estado !== 0 && !pantalla.movil}
-                class:con-nombre={pantalla.movil}
+                class={['icono', { activo: estado !== 0 && !pantalla.movil, 'con-nombre': pantalla.movil }]}
                 onclick={() => (menu = menu === 'estado' ? null : 'estado')}
                 disabled={guardando}
                 aria-haspopup="menu"
@@ -503,7 +499,7 @@
                 title={estado !== 0 ? `En tu biblioteca: ${nombreEstado(estado)}` : 'Guardar en tu biblioteca'}
                 aria-label={estado !== 0 ? `En tu biblioteca: ${nombreEstado(estado)}. Cambiar` : 'Guardar en tu biblioteca'}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={estado !== 0}>
+                <svg viewBox="0 0 24 24" aria-hidden="true" class={{ relleno: estado !== 0 }}>
                   <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
                 </svg>
                 {#if pantalla.movil}{estado !== 0 ? nombreEstado(estado) : 'Guardar'}{/if}
@@ -559,7 +555,7 @@
         {#if avisoBiblioteca}<p class="error" role="alert">{avisoBiblioteca}</p>{/if}
         {#if textoSinopsis}
           <div class="bloque-sinopsis">
-            <p class="sinopsis" class:recortada={!sinopsisAbierta} bind:this={sinopsisEl}>{textoSinopsis}</p>
+            <p class={['sinopsis', { recortada: !sinopsisAbierta }]} bind:this={sinopsisEl}>{textoSinopsis}</p>
             {#if sinopsisRecorta || sinopsisAbierta}
               <button class="enlace" aria-expanded={sinopsisAbierta} onclick={() => (sinopsisAbierta = !sinopsisAbierta)}>
                 {sinopsisAbierta ? 'Mostrar menos' : 'Mostrar más'}

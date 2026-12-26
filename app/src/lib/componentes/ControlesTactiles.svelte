@@ -144,13 +144,13 @@
 <div class="imagen" data-testid="imagen" onclick={tocarImagen}></div>
 
 {#if destello}
-  <div class="destello" class:derecha={destello.sentido > 0} role="status">
+  <div class={['destello', { derecha: destello.sentido > 0 }]} role="status">
     {destello.sentido > 0 ? '+' : '−'}{destello.segundos} s
   </div>
 {/if}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="controles" class:ocultos={!visibles} inert={!visibles} onclickcapture={alUsar}>
+<div class={['controles', { ocultos: !visibles }]} inert={!visibles} onclickcapture={alUsar}>
   <header>
     <button class="redondo" aria-label="Volver" onclick={alVolver}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg>
@@ -176,7 +176,7 @@
       </button>
       <button class="salto" aria-label="Retroceder {saltoCorto} segundos" onclick={() => alSaltar(-saltoCorto)}>−{saltoCorto}</button>
       <!-- Mientras carga, la rueda de espera ocupa este sitio. -->
-      <button class="pausa" class:hueco={esperando} aria-label={pausa ? 'Reanudar' : 'Pausar'} onclick={alPausar}>
+      <button class={['pausa', { hueco: esperando }]} aria-label={pausa ? 'Reanudar' : 'Pausar'} onclick={alPausar}>
         <svg class="relleno" viewBox="0 0 24 24" aria-hidden="true">
           {#if pausa}<path d="M8 5v14l11-7z" />{:else}<path class="barras" d="M8 6v12M16 6v12" />{/if}
         </svg>
