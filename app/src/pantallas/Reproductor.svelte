@@ -33,7 +33,9 @@
   import { fuentes } from '../lib/fuentes.ts';
   import { avisarFalloDeFuente, fuenteRecuperada, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
   import SelectorServidor from '../lib/componentes/SelectorServidor.svelte';
+  import BarraProgreso from '../lib/componentes/BarraProgreso.svelte';
   import BotonIntro from '../lib/componentes/BotonIntro.svelte';
+  import ControlesTactiles from '../lib/componentes/ControlesTactiles.svelte';
   import { cambioDeCorte, introVisible, type TramoIntro } from '../lib/intro.ts';
   import { tramoDeIntro } from '../lib/aniskip.ts';
   import { ajustes, asegurarAjustes, guardarAjusteSilencioso } from '../lib/ajustes.svelte.ts';
@@ -46,7 +48,7 @@
   import { avisarCambio } from '../lib/sync.svelte.ts';
   import { alCerrar } from '../lib/cierre.ts';
   import { anterioresDe, esVisto, posicionDeRetoma } from '../lib/progreso.ts';
-  import { formatearTiempo, tiempoDeDigito, tiempoEnPosicion } from '../lib/saltos.ts';
+  import { formatearTiempo, tiempoDeDigito } from '../lib/saltos.ts';
   import type { Idioma, ResultadoBusqueda } from '../../../core/src/index.ts';
 
   let {
@@ -115,16 +117,10 @@
   let contenedorIdioma = $state<HTMLElement>();
   let menuVelocidad = $state(false);
   let contenedorVelocidad = $state<HTMLElement>();
-  let pista = $state<HTMLElement>();
-  /** Con el cursor sobre la barra: x en píxeles desde su borde izquierdo y segundo que señala. */
-  let cursor = $state<{ x: number; t: number } | null>(null);
-  /** Mientras se arrastra sobre la barra: segundo señalado (se aplica al soltar). */
-  let arrastre = $state<number | null>(null);
-
-  const tiempoMostrado = $derived(arrastre ?? reproductor.posicion);
-  const fraccionMostrada = $derived(
-    reproductor.duracion > 0 ? Math.min(1, tiempoMostrado / reproductor.duracion) : 0,
-  );
+  /** Se está arrastrando sobre la barra de posición. */
+  let arrastrando = $state(false);
+  /** El panel lateral abierto, solo con los controles táctiles. */
+  let panel = $state<'velocidad' | 'servidor' | 'idioma' | null>(null);
 
   const siguiente = $derived.by<number | undefined>(() => {
     const i = numeros.indexOf(numero);
@@ -361,8 +357,14 @@
     controlesVisibles = true;
     clearTimeout(temporizador);
     temporizador = setTimeout(() => {
-      if (!reproductor.pausa && !menuIdioma && !menuVelocidad && !menuServidor && arrastre === null) controlesVisibles = false;
+      if (!reproductor.pausa && !menuIdioma && !menuVelocidad && !menuServidor && !panel && !arrastrando) controlesVisibles = false;
     }, 3000);
+  }
+
+  function alternarControles() {
+    if (!controlesVisibles) return mostrarControles();
+    clearTimeout(temporizador);
+    controlesVisibles = false;
   }
 
   async function alternarPantallaCompleta() {
@@ -412,37 +414,6 @@
       return;
     }
     await cambio.elegirIdioma(nuevo);
-  }
-
-  /** Segundo que señala un evento de puntero sobre la barra de progreso. */
-  function tiempoDe(e: PointerEvent): { x: number; t: number } | null {
-    if (!pista) return null;
-    const caja = pista.getBoundingClientRect();
-    return {
-      x: Math.min(caja.width, Math.max(0, e.clientX - caja.left)),
-      t: tiempoEnPosicion(e.clientX, caja.left, caja.width, reproductor.duracion),
-    };
-  }
-
-  function entrarEnBarra(e: PointerEvent) {
-    if (e.button !== 0 || !pista || reproductor.duracion <= 0) return;
-    pista.setPointerCapture(e.pointerId);
-    const p = tiempoDe(e);
-    if (p) arrastre = p.t;
-  }
-
-  function moverEnBarra(e: PointerEvent) {
-    const p = tiempoDe(e);
-    if (!p) return;
-    cursor = p;
-    if (arrastre !== null) arrastre = p.t;
-  }
-
-  function soltarEnBarra() {
-    if (arrastre === null) return;
-    const destino = arrastre;
-    arrastre = null;
-    void saltarAbsoluto(destino);
   }
 
   function alClicFuera(e: PointerEvent) {
@@ -538,7 +509,7 @@
 <svelte:window
   onkeydown={teclas}
   onkeyup={soltarTecla}
-  onmousemove={mostrarControles}
+  onmousemove={funciones.tactil ? undefined : mostrarControles}
   onpointerdown={alClicFuera}
 />
 <svelte:document onvisibilitychange={alCambiarVisibilidad} />
@@ -562,15 +533,52 @@
   {/if}
 
   {#if video.fase === 'listo' && !reproductor.flotante}
-    <!-- Superficie transparente sobre el vídeo: un clic en la imagen pausa o reanuda. -->
-    <button class="superficie" tabindex="-1" aria-label="Pausar o reanudar" onclick={pausarDesdeImagen} ondblclick={alternarPantallaCompleta}></button>
+    {#if funciones.tactil}
+      <ControlesTactiles
+        titulo={anime.title}
+        {numero}
+        {anterior}
+        {siguiente}
+        {idioma}
+        servidor={video.playable?.servidor}
+        calidad={video.playable?.calidad}
+        clave={`${numero}:${idioma}`}
+        pedirServidores={() => fuentes.servidores(anime.slug, numero, idioma)}
+        posicion={reproductor.posicion}
+        duracion={reproductor.duracion}
+        almacenado={fraccionDescargada}
+        pausa={reproductor.pausa}
+        velocidad={reproductor.velocidad}
+        saltoCorto={ajustes.saltoCorto}
+        saltoLargo={ajustes.saltoLargo}
+        visibles={controlesVisibles || reproductor.terminado}
+        terminado={reproductor.terminado}
+        esperando={esperando || video.cambiandoIdioma}
+        ocupado={video.cambiandoServidor || video.cambiandoIdioma}
+        bind:panel
+        bind:arrastrando
+        alAlternarControles={alternarControles}
+        alUsar={mostrarControles}
+        alVolver={volver}
+        alPausar={() => void alternarPausa()}
+        alSaltar={(t) => void saltarRelativo(t)}
+        alIrA={(t) => void saltarAbsoluto(t)}
+        alCambiarEpisodio={irAEpisodio}
+        alElegirVelocidad={(v) => fijarVelocidad(v).catch((e) => console.error('no se pudo cambiar la velocidad', e))}
+        alElegirServidor={elegirServidor}
+        alElegirIdioma={(i) => void elegirIdioma(i)}
+      />
+    {:else}
+      <!-- Superficie transparente sobre el vídeo: un clic en la imagen pausa o reanuda. -->
+      <button class="superficie" tabindex="-1" aria-label="Pausar o reanudar" onclick={pausarDesdeImagen} ondblclick={alternarPantallaCompleta}></button>
+    {/if}
 
-    {#if esperando}
+    {#if esperando || (funciones.tactil && video.cambiandoIdioma)}
       <div class="espera" role="status" aria-label="Cargando el vídeo"><span class="rueda"></span></div>
     {/if}
 
     {#if reproductor.terminado}
-      <div class="centro fondo">
+      <div class="centro fondo" class:tactil={funciones.tactil}>
         <p>Fin del episodio {numero}</p>
         {#if siguiente !== undefined}
           <button onclick={irAlSiguiente}>Siguiente episodio ({siguiente})</button>
@@ -579,13 +587,16 @@
       </div>
     {/if}
 
-    <header class="barra arriba" class:oculta={!controlesVisibles}>
-      <button onclick={volver}>← Volver</button>
-      <span>{anime.title} · Ep. {numero}</span>
-      {#if video.cambiandoIdioma}<span>Cambiando de idioma…</span>{/if}
-    </header>
+    {#if !funciones.tactil}
+      <header class="barra arriba" class:oculta={!controlesVisibles}>
+        <button onclick={volver}>← Volver</button>
+        <span>{anime.title} · Ep. {numero}</span>
+        {#if video.cambiandoIdioma}<span>Cambiando de idioma…</span>{/if}
+      </header>
+    {/if}
 
-    {#if proximo?.visible && siguiente !== undefined}
+    <!-- Al terminar, en Android los controles siguen a la vista y el aviso de fin ya trae este botón. -->
+    {#if proximo?.visible && siguiente !== undefined && !(funciones.tactil && reproductor.terminado)}
       <button class="siguiente" class:alto={controlesVisibles} onclick={irAlSiguiente}>
         <span class="relleno-siguiente" style:width="{ajustes.siguienteAuto ? proximo.progreso * 100 : 0}%"></span>
         <span class="texto-siguiente">Siguiente episodio ({siguiente}) ▸</span>
@@ -598,128 +609,116 @@
       <div class="aviso" role="status">{aviso}</div>
     {/if}
 
-    <footer class="barra abajo" class:oculta={!controlesVisibles}>
-      <div
-        class="progreso"
-        bind:this={pista}
-        role="slider"
-        tabindex="0"
-        aria-label="Posición"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(reproductor.duracion)}
-        aria-valuenow={Math.round(tiempoMostrado)}
-        aria-valuetext={formatearTiempo(tiempoMostrado)}
-        onpointerdown={entrarEnBarra}
-        onpointermove={moverEnBarra}
-        onpointerup={soltarEnBarra}
-        onpointercancel={() => (arrastre = null)}
-        onpointerleave={() => (cursor = null)}
-      >
-        <div class="pista"><div class="almacenado" style:width="{fraccionDescargada * 100}%"></div><div class="relleno" style:width="{fraccionMostrada * 100}%"></div></div>
-        {#if cursor && reproductor.duracion > 0}
-          <div class="burbuja" style:left="{cursor.x}px">{formatearTiempo(arrastre ?? cursor.t)}</div>
-        {/if}
-      </div>
-      <div class="botones">
-        <button
-          onclick={irAlAnterior}
-          disabled={anterior === undefined}
-          aria-label="Episodio anterior"
-          title={anterior === undefined ? 'No hay episodio anterior' : `Episodio ${anterior}`}>⏮</button
-        >
-        <button onclick={() => saltarRelativo(-ajustes.saltoCorto)}>−{ajustes.saltoCorto}</button>
-        <button onclick={alternarPausa}>{reproductor.pausa ? '▶' : '⏸'}</button>
-        <button onclick={() => saltarRelativo(ajustes.saltoCorto)}>+{ajustes.saltoCorto}</button>
-        <!-- Salto largo (85 s por defecto) con un símbolo, como el botón de Ukiku: una flecha que pasa por encima. -->
-        <button
-          class="salto-largo"
-          onclick={() => saltarRelativo(ajustes.saltoLargo)}
-          aria-label={`Avanzar ${ajustes.saltoLargo} segundos`}
-          ><svg viewBox="0 0 24 24" aria-hidden="true"
-            ><path d="M3 15a8 8 0 0 1 16 0" /><path d="M16 12l3 3 3-3" /><circle cx="11" cy="17" r="2" /></svg
-          ></button
-        >
-        <button
-          onclick={irAlSiguiente}
-          disabled={siguiente === undefined}
-          aria-label="Episodio siguiente"
-          title={siguiente === undefined ? 'No hay episodio siguiente' : `Episodio ${siguiente}`}>⏭</button
-        >
-        <span class="tiempo">{formatearTiempo(reproductor.posicion)} / {formatearTiempo(reproductor.duracion)}</span>
-        {#if funciones.controlesDeEscritorio}
-          <button onclick={alternarSilencio} aria-label={reproductor.silencio ? 'Quitar silencio' : 'Silenciar'}>
-            {reproductor.silencio || reproductor.volumen === 0 ? '🔇' : '🔊'}
-          </button>
-          <input
-            class="volumen"
-            type="range"
-            min="0"
-            max="100"
-            step="5"
-            aria-label="Volumen"
-            value={reproductor.silencio ? 0 : reproductor.volumen}
-            oninput={(e) => fijarVolumen(Number(e.currentTarget.value))}
-          />
-        {/if}
-        <div class="menu-velocidad" bind:this={contenedorVelocidad}>
+    {#if !funciones.tactil}
+      <footer class="barra abajo" class:oculta={!controlesVisibles}>
+        <BarraProgreso
+          posicion={reproductor.posicion}
+          duracion={reproductor.duracion}
+          almacenado={fraccionDescargada}
+          alSaltar={(t) => void saltarAbsoluto(t)}
+          bind:arrastrando
+        />
+        <div class="botones">
           <button
-            aria-haspopup="menu"
-            aria-expanded={menuVelocidad}
-            aria-label="Velocidad de reproducción"
-            onclick={() => (menuVelocidad = !menuVelocidad)}>{etiquetaVelocidad(reproductor.velocidad)} ▾</button
+            onclick={irAlAnterior}
+            disabled={anterior === undefined}
+            aria-label="Episodio anterior"
+            title={anterior === undefined ? 'No hay episodio anterior' : `Episodio ${anterior}`}>⏮</button
           >
-          {#if menuVelocidad}
-            <div class="opciones" role="menu">
-              {#each VELOCIDADES as v (v)}
-                <button
-                  role="menuitemradio"
-                  aria-checked={v === reproductor.velocidad}
-                  class:activo={v === reproductor.velocidad}
-                  onclick={() => {
-                    menuVelocidad = false;
-                    fijarVelocidad(v).catch((e) => console.error('no se pudo cambiar la velocidad', e));
-                  }}>{v === reproductor.velocidad ? '✓ ' : ''}{etiquetaVelocidad(v)}</button
-                >
-              {/each}
-            </div>
-          {/if}
-        </div>
-        {#if video.playable?.servidor}
-          <SelectorServidor
-            servidor={video.playable.servidor}
-            calidad={video.playable.calidad}
-            clave={`${numero}:${idioma}`}
-            pedirServidores={() => fuentes.servidores(anime.slug, numero, idioma)}
-            alElegir={elegirServidor}
-            ocupado={video.cambiandoServidor || video.cambiandoIdioma}
-            bind:abierto={menuServidor}
-          />
-        {:else if enLocal}
-          <span class="servidor" title="Reproduciendo el archivo descargado">Descargado</span>
-        {/if}
-        <div class="menu-idioma" bind:this={contenedorIdioma}>
+          <button onclick={() => saltarRelativo(-ajustes.saltoCorto)}>−{ajustes.saltoCorto}</button>
+          <button onclick={alternarPausa}>{reproductor.pausa ? '▶' : '⏸'}</button>
+          <button onclick={() => saltarRelativo(ajustes.saltoCorto)}>+{ajustes.saltoCorto}</button>
+          <!-- Salto largo (85 s por defecto) con un símbolo, como el botón de Ukiku: una flecha que pasa por encima. -->
           <button
-            aria-haspopup="menu"
-            aria-expanded={menuIdioma}
-            disabled={video.cambiandoIdioma}
-            onclick={() => (menuIdioma = !menuIdioma)}>{idioma} ▾</button
+            class="salto-largo"
+            onclick={() => saltarRelativo(ajustes.saltoLargo)}
+            aria-label={`Avanzar ${ajustes.saltoLargo} segundos`}
+            ><svg viewBox="0 0 24 24" aria-hidden="true"
+              ><path d="M3 15a8 8 0 0 1 16 0" /><path d="M16 12l3 3 3-3" /><circle cx="11" cy="17" r="2" /></svg
+            ></button
           >
-          {#if menuIdioma}
-            <div class="opciones" role="menu">
-              {#each ['SUB', 'DUB'] as const as i (i)}
-                <button
-                  role="menuitemradio"
-                  aria-checked={i === idioma}
-                  class:activo={i === idioma}
-                  onclick={() => elegirIdioma(i)}>{i === idioma ? '✓ ' : ''}{i}</button
-                >
-              {/each}
-            </div>
+          <button
+            onclick={irAlSiguiente}
+            disabled={siguiente === undefined}
+            aria-label="Episodio siguiente"
+            title={siguiente === undefined ? 'No hay episodio siguiente' : `Episodio ${siguiente}`}>⏭</button
+          >
+          <span class="tiempo">{formatearTiempo(reproductor.posicion)} / {formatearTiempo(reproductor.duracion)}</span>
+          {#if funciones.controlesDeEscritorio}
+            <button onclick={alternarSilencio} aria-label={reproductor.silencio ? 'Quitar silencio' : 'Silenciar'}>
+              {reproductor.silencio || reproductor.volumen === 0 ? '🔇' : '🔊'}
+            </button>
+            <input
+              class="volumen"
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              aria-label="Volumen"
+              value={reproductor.silencio ? 0 : reproductor.volumen}
+              oninput={(e) => fijarVolumen(Number(e.currentTarget.value))}
+            />
           {/if}
+          <div class="menu-velocidad" bind:this={contenedorVelocidad}>
+            <button
+              aria-haspopup="menu"
+              aria-expanded={menuVelocidad}
+              aria-label="Velocidad de reproducción"
+              onclick={() => (menuVelocidad = !menuVelocidad)}>{etiquetaVelocidad(reproductor.velocidad)} ▾</button
+            >
+            {#if menuVelocidad}
+              <div class="opciones" role="menu">
+                {#each VELOCIDADES as v (v)}
+                  <button
+                    role="menuitemradio"
+                    aria-checked={v === reproductor.velocidad}
+                    class:activo={v === reproductor.velocidad}
+                    onclick={() => {
+                      menuVelocidad = false;
+                      fijarVelocidad(v).catch((e) => console.error('no se pudo cambiar la velocidad', e));
+                    }}>{v === reproductor.velocidad ? '✓ ' : ''}{etiquetaVelocidad(v)}</button
+                  >
+                {/each}
+              </div>
+            {/if}
+          </div>
+          {#if video.playable?.servidor}
+            <SelectorServidor
+              servidor={video.playable.servidor}
+              calidad={video.playable.calidad}
+              clave={`${numero}:${idioma}`}
+              pedirServidores={() => fuentes.servidores(anime.slug, numero, idioma)}
+              alElegir={elegirServidor}
+              ocupado={video.cambiandoServidor || video.cambiandoIdioma}
+              bind:abierto={menuServidor}
+            />
+          {:else if enLocal}
+            <span class="servidor" title="Reproduciendo el archivo descargado">Descargado</span>
+          {/if}
+          <div class="menu-idioma" bind:this={contenedorIdioma}>
+            <button
+              aria-haspopup="menu"
+              aria-expanded={menuIdioma}
+              disabled={video.cambiandoIdioma}
+              onclick={() => (menuIdioma = !menuIdioma)}>{idioma} ▾</button
+            >
+            {#if menuIdioma}
+              <div class="opciones" role="menu">
+                {#each ['SUB', 'DUB'] as const as i (i)}
+                  <button
+                    role="menuitemradio"
+                    aria-checked={i === idioma}
+                    class:activo={i === idioma}
+                    onclick={() => elegirIdioma(i)}>{i === idioma ? '✓ ' : ''}{i}</button
+                  >
+                {/each}
+              </div>
+            {/if}
+          </div>
+          {#if funciones.controlesDeEscritorio}<button onclick={alternarPantallaCompleta}>⛶</button>{/if}
         </div>
-        {#if funciones.controlesDeEscritorio}<button onclick={alternarPantallaCompleta}>⛶</button>{/if}
-      </div>
-    </footer>
+      </footer>
+    {/if}
   {/if}
 </div>
 
@@ -738,7 +737,7 @@
     cursor: none;
   }
   /* Los controles del reproductor llevan su propio tamaño: no heredan el alto mínimo de los botones de las pantallas. */
-  .reproductor :global(button) {
+  :global(:where(:root:not([data-tactil]))) .reproductor :global(button) {
     min-height: 0;
   }
   .superficie {
@@ -798,6 +797,15 @@
   .centro.fondo {
     background: rgba(0, 0, 0, 0.7);
   }
+  /* Los controles táctiles van debajo y ya oscurecen la imagen: la barra se puede seguir usando para volver atrás. */
+  .centro.tactil {
+    background: none;
+    pointer-events: none;
+  }
+  .centro.tactil button {
+    min-height: 48px;
+    pointer-events: auto;
+  }
   .barra {
     position: absolute;
     left: 0;
@@ -852,40 +860,6 @@
   input.volumen {
     width: 110px;
   }
-  /* Barra de progreso: alta de pulsar (20 px) con una pista fina dentro. */
-  .progreso {
-    position: relative;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    touch-action: none;
-  }
-  .pista {
-    width: 100%;
-    height: 4px;
-    background: rgba(255, 255, 255, 0.3);
-    border-radius: 2px;
-    overflow: hidden;
-  }
-  .progreso:hover .pista,
-  .progreso:focus-visible .pista {
-    height: 8px;
-  }
-  .pista {
-    position: relative;
-  }
-  /* Lo ya descargado, por detrás del avance. */
-  .almacenado {
-    position: absolute;
-    inset: 0 auto 0 0;
-    background: rgba(255, 255, 255, 0.35);
-  }
-  .relleno {
-    position: relative;
-    height: 100%;
-    background: #e5484d;
-  }
   /* Rueda de espera: aparece con medio segundo de retraso para no parpadear en cada salto corto. */
   .espera {
     position: absolute;
@@ -919,19 +893,6 @@
     .rueda {
       animation-duration: 4s;
     }
-  }
-  .burbuja {
-    position: absolute;
-    bottom: 24px;
-    transform: translateX(-50%);
-    padding: 2px 8px;
-    background: rgba(0, 0, 0, 0.9);
-    border: 1px solid #666;
-    border-radius: 4px;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-    white-space: nowrap;
   }
   .menu-idioma,
   .menu-velocidad {
