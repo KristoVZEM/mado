@@ -18,3 +18,8 @@ updates:
     schedule: { interval: monthly }
     groups:
       cargo: { patterns: ["*"], update-types: [minor, patch] }
+  - package-ecosystem: gradle
+    directory: /app/src-tauri/gen/android
+    schedule: { interval: monthly }
+    groups:
+      gradle: { patterns: ["*"], update-types: [minor, patch] }

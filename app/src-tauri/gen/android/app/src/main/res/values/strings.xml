@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">"Mado"</string>
+    <string name="main_activity_title">"Mado"</string>
+    <string name="webview_titulo">Actualiza Android System WebView</string>
+    <string name="webview_texto">Mado lo usa para mostrar su interfaz y necesita la versión %1$d o posterior. Este dispositivo tiene la %2$d.</string>
+    <string name="webview_actualizar">Actualizar</string>
+    <string name="webview_cerrar">Cerrar</string>
+</resources>

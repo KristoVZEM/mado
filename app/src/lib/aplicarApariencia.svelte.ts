@@ -1,4 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { funciones } from './sistema.ts';
 import { ACENTOS, TAMANOS_POSTER, temaAplicado, type TemaAplicado } from './apariencia.ts';
 import { ajustes, asegurarAjustes } from './ajustes.svelte.ts';
 
@@ -43,9 +44,11 @@ export function iniciarApariencia(): () => void {
       document.documentElement.dataset.tema = tema;
       guardarTema(tema);
       // La barra de título de Windows sigue al tema de la app; si no se puede, se queda como estaba.
-      void getCurrentWindow()
-        .setTheme(tema === 'claro' ? 'light' : 'dark')
-        .catch(() => {});
+      if (funciones.ventana) {
+        void getCurrentWindow()
+          .setTheme(tema === 'claro' ? 'light' : 'dark')
+          .catch(() => {});
+      }
     });
     $effect(() => {
       const a = ACENTOS[ajustes.acento] ?? ACENTOS[0];

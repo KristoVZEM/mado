@@ -1,4 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
+import { funciones } from './sistema.ts';
 import { listarDescargas, type EstadoCola, type FilaDescarga } from './descargas.ts';
 
 export const colaDescargas = $state<{ estado: EstadoCola; filas: FilaDescarga[]; cargada: boolean }>({
@@ -41,7 +42,7 @@ export async function montarColaDescargas(): Promise<() => void> {
 
 /** Al arrancar, el Reproductor puede abrirse antes de la primera carga de la lista: se carga entonces. */
 export async function asegurarFilasDescargas(): Promise<void> {
-  if (!colaDescargas.cargada) await recargarDescargas();
+  if (funciones.descargas && !colaDescargas.cargada) await recargarDescargas();
 }
 
 export function filaDe(aid: number, numero: number): FilaDescarga | undefined {

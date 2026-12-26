@@ -1,5 +1,6 @@
 //! Descargas: cola persistente, motor HTTP y nombres de archivo. Ver `SPEC.md` (temporal) y `contexts/mado.md`.
 
+#[cfg(desktop)]
 pub mod comandos;
 pub mod destino;
 pub mod disco;

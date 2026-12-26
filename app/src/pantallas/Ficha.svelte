@@ -28,6 +28,7 @@
   import EpisodiosFicha from '../lib/componentes/EpisodiosFicha.svelte';
   import MenuDescargar from '../lib/componentes/MenuDescargar.svelte';
   import { colaDescargas } from '../lib/descargas.svelte.ts';
+  import { funciones } from '../lib/sistema.ts';
   import { encolarDescargas, reanudarDescarga, type FilaDescarga } from '../lib/descargas.ts';
   import EscogerObra from '../lib/componentes/EscogerObra.svelte';
   import ObrasFicha, { type ObraTarjeta } from '../lib/componentes/ObrasFicha.svelte';
@@ -573,10 +574,12 @@
         alMarcarHasta={marcarHasta}
         descargaDe={(n) => descargas.get(n)}
         activa={colaDescargas.estado.activa}
-        alDescargar={descargarEpisodio}
+        alDescargar={funciones.descargas ? descargarEpisodio : undefined}
       >
         {#snippet barra()}
-          <MenuDescargar {serie} {numeros} yaEstan={conFila} {idioma} duracionMin={media?.duracion} />
+          {#if funciones.descargas}
+            <MenuDescargar {serie} {numeros} yaEstan={conFila} {idioma} duracionMin={media?.duracion} />
+          {/if}
         {/snippet}
       </EpisodiosFicha>
     {/if}

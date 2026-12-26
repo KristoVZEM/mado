@@ -9,6 +9,7 @@
   import { carpetaRespaldos, exportarCopia, guardarAjuste, leerAjuste, limpiarCacheTmdb, restaurarCopia } from '../lib/datos.ts';
   import { AUTO_RESPALDOS, ESPERAS_CONEXION, autoRespaldoDe, nombreCopia } from '../lib/datosAjustes.ts';
   import { textoDeError } from '../lib/errores.ts';
+  import { funciones } from '../lib/sistema.ts';
 
   let autoRespaldo = $state(0);
   let carpeta = $state('');
@@ -156,9 +157,11 @@
 
 <h2>Datos y red</h2>
 
-<FilaAjuste id="exportar" titulo="Exportar una copia de tus datos" ayuda="Guarda tu historial, favoritos y ajustes en un archivo .db que eliges tú.">
-  <button id="exportar" onclick={exportar} disabled={ocupado}>Exportar…</button>
-</FilaAjuste>
+{#if funciones.archivos}
+  <FilaAjuste id="exportar" titulo="Exportar una copia de tus datos" ayuda="Guarda tu historial, favoritos y ajustes en un archivo .db que eliges tú.">
+    <button id="exportar" onclick={exportar} disabled={ocupado}>Exportar…</button>
+  </FilaAjuste>
+{/if}
 
 <FilaAjuste
   id="auto-respaldo"
@@ -170,31 +173,33 @@
   </select>
 </FilaAjuste>
 
-<FilaAjuste id="carpeta-copias" titulo="Carpeta de las copias automáticas" ayuda={carpeta || 'Carpeta de la app'}>
-  <button id="carpeta-copias" onclick={elegirCarpeta}>Cambiar…</button>
-  {#if carpetaElegida}<button onclick={carpetaPorDefecto}>Por defecto</button>{/if}
-</FilaAjuste>
+{#if funciones.archivos}
+  <FilaAjuste id="carpeta-copias" titulo="Carpeta de las copias automáticas" ayuda={carpeta || 'Carpeta de la app'}>
+    <button id="carpeta-copias" onclick={elegirCarpeta}>Cambiar…</button>
+    {#if carpetaElegida}<button onclick={carpetaPorDefecto}>Por defecto</button>{/if}
+  </FilaAjuste>
 
-<FilaAjuste
-  id="restaurar"
-  titulo="Restaurar una copia"
-  ayuda="Sustituye todos tus datos por los de una copia (.db). Antes se guardan los actuales, por si te arrepientes."
->
-  <button id="restaurar" onclick={elegirCopia} disabled={ocupado || porRestaurar !== null}>Elegir copia…</button>
-</FilaAjuste>
+  <FilaAjuste
+    id="restaurar"
+    titulo="Restaurar una copia"
+    ayuda="Sustituye todos tus datos por los de una copia (.db). Antes se guardan los actuales, por si te arrepientes."
+  >
+    <button id="restaurar" onclick={elegirCopia} disabled={ocupado || porRestaurar !== null}>Elegir copia…</button>
+  </FilaAjuste>
 
-{#if porRestaurar !== null}
-  <div class="confirmar" role="alertdialog" aria-label="Confirmar la restauración">
-    <p>
-      Vas a sustituir <strong>todos tus datos actuales</strong> (historial, favoritos, progreso, ajustes) por los de
-      <code>{porRestaurar}</code>. Los de ahora se guardan antes en <code>antes-de-restaurar.db</code>, en la carpeta
-      <code>copias</code> de la app.
-    </p>
-    <div class="acciones">
-      <button class="principal" onclick={restaurar} disabled={ocupado}>Sí, restaurar</button>
-      <button onclick={() => (porRestaurar = null)} disabled={ocupado}>Cancelar</button>
+  {#if porRestaurar !== null}
+    <div class="confirmar" role="alertdialog" aria-label="Confirmar la restauración">
+      <p>
+        Vas a sustituir <strong>todos tus datos actuales</strong> (historial, favoritos, progreso, ajustes) por los de
+        <code>{porRestaurar}</code>. Los de ahora se guardan antes en <code>antes-de-restaurar.db</code>, en la carpeta
+        <code>copias</code> de la app.
+      </p>
+      <div class="acciones">
+        <button class="principal" onclick={restaurar} disabled={ocupado}>Sí, restaurar</button>
+        <button onclick={() => (porRestaurar = null)} disabled={ocupado}>Cancelar</button>
+      </div>
     </div>
-  </div>
+  {/if}
 {/if}
 
 <FilaAjuste id="limpiar-tmdb" titulo="Limpiar las imágenes de TMDB guardadas" ayuda="Borra los logos y fondos guardados; se vuelven a pedir al abrir cada serie.">
@@ -207,23 +212,27 @@
   </select>
 </FilaAjuste>
 
-<FilaAjuste
-  id="buscar-actualizacion"
-  titulo="Actualizaciones"
-  ayuda={`${versionInstalada ? `Versión instalada: ${versionInstalada}. ` : ''}${actualizacion.mensaje}`.trim() || 'Comprueba si hay una versión nueva de Mado.'}
->
-  <button id="buscar-actualizacion" onclick={() => buscarActualizacion(true)} disabled={actualizacion.estado === 'comprobando' || actualizacion.estado === 'descargando'}>
-    {actualizacion.estado === 'comprobando' ? 'Buscando…' : 'Buscar ahora'}
-  </button>
-</FilaAjuste>
+{#if funciones.actualizar}
+  <FilaAjuste
+    id="buscar-actualizacion"
+    titulo="Actualizaciones"
+    ayuda={`${versionInstalada ? `Versión instalada: ${versionInstalada}. ` : ''}${actualizacion.mensaje}`.trim() || 'Comprueba si hay una versión nueva de Mado.'}
+  >
+    <button id="buscar-actualizacion" onclick={() => buscarActualizacion(true)} disabled={actualizacion.estado === 'comprobando' || actualizacion.estado === 'descargando'}>
+      {actualizacion.estado === 'comprobando' ? 'Buscando…' : 'Buscar ahora'}
+    </button>
+  </FilaAjuste>
 
-<FilaAjuste id="actualizar-al-abrir" titulo="Comprobar al abrir" ayuda="Al abrir Mado mira, como mucho una vez al día, si hay una versión nueva. Nunca se instala sola ni durante un episodio.">
-  <input id="actualizar-al-abrir" type="checkbox" checked={ajustes.actualizarAlAbrir} onchange={(e) => cambiarActualizarAlAbrir(e.currentTarget.checked)} />
-</FilaAjuste>
+  <FilaAjuste id="actualizar-al-abrir" titulo="Comprobar al abrir" ayuda="Al abrir Mado mira, como mucho una vez al día, si hay una versión nueva. Nunca se instala sola ni durante un episodio.">
+    <input id="actualizar-al-abrir" type="checkbox" checked={ajustes.actualizarAlAbrir} onchange={(e) => cambiarActualizarAlAbrir(e.currentTarget.checked)} />
+  </FilaAjuste>
+{/if}
 
-<FilaAjuste id="registros" titulo="Registro de errores" ayuda="Si algo falla, el detalle queda anotado en un archivo de texto en esta carpeta. No guarda tokens ni claves.">
-  <button id="registros" onclick={abrirRegistros}>Abrir carpeta</button>
-</FilaAjuste>
+{#if funciones.archivos}
+  <FilaAjuste id="registros" titulo="Registro de errores" ayuda="Si algo falla, el detalle queda anotado en un archivo de texto en esta carpeta. No guarda tokens ni claves.">
+    <button id="registros" onclick={abrirRegistros}>Abrir carpeta</button>
+  </FilaAjuste>
+{/if}
 
 {#if mensaje}
   <p class="mensaje" role={falloMensaje ? 'alert' : 'status'} class:error={falloMensaje}>{mensaje}</p>

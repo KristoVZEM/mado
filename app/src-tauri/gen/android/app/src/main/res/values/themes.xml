@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.mado" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- El fondo oscuro de app.css. Se ve al abrir y detrás de las barras del sistema. -->
+        <item name="android:windowBackground">#0A0A0A</item>
+    </style>
+</resources>

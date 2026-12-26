@@ -12,6 +12,21 @@ export interface TextosDeSistema {
   bandeja: string;
 }
 
+/** Lo que puede hacer Mado en cada sistema. Las pantallas preguntan por la función, nunca por el sistema. */
+export interface Funciones {
+  descargas: boolean;
+  /** Avisos de episodios nuevos. */
+  avisos: boolean;
+  /** Ventana propia: bandeja, cierre con la X e inicio con la sesión. */
+  ventana: boolean;
+  /** Buscar e instalar versiones nuevas desde la app. */
+  actualizar: boolean;
+  /** Elegir archivos y carpetas: exportar, restaurar, importar de Ukiku y abrir el registro. */
+  archivos: boolean;
+  /** Elegir cómo se descodifica el vídeo. */
+  hwdec: boolean;
+}
+
 const WINDOWS: TextosDeSistema = {
   de: 'de Windows',
   llavero: 'el almacén de credenciales de Windows',
@@ -29,9 +44,32 @@ const OTROS: TextosDeSistema = {
   bandeja: ' Si tu escritorio no muestra el icono, abre Mado otra vez para recuperar la ventana.',
 };
 
+const ANDROID: TextosDeSistema = {
+  de: 'del móvil',
+  llavero: 'el almacén de claves de Android',
+  // Android no tiene bandeja ni inicio con la sesión: estos ajustes no se enseñan.
+  abrirAlIniciar: '',
+  conLaSesion: '',
+  bandeja: '',
+};
+
+/** El WebView de Android también dice «Linux»: hay que mirar «Android» antes. */
+const esAndroid = (userAgent: string) => userAgent.includes('Android');
+
 /** Los textos para el sistema que declara el navegador incrustado: WebView2 lleva «Windows NT»; WebKitGTK, «Linux». */
 export function textosDeSistema(userAgent: string): TextosDeSistema {
+  if (esAndroid(userAgent)) return ANDROID;
   return userAgent.includes('Windows') ? WINDOWS : OTROS;
 }
 
-export const sistema: TextosDeSistema = textosDeSistema(globalThis.navigator?.userAgent ?? '');
+export function funcionesDe(userAgent: string): Funciones {
+  const escritorio = !esAndroid(userAgent);
+  return {
+    descargas: escritorio, avisos: escritorio, ventana: escritorio, actualizar: escritorio, archivos: escritorio, hwdec: escritorio,
+  };
+}
+
+const AGENTE = globalThis.navigator?.userAgent ?? '';
+
+export const sistema: TextosDeSistema = textosDeSistema(AGENTE);
+export const funciones: Funciones = funcionesDe(AGENTE);
