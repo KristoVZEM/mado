@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import logoTmdb from '../assets/tmdb.svg';
   import FilaAjuste from '../lib/componentes/FilaAjuste.svelte';
   import { NoAutorizado } from '../../../core/src/index.ts';
   import { borrarClaveTmdb, guardarClaveTmdb } from '../lib/datos.ts';
@@ -101,7 +102,11 @@
 {#if mensaje}
   <p class="mensaje" role={fallo ? 'alert' : 'status'} class:error={fallo}>{mensaje}</p>
 {/if}
-<p class="atribucion">Este producto usa la API de TMDB pero no está avalado ni certificado por TMDB.</p>
+<!-- Las condiciones de su API piden el logotipo y este aviso, y que el logotipo destaque menos que el de Mado. -->
+<div class="atribucion">
+  <img src={logoTmdb} alt="TMDB" width="108" height="14" />
+  <p>Este producto usa TMDB y sus API, pero no está avalado, certificado ni aprobado de ningún otro modo por TMDB.</p>
+</div>
 
 <style>
   .campo {
@@ -123,8 +128,22 @@
     margin: 12px 0 0;
   }
   .atribucion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
     margin: 16px 0 0;
     color: var(--texto-suave);
     font-size: 0.85rem;
+  }
+  .atribucion p {
+    margin: 0;
+  }
+  /* El azul oscuro de su marca: sobre el fondo del tema claro el degradado apenas se lee. */
+  .atribucion img {
+    box-sizing: content-box;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: #0d253f;
   }
 </style>
