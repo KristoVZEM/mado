@@ -3,8 +3,8 @@
   import { onMount } from 'svelte';
   import { asegurarAjustes } from '../lib/ajustes.svelte.ts';
   import { CATEGORIAS, categoriaPorDefecto, textoDeVersion, type CategoriaAjuste } from '../lib/ajustesCategorias.ts';
-  import { pantalla } from '../lib/pantalla.svelte.ts';
-  import AjustesMovil from './AjustesMovil.svelte';
+  import { funciones } from '../lib/sistema.ts';
+  import AjustesTactil from './AjustesTactil.svelte';
   import SeccionAnilist from './SeccionAnilist.svelte';
   import SeccionApariencia from './SeccionApariencia.svelte';
   import SeccionAvisos from './SeccionAvisos.svelte';
@@ -28,8 +28,8 @@
 </script>
 
 <main class="pantalla">
-  {#if pantalla.movil}
-    <div class="panel"><AjustesMovil /></div>
+  {#if funciones.tactil}
+    <div class="panel tactil"><AjustesTactil /></div>
   {:else}
     <h1>Ajustes</h1>
     <div class="disposicion">
@@ -101,9 +101,6 @@
     background: var(--boton-claro-hover);
     color: var(--boton-claro-texto);
   }
-  :global([data-tactil]) .categoria {
-    min-height: 48px;
-  }
   .version {
     margin: 20px 0 0;
     padding: 0 12px;
@@ -114,6 +111,11 @@
   }
   .panel {
     max-width: 720px;
+  }
+  /* En una tablet la página va en una columna centrada: filas de borde a borde separarían el título de su interruptor. */
+  .panel.tactil {
+    max-width: 640px;
+    margin-inline: auto;
   }
   .panel :global(h2) {
     margin-top: 0;

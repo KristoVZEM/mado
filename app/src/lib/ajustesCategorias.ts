@@ -1,5 +1,3 @@
-import { funciones } from './sistema.ts';
-
 export type CategoriaAjuste = 'reproduccion' | 'apariencia' | 'avisos' | 'descargas' | 'datos' | 'cuentas';
 
 export interface Categoria {
@@ -7,8 +5,8 @@ export interface Categoria {
   nombre: string;
 }
 
-/** Orden de las pestañas de Ajustes. Una categoría sin ajustes no debe existir. */
-const TODAS: readonly Categoria[] = [
+/** Las pestañas de Ajustes en Windows y Linux, en orden. Una categoría sin ajustes no debe existir. */
+export const CATEGORIAS: readonly Categoria[] = [
   { id: 'reproduccion', nombre: 'Reproducción' },
   { id: 'apariencia', nombre: 'Apariencia' },
   { id: 'avisos', nombre: 'Avisos' },
@@ -16,8 +14,6 @@ const TODAS: readonly Categoria[] = [
   { id: 'datos', nombre: 'Datos y red' },
   { id: 'cuentas', nombre: 'Cuentas' },
 ];
-
-export const CATEGORIAS = TODAS.filter((c) => (c.id !== 'avisos' && c.id !== 'descargas') || funciones[c.id]);
 
 export function categoriaPorDefecto(): CategoriaAjuste {
   return CATEGORIAS[0].id;

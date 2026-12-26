@@ -1,8 +1,8 @@
 <script lang="ts">
   import { getVersion } from '@tauri-apps/api/app';
   import { onMount, tick } from 'svelte';
-  import FilaMovil from '../lib/componentes/FilaMovil.svelte';
-  import OpcionMovil from '../lib/componentes/OpcionMovil.svelte';
+  import FilaTactil from '../lib/componentes/FilaTactil.svelte';
+  import OpcionTactil from '../lib/componentes/OpcionTactil.svelte';
   import { actualizacion, buscarActualizacion } from '../lib/actualizacion.svelte.ts';
   import { LIMITES, opcionesDeSalto } from '../lib/ajustes.ts';
   import { ajustes } from '../lib/ajustes.svelte.ts';
@@ -27,7 +27,7 @@
     mostrarParte,
   } from '../lib/cambiosAjustes.ts';
   import { AUTO_RESPALDOS, ESPERAS_CONEXION, nombreRespaldo } from '../lib/datosAjustes.ts';
-  import { aLaVista } from '../lib/pantalla.svelte.ts';
+  import { aLaVista, pantalla } from '../lib/pantalla.svelte.ts';
   import { REDIMENSIONES } from '../lib/reproduccion.ts';
   import { cargarCuenta, sync } from '../lib/sync.svelte.ts';
   import { TareasDatos } from '../lib/tareasDatos.svelte.ts';
@@ -36,7 +36,7 @@
   import SeccionImportar from './SeccionImportar.svelte';
   import SeccionTmdb from './SeccionTmdb.svelte';
 
-  // Ajustes en el móvil: una página con lo que más se cambia, y lo demás un nivel más adentro.
+  // Ajustes en Android, en el móvil y en la tablet: una página con lo que más se cambia, y lo demás un nivel más adentro.
   const TITULOS = {
     principal: 'Ajustes',
     anilist: 'AniList',
@@ -111,6 +111,7 @@
     void tick().then(() => window.scrollTo(0, bajado));
   }
 
+  const conVolver = $derived(pantalla.movil || ruta.length > 0);
   const textoVersion = $derived(
     actualizacion.estado === 'comprobando'
       ? 'Buscando…'
@@ -118,18 +119,21 @@
   );
 </script>
 
-<div class="cabecera">
-  <button class="volver" aria-label="Volver" onclick={irAtras}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg></button>
+<!-- En una tablet, Ajustes está en la barra de secciones: solo hace falta volver desde las páginas de dentro. -->
+<div class="cabecera" class:con-volver={conVolver}>
+  {#if conVolver}
+    <button class="volver" aria-label="Volver" onclick={irAtras}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg></button>
+  {/if}
   <h1>{TITULOS[pagina]}</h1>
 </div>
 
 {#if pagina === 'principal'}
   <h2>Cuentas</h2>
-  <FilaMovil titulo="AniList" valor={sync.cuenta ? `Conectada como ${sync.cuenta.nombre}` : 'Sin conectar'} icono={ICONOS.cuenta} abre alPulsar={() => ir('anilist')} />
-  <FilaMovil titulo="TMDB" valor={hayClave ? 'Conectado' : 'Sin clave. Añade logos y fondos de más calidad'} icono={ICONOS.imagen} abre alPulsar={() => ir('tmdb')} />
+  <FilaTactil titulo="AniList" valor={sync.cuenta ? `Conectada como ${sync.cuenta.nombre}` : 'Sin conectar'} icono={ICONOS.cuenta} abre alPulsar={() => ir('anilist')} />
+  <FilaTactil titulo="TMDB" valor={hayClave ? 'Conectado' : 'Sin clave. Añade logos y fondos de más calidad'} icono={ICONOS.imagen} abre alPulsar={() => ir('tmdb')} />
 
   <h2>Reproducción</h2>
-  <OpcionMovil
+  <OpcionTactil
     titulo="Idioma por defecto"
     nota="Solo para las series en las que todavía no elegiste uno."
     icono={ICONOS.idioma}
@@ -137,8 +141,8 @@
     elegida={ajustes.idiomaDefecto}
     alElegir={cambiarIdiomaDefecto}
   />
-  <FilaMovil titulo="Siguiente episodio automático" icono={ICONOS.siguiente} activo={ajustes.siguienteAuto} alCambiar={cambiarSiguienteAuto} />
-  <FilaMovil
+  <FilaTactil titulo="Siguiente episodio automático" icono={ICONOS.siguiente} activo={ajustes.siguienteAuto} alCambiar={cambiarSiguienteAuto} />
+  <FilaTactil
     titulo="Botón «Saltar intro»"
     valor="Envía a AniSkip la serie, el episodio, su duración y tu IP"
     icono={ICONOS.intro}
@@ -147,64 +151,64 @@
   />
 
   <h2>Apariencia</h2>
-  <OpcionMovil titulo="Tema" icono={ICONOS.tema} opciones={TEMAS.map((t) => ({ valor: t.id, nombre: t.nombre }))} elegida={ajustes.tema} alElegir={cambiarTema} />
-  <OpcionMovil titulo="Color de acento" icono={ICONOS.color} opciones={porPosicion(ACENTOS)} elegida={ajustes.acento} alElegir={cambiarAcento} />
+  <OpcionTactil titulo="Tema" icono={ICONOS.tema} opciones={TEMAS.map((t) => ({ valor: t.id, nombre: t.nombre }))} elegida={ajustes.tema} alElegir={cambiarTema} />
+  <OpcionTactil titulo="Color de acento" icono={ICONOS.color} opciones={porPosicion(ACENTOS)} elegida={ajustes.acento} alElegir={cambiarAcento} />
 
   <h2>Datos</h2>
-  <FilaMovil titulo="Copias e importar" valor="Exportar, restaurar y traer lo de Ukiku" icono={ICONOS.copias} abre alPulsar={() => ir('copias')} />
+  <FilaTactil titulo="Copias e importar" valor="Exportar, restaurar y traer lo de Ukiku" icono={ICONOS.copias} abre alPulsar={() => ir('copias')} />
 
   <h2>Acerca de</h2>
-  <FilaMovil
+  <FilaTactil
     titulo="Buscar actualizaciones"
     valor={textoVersion}
     icono={ICONOS.version}
     deshabilitada={actualizacion.estado === 'comprobando' || actualizacion.estado === 'descargando'}
     alPulsar={() => void buscarActualizacion(true)}
   />
-  <FilaMovil titulo="Más ajustes" icono={ICONOS.mas} abre alPulsar={() => ir('mas')} />
+  <FilaTactil titulo="Más ajustes" icono={ICONOS.mas} abre alPulsar={() => ir('mas')} />
 {:else if pagina === 'mas'}
   <h2>Reproductor</h2>
-  <OpcionMovil titulo="Salto corto" opciones={enSegundos(opcionesDeSalto(ajustes.saltoCorto, ...LIMITES.saltoCorto))} elegida={ajustes.saltoCorto} alElegir={cambiarSaltoCorto} />
-  <OpcionMovil titulo="Salto largo" opciones={enSegundos(opcionesDeSalto(ajustes.saltoLargo, ...LIMITES.saltoLargo))} elegida={ajustes.saltoLargo} alElegir={cambiarSaltoLargo} />
-  <OpcionMovil titulo="Tamaño del vídeo" opciones={porPosicion(REDIMENSIONES)} elegida={ajustes.redimension} alElegir={cambiarRedimension} />
-  <FilaMovil titulo="Recordar el último servidor" activo={ajustes.recordarServidor} alCambiar={cambiarRecordarServidor} />
+  <OpcionTactil titulo="Salto corto" opciones={enSegundos(opcionesDeSalto(ajustes.saltoCorto, ...LIMITES.saltoCorto))} elegida={ajustes.saltoCorto} alElegir={cambiarSaltoCorto} />
+  <OpcionTactil titulo="Salto largo" opciones={enSegundos(opcionesDeSalto(ajustes.saltoLargo, ...LIMITES.saltoLargo))} elegida={ajustes.saltoLargo} alElegir={cambiarSaltoLargo} />
+  <OpcionTactil titulo="Tamaño del vídeo" opciones={porPosicion(REDIMENSIONES)} elegida={ajustes.redimension} alElegir={cambiarRedimension} />
+  <FilaTactil titulo="Recordar el último servidor" activo={ajustes.recordarServidor} alCambiar={cambiarRecordarServidor} />
 
   <h2>Listas e Inicio</h2>
-  <OpcionMovil titulo="Tamaño de los pósters" opciones={porPosicion(TAMANOS_POSTER)} elegida={ajustes.tamanoPosters} alElegir={cambiarTamanoPosters} />
-  <OpcionMovil titulo="Orden de los episodios" opciones={ORDENES} elegida={ajustes.ordenDescendente ? 1 : 0} alElegir={(v) => cambiarOrden(v === 1)} />
-  <FilaMovil titulo="Difuminar episodios sin ver" activo={ajustes.difuminarMiniaturas} alCambiar={cambiarDifuminado} />
-  <FilaMovil titulo="Partes de Inicio" valor={resumenPartes(ajustes.inicioOcultas)} abre alPulsar={() => ir('partes')} />
+  <OpcionTactil titulo="Tamaño de los pósters" opciones={porPosicion(TAMANOS_POSTER)} elegida={ajustes.tamanoPosters} alElegir={cambiarTamanoPosters} />
+  <OpcionTactil titulo="Orden de los episodios" opciones={ORDENES} elegida={ajustes.ordenDescendente ? 1 : 0} alElegir={(v) => cambiarOrden(v === 1)} />
+  <FilaTactil titulo="Difuminar episodios sin ver" activo={ajustes.difuminarMiniaturas} alCambiar={cambiarDifuminado} />
+  <FilaTactil titulo="Partes de Inicio" valor={resumenPartes(ajustes.inicioOcultas)} abre alPulsar={() => ir('partes')} />
 
   <h2>Red y mantenimiento</h2>
-  <OpcionMovil
+  <OpcionTactil
     titulo="Espera de conexión"
     nota="Lo que se espera a la fuente antes de darla por caída. Con una conexión lenta, sube el tiempo."
     opciones={porPosicion(ESPERAS_CONEXION)}
     elegida={ajustes.espera}
     alElegir={cambiarEspera}
   />
-  <FilaMovil titulo="Buscar actualizaciones al abrir" activo={ajustes.actualizarAlAbrir} alCambiar={cambiarActualizarAlAbrir} />
-  <FilaMovil titulo="Limpiar imágenes de TMDB" valor="Se vuelven a pedir al abrir cada serie" deshabilitada={tareas.ocupado} alPulsar={() => void tareas.limpiarTmdb()} />
-  <FilaMovil titulo="Guardar registro de errores" valor="No lleva tokens ni claves" deshabilitada={tareas.ocupado} alPulsar={() => void tareas.guardarRegistro()} />
+  <FilaTactil titulo="Buscar actualizaciones al abrir" activo={ajustes.actualizarAlAbrir} alCambiar={cambiarActualizarAlAbrir} />
+  <FilaTactil titulo="Limpiar imágenes de TMDB" valor="Se vuelven a pedir al abrir cada serie" deshabilitada={tareas.ocupado} alPulsar={() => void tareas.limpiarTmdb()} />
+  <FilaTactil titulo="Guardar registro de errores" valor="No lleva tokens ni claves" deshabilitada={tareas.ocupado} alPulsar={() => void tareas.guardarRegistro()} />
 {:else if pagina === 'partes'}
   <p class="intro">Elige qué se ve en Inicio.</p>
   {#each PARTES_INICIO as p (p.id)}
-    <FilaMovil titulo={p.nombre} activo={!parteOculta(ajustes.inicioOcultas, p.id)} alCambiar={(visible) => mostrarParte(p.id, visible)} />
+    <FilaTactil titulo={p.nombre} activo={!parteOculta(ajustes.inicioOcultas, p.id)} alCambiar={(visible) => mostrarParte(p.id, visible)} />
   {/each}
 {:else if pagina === 'copias'}
   {@const bloqueada = tareas.ocupado || tareas.porRestaurar !== null}
   <p class="intro">Si desinstalas Mado, se borran tus datos y las copias automáticas. Exporta una copia para no perderlos.</p>
-  <FilaMovil titulo="Exportar una copia" valor="Guarda tus datos en un archivo" deshabilitada={tareas.ocupado} alPulsar={() => void tareas.exportar()} />
-  <OpcionMovil
+  <FilaTactil titulo="Exportar una copia" valor="Guarda tus datos en un archivo" deshabilitada={tareas.ocupado} alPulsar={() => void tareas.exportar()} />
+  <OpcionTactil
     titulo="Copia automática"
     nota="Se hace al abrir la app y se conservan las 5 últimas."
     opciones={porPosicion(AUTO_RESPALDOS)}
     elegida={tareas.autoRespaldo}
     alElegir={(v) => tareas.cambiarAutoRespaldo(v)}
   />
-  <FilaMovil titulo="Restaurar una copia" valor="Sustituye todos tus datos" deshabilitada={bloqueada} alPulsar={() => void tareas.elegirParaRestaurar()} />
+  <FilaTactil titulo="Restaurar una copia" valor="Sustituye todos tus datos" deshabilitada={bloqueada} alPulsar={() => void tareas.elegirParaRestaurar()} />
   {#if tareas.respaldos.length > 0}
-    <OpcionMovil
+    <OpcionTactil
       titulo="Copias guardadas en la app"
       nota="Elige la que quieras restaurar."
       valor="Las automáticas y la de antes de restaurar"
@@ -225,7 +229,7 @@
       </div>
     </div>
   {/if}
-  <FilaMovil titulo="Importar de Ukiku" abre alPulsar={() => ir('ukiku')} />
+  <FilaTactil titulo="Importar de Ukiku" abre alPulsar={() => ir('ukiku')} />
 {:else}
   <!-- `formulario` es para los párrafos y botones sueltos; las cuentas ya vienen en filas. -->
   <div class="seccion" class:formulario={pagina === 'ukiku'}>
@@ -241,7 +245,11 @@
   .cabecera {
     display: flex;
     align-items: center;
-    margin: -8px 0 8px -14px;
+    min-height: 48px;
+    margin: -8px 0 8px;
+  }
+  .con-volver {
+    margin-left: -14px;
   }
   .cabecera h1 {
     margin: 0;

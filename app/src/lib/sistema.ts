@@ -23,8 +23,6 @@ export interface Funciones {
   instalaElSistema: boolean;
   /** Elegir y abrir carpetas. En Android no hay rutas: se eligen archivos sueltos y los de la app no se ven desde fuera. */
   carpetas: boolean;
-  /** Elegir cómo se descodifica el vídeo. */
-  hwdec: boolean;
   /** Se maneja con el dedo: nada depende del ratón, zonas de toque grandes y, en un móvil, su propia distribución. */
   tactil: boolean;
   /** Volumen propio y botón de pantalla completa. En el móvil el volumen es el del sistema y el vídeo ya la ocupa entera. */
@@ -71,7 +69,7 @@ export function textosDeSistema(userAgent: string): TextosDeSistema {
 export function funcionesDe(userAgent: string): Funciones {
   const escritorio = !esAndroid(userAgent);
   return {
-    descargas: escritorio, avisos: escritorio, ventana: escritorio, carpetas: escritorio, hwdec: escritorio,
+    descargas: escritorio, avisos: escritorio, ventana: escritorio, carpetas: escritorio,
     controlesDeEscritorio: escritorio, instalaElSistema: !escritorio, pantallaDeVideo: !escritorio, tactil: !escritorio,
   };
 }

@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string | number">
   import { tick } from 'svelte';
-  import FilaMovil from './FilaMovil.svelte';
+  import FilaTactil from './FilaTactil.svelte';
   import Menu from './Menu.svelte';
 
   /** Una fila de Ajustes que enseña lo elegido y, al tocarla, saca una hoja con las opciones. */
@@ -44,9 +44,9 @@
 </script>
 
 <div class="ancla">
-  <FilaMovil {titulo} valor={valor ?? actual?.nombre ?? ''} {icono} {deshabilitada} menu alPulsar={() => (abierto = true)}>
+  <FilaTactil {titulo} valor={valor ?? actual?.nombre ?? ''} {icono} {deshabilitada} menu alPulsar={() => (abierto = true)}>
     {#if actual?.color}<span class="muestra" style:background={actual.color}></span>{/if}
-  </FilaMovil>
+  </FilaTactil>
   <Menu {abierto} etiqueta={titulo} alCerrar={() => (abierto = false)}>
     {#if nota}<p class="nota">{nota}</p>{/if}
     <div class="lista" role="none" bind:this={lista}>

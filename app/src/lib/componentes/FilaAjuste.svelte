@@ -44,7 +44,7 @@
     gap: 8px;
   }
   /* Un control ancho (una lista larga, un campo con botón) baja a su propia línea en vez de aplastar el texto. */
-  :global([data-movil]) .fila {
+  :global([data-tactil]) .fila {
     flex-wrap: wrap;
     gap: 10px 16px;
     margin-bottom: 8px;
@@ -53,10 +53,10 @@
     border-radius: var(--radio);
     background: var(--relleno-hover);
   }
-  :global([data-movil]) .texto {
+  :global([data-tactil]) .texto {
     flex: 1 1 180px;
   }
-  :global([data-movil]) .control {
+  :global([data-tactil]) .control {
     flex: 0 1 auto;
     flex-wrap: wrap;
     max-width: 100%;

@@ -13,7 +13,6 @@
     cambiarSiguienteAuto,
   } from '../lib/cambiosAjustes.ts';
   import { validarSalto } from '../lib/continuar.ts';
-  import { funciones } from '../lib/sistema.ts';
   import { HWDECS, REDIMENSIONES } from '../lib/reproduccion.ts';
   import { SALTO_CORTO_S, SALTO_LARGO_S } from '../lib/saltos.ts';
 
@@ -120,13 +119,11 @@
   <input id="recordar-servidor" type="checkbox" checked={ajustes.recordarServidor} onchange={(e) => cambiarRecordarServidor(e.currentTarget.checked)} />
 </FilaAjuste>
 
-{#if funciones.hwdec}
-  <FilaAjuste id="hwdec" titulo="Decodificación por hardware" ayuda="Usa la tarjeta gráfica para el vídeo. Si ves cortes o colores raros, prueba el modo compatible o usa el procesador. Vale desde el siguiente episodio.">
-    <select id="hwdec" value={String(ajustes.hwdec)} onchange={(e) => cambiarHwdec(Number(e.currentTarget.value))}>
-      {#each HWDECS as h, i (h.valor)}<option value={String(i)}>{h.nombre}</option>{/each}
-    </select>
-  </FilaAjuste>
-{/if}
+<FilaAjuste id="hwdec" titulo="Decodificación por hardware" ayuda="Usa la tarjeta gráfica para el vídeo. Si ves cortes o colores raros, prueba el modo compatible o usa el procesador. Vale desde el siguiente episodio.">
+  <select id="hwdec" value={String(ajustes.hwdec)} onchange={(e) => cambiarHwdec(Number(e.currentTarget.value))}>
+    {#each HWDECS as h, i (h.valor)}<option value={String(i)}>{h.nombre}</option>{/each}
+  </select>
+</FilaAjuste>
 
 <style>
   .numero {
