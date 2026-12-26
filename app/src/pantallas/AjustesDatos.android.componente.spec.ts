@@ -5,7 +5,7 @@ import { cancelar, importacion } from '../lib/importacion.svelte.ts';
 import { backendConDatos } from '../pruebas/datos.ts';
 import { llamadasA, reiniciarTauri, responder } from '../pruebas/tauriFalso.ts';
 import { asentar, vigilarConsola } from '../pruebas/vigilar.ts';
-import SeccionDatos from './SeccionDatos.svelte';
+import Ajustes from './Ajustes.svelte';
 import SeccionImportar from './SeccionImportar.svelte';
 
 // `sistema.ts` lee el agente al cargarse: va antes que nada.
@@ -18,9 +18,15 @@ vi.hoisted(() => {
 
 const COPIA = { ruta: '/cache/archivos/copia/copia.db', nombre: 'mado-2026-12-01.db' };
 const LISTA = { total: 2, nuevos: 2, existentes: 0, invalidos: 0, actuales: 0 };
-const pulsar = async (texto: string) => {
-  await fireEvent.click(screen.getByText(texto, { selector: 'button' }));
+const pulsar = async (nombre: string) => {
+  await fireEvent.click(screen.getByRole('button', { name: nombre }));
   await asentar();
+};
+const abrir = async (pagina: string) => {
+  const r = render(Ajustes);
+  await asentar();
+  await pulsar(pagina);
+  return r;
 };
 
 describe('copias y archivos en Android', () => {
@@ -41,12 +47,11 @@ describe('copias y archivos en Android', () => {
   });
 
   it('exportar enseña el nombre con el que quedó, y cancelar no dice nada', async () => {
-    render(SeccionDatos);
-    await asentar();
-    await pulsar('Exportar…');
+    await abrir('Copias e importar');
+    await pulsar('Exportar una copia');
     expect(screen.queryByRole('status')).toBeNull();
     responder('archivos_exportar', 'mado-2026-12-26 (1).db');
-    await pulsar('Exportar…');
+    await pulsar('Exportar una copia');
     expect(screen.getByRole('status').textContent).toBe('Copia guardada como mado-2026-12-26 (1).db');
     expect(llamadasA('exportar_copia')).toEqual([]);
     expect(consola.mensajes()).toEqual([]);
@@ -55,14 +60,13 @@ describe('copias y archivos en Android', () => {
   it('restaurar enseña el nombre original y borra la copia temporal al cancelar y al terminar', async () => {
     responder('archivos_elegir_copia', COPIA);
     responder('restaurar_copia', '/data/copias/antes-de-restaurar.db');
-    render(SeccionDatos);
-    await asentar();
-    await pulsar('Elegir copia…');
+    await abrir('Copias e importar');
+    await pulsar('Restaurar una copia');
     expect(screen.getByRole('alertdialog').textContent).toContain(COPIA.nombre);
     expect(screen.getByRole('alertdialog').textContent).not.toContain('/cache');
     await pulsar('Cancelar');
     expect(llamadasA('archivos_soltar')).toEqual([{ uso: 'copia' }]);
-    await pulsar('Elegir copia…');
+    await pulsar('Restaurar una copia');
     await pulsar('Sí, restaurar');
     expect(llamadasA('restaurar_copia')).toEqual([{ ruta: COPIA.ruta }]);
     expect(llamadasA('archivos_soltar')).toHaveLength(2);
@@ -71,26 +75,21 @@ describe('copias y archivos en Android', () => {
   it('una copia que no sirve se explica y se borra', async () => {
     responder('archivos_elegir_copia', COPIA);
     responder('restaurar_copia', () => Promise.reject('La copia está dañada y no se puede restaurar.'));
-    render(SeccionDatos);
-    await asentar();
-    await pulsar('Elegir copia…');
+    await abrir('Copias e importar');
+    await pulsar('Restaurar una copia');
     await pulsar('Sí, restaurar');
     expect(screen.getByRole('alert').textContent).toContain('La copia está dañada');
     expect(llamadasA('archivos_soltar')).toEqual([{ uso: 'copia' }]);
   });
 
   it('las copias de la app se restauran desde su lista; sin ninguna, no hay lista', async () => {
-    const { unmount } = render(SeccionDatos);
-    await asentar();
+    const { unmount } = await abrir('Copias e importar');
     expect(screen.queryByText('Copias guardadas en la app')).toBeNull();
     unmount();
     responder('listar_respaldos', ['/data/copias/antes-de-restaurar.db', '/data/copias/mado-2026-12-20.db']);
-    render(SeccionDatos);
-    await asentar();
-    await fireEvent.change(screen.getByRole('combobox', { name: 'Copias guardadas en la app' }), {
-      target: { value: '/data/copias/mado-2026-12-20.db' },
-    });
-    await pulsar('Restaurar…');
+    await abrir('Copias e importar');
+    await pulsar('Copias guardadas en la app');
+    await fireEvent.click(screen.getByRole('menuitem', { name: '20 dic 2026' }));
     expect(screen.getByRole('alertdialog').textContent).toContain('20 dic 2026');
     await pulsar('Sí, restaurar');
     expect(llamadasA('restaurar_copia')).toEqual([{ ruta: '/data/copias/mado-2026-12-20.db' }]);
@@ -117,10 +116,8 @@ describe('copias y archivos en Android', () => {
 
   it('el registro de errores se guarda en un archivo', async () => {
     responder('archivos_guardar_registro', 'mado.log');
-    render(SeccionDatos);
-    await asentar();
-    await fireEvent.click(document.getElementById('registros')!);
-    await asentar();
+    await abrir('Más ajustes');
+    await pulsar('Guardar registro de errores');
     expect(screen.getByRole('status').textContent).toBe('Registro guardado como mado.log');
     expect(llamadasA('abrir_registros')).toEqual([]);
   });

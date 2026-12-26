@@ -16,7 +16,7 @@
         android:theme="@style/Theme.mado"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|navigation"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"

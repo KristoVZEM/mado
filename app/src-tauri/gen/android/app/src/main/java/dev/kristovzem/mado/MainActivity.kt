@@ -19,9 +19,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.updateLayoutParams
 import androidx.webkit.WebViewCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.roundToInt
 
 /** La versión para la que Vite compila la interfaz. `webviewMinimo.test.ts` comprueba que coincidan. */
 private const val WEBVIEW_MINIMO = 111
@@ -41,6 +43,10 @@ class MainActivity : TauriActivity() {
   private var interfaz: WebView? = null
   private var barras = Insets.NONE
   private var teclado = 0
+  private var densidad = 0
+  private var letra = 1f
+  /** Un píxel de margen de más, solo mientras el WebView se vuelve a medir. */
+  private var remedir = 0
 
   /** Lo que tapan la barra de estado y la de navegación, en píxeles de la página. La interfaz pinta por debajo y deja ese hueco. */
   data class Bordes(val arriba: Float, val abajo: Float, val teclado: Boolean)
@@ -58,6 +64,8 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge(estilo, estilo)
     jugador = Jugador(this)
     actual = this
+    densidad = resources.configuration.densityDpi
+    letra = resources.configuration.fontScale
     super.onCreate(savedInstanceState)
     volumeControlStream = AudioManager.STREAM_MUSIC
     escucharMargenes()
@@ -86,10 +94,33 @@ class MainActivity : TauriActivity() {
   private fun colocarInterfaz() {
     val pagina = interfaz ?: return
     val lados = if (isInPictureInPictureMode) Insets.NONE else barras
-    pagina.updateLayoutParams<MarginLayoutParams> { setMargins(lados.left, 0, lados.right, teclado) }
+    pagina.updateLayoutParams<MarginLayoutParams> { setMargins(lados.left, 0, lados.right + remedir, teclado) }
     val b = bordes
     val detalle = "{arriba:${b.arriba},abajo:${b.abajo},teclado:${b.teclado}}"
     pagina.evaluateJavascript("window.dispatchEvent(new CustomEvent('mado:bordes',{detail:$detalle}))", null)
+  }
+
+  /**
+   * El tamaño de letra y el de pantalla del sistema no recrean la actividad (`configChanges`): los plugins de Tauri se quedarían
+   * con la anterior y Atrás cerraría la app. A cambio, hay que dárselos aquí al WebView.
+   */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val pagina = interfaz ?: return
+    if (newConfig.fontScale != letra) {
+      letra = newConfig.fontScale
+      pagina.settings.textZoom = (letra * 100).roundToInt()
+    }
+    if (newConfig.densityDpi != densidad) {
+      densidad = newConfig.densityDpi
+      // Toma la densidad nueva, pero la página conserva el ancho de antes hasta que el WebView cambia de tamaño.
+      remedir = 1
+      colocarInterfaz()
+      pagina.doOnNextLayout {
+        remedir = 0
+        it.post(::colocarInterfaz)
+      }
+    }
   }
 
   /** Iconos oscuros en las barras del sistema cuando detrás hay un fondo claro. */

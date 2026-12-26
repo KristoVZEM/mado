@@ -3,7 +3,7 @@ import { conParte, valorDeTema, type ParteInicio, type TemaElegido } from './apa
 import { aplicarHwdec, aplicarRedimension } from './reproductor.svelte.ts';
 
 // Cambiar un ajuste: en memoria, en la base y, si hace falta, en el vídeo en marcha. Lo usan las pestañas de Ajustes y la
-// página del móvil. Los valores ya vienen validados.
+// página de Android. Los valores ya vienen validados.
 
 const siNo = (activo: boolean) => (activo ? '1' : '0');
 

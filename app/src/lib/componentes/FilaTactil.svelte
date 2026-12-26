@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
 
   /**
-   * Una fila de Ajustes en el móvil: toda ella es el botón o el interruptor. Bajo el título va el valor actual. Con `activo` es un
+   * Una fila de Ajustes en Android: toda ella es el botón o el interruptor. Bajo el título va el valor actual. Con `activo` es un
    * interruptor; con `abre`, lleva a otra página.
    */
   let {

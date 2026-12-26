@@ -68,17 +68,21 @@ describe('Mado en Android', () => {
   });
 
   it('no enseña Descargas ni los ajustes que no hacen nada en el móvil', async () => {
-    const { getByRole, queryByText, findByRole } = render(App);
+    const { getByRole, queryByText } = render(App);
     await asentar();
     const secciones = within(getByRole('navigation', { name: 'Secciones' }));
     expect(secciones.queryByRole('button', { name: 'Descargas' })).toBeNull();
     await fireEvent.click(secciones.getByRole('button', { name: 'Ajustes' }));
-    const categorias = within(await findByRole('navigation', { name: 'Categorías de ajustes' }));
-    expect(categorias.getAllByRole('button').map((b) => b.textContent?.trim())).toEqual([
-      'Reproducción', 'Apariencia', 'Datos y red', 'Cuentas',
-    ]);
+    await asentar();
+    const abrirPagina = async (name: string) => {
+      await fireEvent.click(getByRole('button', { name }));
+      await asentar();
+    };
+    expect(queryByText('Avisos')).toBeNull();
+    await abrirPagina('Más ajustes');
     expect(queryByText('Decodificación por hardware')).toBeNull();
-    await fireEvent.click(categorias.getByRole('button', { name: 'Datos y red' }));
+    await abrirPagina('Volver');
+    await abrirPagina('Copias e importar');
     expect(queryByText('Carpeta de las copias automáticas')).toBeNull();
     expect(queryByText('Copia automática')).not.toBeNull();
   });

@@ -25,7 +25,7 @@ const pulsar = async (nombre: string) => {
 };
 const guardados = () => llamadasA('guardar_ajuste');
 
-describe('Ajustes en un móvil', () => {
+describe('Ajustes en Android', () => {
   let consola: ReturnType<typeof vigilarConsola>;
   beforeEach(async () => {
     reiniciarTauri();
@@ -48,15 +48,21 @@ describe('Ajustes en un móvil', () => {
     await asentar();
   };
 
-  it('es una sola página sin pestañas; en una tablet siguen las categorías', async () => {
+  it('es una sola página sin pestañas, igual en una tablet; ahí solo se vuelve desde las páginas de dentro', async () => {
     await abrir();
     expect(screen.queryByRole('navigation', { name: 'Categorías de ajustes' })).toBeNull();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Cuentas', 'Reproducción', 'Apariencia', 'Datos', 'Acerca de',
     ]);
+    expect(screen.getByRole('button', { name: 'Volver' })).toBeTruthy();
     pantalla.movil = false;
     await asentar();
-    expect(screen.getByRole('navigation', { name: 'Categorías de ajustes' })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'Categorías de ajustes' })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(5);
+    expect(screen.queryByRole('button', { name: 'Volver' })).toBeNull();
+    await pulsar('Más ajustes');
+    await pulsar('Volver');
+    expect(titulo()).toBe('Ajustes');
   });
 
   it('una opción enseña lo elegido, y su hoja lo cambia y lo guarda', async () => {
