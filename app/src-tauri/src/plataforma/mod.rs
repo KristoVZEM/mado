@@ -1,5 +1,7 @@
 //! Lo que cambia según el sistema. Fuera de aquí y de `mpv/` no hay `cfg` de sistema, salvo el de `datos/copia`.
 
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(unix)]
@@ -7,6 +9,8 @@ mod unix;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_os = "android")]
+pub(crate) use android::*;
 #[cfg(target_os = "linux")]
 pub(crate) use linux::*;
 #[cfg(unix)]

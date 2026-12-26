@@ -6,7 +6,7 @@ const LISTAS = ['continuar_viendo', 'listar_historial', 'episodios_vistos', 'pro
   'descargas_listar', 'listar_respaldos'];
 const NULOS = ['elegir_carpeta_descargas', 'estado_datos', 'leer_ajuste', 'leer_cuenta', 'leer_clave_tmdb', 'leer_token_anilist', 'leer_media',
   'tmdb_leer', 'episodios_leer', 'vinculo_con_media', 'estado_serie', 'progreso_de', 'fuente_obra_leer', 'pantalla_bordes',
-  'archivos_elegir_copia', 'archivos_elegir_ukiku', 'archivos_exportar', 'archivos_guardar_registro'];
+  'archivos_elegir_copia', 'archivos_elegir_ukiku', 'archivos_exportar', 'archivos_guardar_registro', 'anilist_retorno'];
 const ESCRITURAS = ['alternar_favorito', 'aplicar_bajadas', 'avisos_guardar', 'bandeja_visible', 'borrar_clave_tmdb',
   'borrar_cuenta', 'borrar_token_anilist', 'crear_respaldo', 'descartar_progreso', 'desmarcar_visto', 'exportar_copia',
   'fijar_estado', 'fijar_vinculo', 'fuente_obra_guardar', 'guardar_ajuste', 'guardar_clave_tmdb', 'guardar_cuenta', 'guardar_emision',

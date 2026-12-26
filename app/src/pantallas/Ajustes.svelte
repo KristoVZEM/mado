@@ -18,7 +18,7 @@
   let categoria = $state<CategoriaAjuste>(categoriaPorDefecto());
 
   $effect(() => {
-    if (!nav.cuentasPedidas) return;
+    if (funciones.tactil || !nav.cuentasPedidas) return; // en Android lo atiende `AjustesTactil`
     nav.cuentasPedidas = false;
     categoria = 'cuentas';
   });

@@ -16,6 +16,7 @@ vi.hoisted(() => {
 });
 // Se crea al cargarse con el cliente de red real, que en las pruebas no existe.
 vi.mock('./lib/fuentesDescarga.ts', () => ({ fuentesDescarga: {} }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }));
 const ventana = vi.hoisted(() => ({ pedida: 0 }));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => {

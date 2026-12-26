@@ -1,5 +1,5 @@
-//! La vuelta de AniList: tras autorizar, el navegador abre `mado://anilist#access_token=…` y el sistema se lo pasa a Mado como
-//! argumento. El token se guarda aquí mismo: no va a registros ni a eventos, y a la interfaz solo se le dice cómo fue.
+//! La vuelta de AniList: tras autorizar, el navegador abre `mado://anilist#access_token=…` y el sistema se lo pasa a Mado, como
+//! argumento en Windows y Linux y como `Intent` en Android. El token se guarda aquí mismo: no va a registros ni a eventos, y a la interfaz solo se le dice cómo fue.
 
 use crate::datos::{Resultado, ajustes, comandos};
 use crate::{plataforma, token};
@@ -44,10 +44,10 @@ fn leer_retorno(url: &Url, esperando_desde: Option<i64>, ahora: i64) -> Option<R
     Some(token::validar(token).map_err(|_| "La respuesta de AniList no es válida. Vuelve a intentarlo.".into()))
 }
 
-/// Mira si entre los argumentos viene el enlace. Va en otro hilo: el llavero puede pedir la contraseña, y la segunda Mado,
+/// Mira si entre lo que recibió Mado viene el enlace. Va en otro hilo: el llavero puede pedir la contraseña, y la segunda Mado,
 /// la que abrió el navegador, no se cierra hasta que esto vuelva.
-pub fn recibir(app: &AppHandle, argumentos: impl Iterator<Item = String>) {
-    let Some(url) = argumentos.skip(1).find_map(|a| es_retorno(&a)) else { return };
+pub fn recibir(app: &AppHandle, mut recibido: impl Iterator<Item = String>) {
+    let Some(url) = recibido.find_map(|a| es_retorno(&a)) else { return };
     let app = app.clone();
     std::thread::spawn(move || {
         let desde = match comandos::con(&app.state(), quitar_espera) {
@@ -66,6 +66,15 @@ pub fn recibir(app: &AppHandle, argumentos: impl Iterator<Item = String>) {
             log::warn!("[enlace] no se pudo avisar a la ventana: {e}");
         }
     });
+}
+
+/// Atiende los enlaces que manda Android, también el que abrió la app. Necesita la base ya abierta.
+#[cfg(target_os = "android")]
+pub fn escuchar(app: &AppHandle) {
+    let copia = app.clone();
+    if let Err(e) = plataforma::escuchar_enlaces(move |enlace| recibir(&copia, std::iter::once(enlace))) {
+        log::error!("[enlace] no se podrá conectar AniList con el botón: {e}");
+    }
 }
 
 /// Desde cuándo se espera la respuesta. La quita: cada petición vale para una sola respuesta.

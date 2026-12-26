@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { ajustes } from '../lib/ajustes.svelte.ts';
 import { irAtras, quedaAtras } from '../lib/atras.svelte.ts';
-import { irASeccion, nav } from '../lib/navegacion.svelte.ts';
+import { irACuentas, irASeccion, nav } from '../lib/navegacion.svelte.ts';
 import { pantalla } from '../lib/pantalla.svelte.ts';
 import { backendConDatos } from '../pruebas/datos.ts';
 import { llamadasA, reiniciarTauri, responder } from '../pruebas/tauriFalso.ts';
@@ -172,14 +172,28 @@ describe('Ajustes en Android', () => {
     expect(screen.getByRole('status').textContent).toBe('Registro guardado como mado.log');
   });
 
+  it('al volver de AniList se abre su página, esté Ajustes abierto o no, y se puede volver', async () => {
+    irACuentas();
+    await abrir();
+    expect(titulo()).toBe('AniList');
+    await pulsar('Volver');
+    expect(titulo()).toBe('Ajustes');
+    await pulsar('Más ajustes');
+    irACuentas();
+    await asentar();
+    expect(titulo()).toBe('AniList');
+    irACuentas(); // ya estaba en ella: no se apila otra vez
+    await asentar();
+    await pulsar('Volver');
+    expect(titulo()).toBe('Ajustes');
+  });
+
   it('las cuentas y la importación abren su página', async () => {
     await abrir();
     expect(screen.getByRole('button', { name: 'AniList' }).textContent).toContain('Sin conectar');
     await pulsar('AniList');
-    // Aún sin botón en Android: la conexión con token se ve sin tener que desplegarla.
-    expect(screen.queryByRole('button', { name: 'Conectar con AniList' })).toBeNull();
-    expect(screen.getByLabelText('Token').closest('details')!.open).toBe(true);
-    expect(screen.getByLabelText('Token')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Conectar con AniList' })).toBeTruthy();
+    expect(screen.getByLabelText('Token').closest('details')!.open).toBe(false);
     await pulsar('Volver');
     await pulsar('TMDB');
     expect(screen.getByLabelText('Clave')).toBeTruthy();

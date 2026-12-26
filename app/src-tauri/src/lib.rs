@@ -9,8 +9,6 @@ mod datos;
 // En Android aún no hay descargas: el módulo se compila (lo usan `datos` y el resolutor) pero no se arranca.
 #[cfg_attr(mobile, allow(dead_code))]
 mod descargas;
-// En Android aún no hay botón: la cuenta se conecta pegando el token.
-#[cfg(desktop)]
 mod enlace;
 #[cfg(desktop)]
 mod escritorio;
@@ -37,7 +35,7 @@ use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 pub fn run() {
     #[cfg(desktop)]
     escritorio::antes_de_empezar();
-    let app = tauri::Builder::default();
+    let app = tauri::Builder::default().manage(enlace::Pendiente::default());
     #[cfg(desktop)]
     let app = escritorio::complementos(app);
     #[cfg(target_os = "android")]
@@ -46,6 +44,7 @@ pub fn run() {
         .plugin(actualizacion::complemento())
         .plugin(archivos::complemento())
         .plugin(credenciales::complemento())
+        .plugin(plataforma::complemento())
         .plugin(video::complemento());
     app
         // Registro a archivo: la app instalada no tiene consola, así que sin esto el detalle de cualquier
@@ -84,6 +83,8 @@ pub fn run() {
             app.manage(datos::comandos::Datos(Mutex::new(conexion)));
             #[cfg(desktop)]
             escritorio::arrancar(app);
+            #[cfg(target_os = "android")]
+            enlace::escuchar(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -145,9 +146,7 @@ pub fn run() {
             datos::comandos::leer_cuenta,
             datos::comandos::borrar_cuenta,
             datos::comandos::marcar_sincronizada,
-            #[cfg(desktop)]
             enlace::anilist_autorizar,
-            #[cfg(desktop)]
             enlace::anilist_retorno,
             token::guardar_token_anilist,
             token::leer_token_anilist,

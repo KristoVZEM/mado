@@ -67,9 +67,16 @@ class MainActivity : TauriActivity() {
     densidad = resources.configuration.densityDpi
     letra = resources.configuration.fontScale
     super.onCreate(savedInstanceState)
+    // Si Android recrea la actividad, repite el enlace con el que se abrió la primera vez.
+    if (savedInstanceState == null) EnlacePlugin.recibir(intent)
     volumeControlStream = AudioManager.STREAM_MUSIC
     escucharMargenes()
     avisarSiElWebViewEsAntiguo()
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    EnlacePlugin.recibir(intent)
   }
 
   override fun onWebViewCreate(webView: WebView) {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getVersion } from '@tauri-apps/api/app';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import FilaTactil from '../lib/componentes/FilaTactil.svelte';
   import OpcionTactil from '../lib/componentes/OpcionTactil.svelte';
   import { actualizacion, buscarActualizacion } from '../lib/actualizacion.svelte.ts';
@@ -27,6 +27,7 @@
     mostrarParte,
   } from '../lib/cambiosAjustes.ts';
   import { AUTO_RESPALDOS, ESPERAS_CONEXION, nombreRespaldo } from '../lib/datosAjustes.ts';
+  import { nav } from '../lib/navegacion.svelte.ts';
   import { aLaVista, pantalla } from '../lib/pantalla.svelte.ts';
   import { REDIMENSIONES } from '../lib/reproduccion.ts';
   import { cargarCuenta, sync } from '../lib/sync.svelte.ts';
@@ -92,6 +93,16 @@
 
   $effect(() => {
     if (ruta.length > 0) return alAtras(volver);
+  });
+
+  // La vuelta de AniList enseña su página, se estuviera donde se estuviera.
+  $effect(() => {
+    if (!nav.cuentasPedidas) return;
+    nav.cuentasPedidas = false;
+    untrack(() => {
+      ruta = [];
+      ir('anilist');
+    });
   });
 
   function ir(a: Pagina) {
