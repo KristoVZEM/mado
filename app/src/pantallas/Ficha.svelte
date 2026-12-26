@@ -46,7 +46,7 @@
   import { completarSiTermino } from '../lib/completar.ts';
   import { anterioresDe } from '../lib/progreso.ts';
   import { episodioPrincipal, textoPrincipal, type ProgresoEp } from '../lib/episodiosFicha.ts';
-  import { avisarCambio, cargarCuenta, sync } from '../lib/sync.svelte.ts';
+  import { alBajarCambios, avisarCambio, cargarCuenta, sync } from '../lib/sync.svelte.ts';
   import { ESTADOS, nombreEstado } from '../lib/biblioteca.ts';
   import {
     type Ficha,
@@ -337,15 +337,22 @@
       console.error(e);
       avisoEpisodios = `No se pudo marcar como vistos los episodios hasta el ${n}: ${textoDeError(e)}`;
     }
+    await releerVistos();
+  }
+
+  /** Vuelve a leer de la base lo visto, lo que queda a medias y el estado. */
+  async function releerVistos() {
     try {
       const [v, p, e] = await Promise.all([episodiosVistos(anime.aid), progresoDeSerie(anime.aid), estadoSerie(anime.aid)]);
       vistos = new Set(v);
       progresos = p;
-      estado = e ?? 0;
+      if (!guardando) estado = e ?? 0;
     } catch (e) {
       console.error(e);
     }
   }
+
+  alBajarCambios(releerVistos);
 
   function reproducir(numero: number) {
     abrir({ tipo: 'reproducir', anime, numeros, numero, idioma });

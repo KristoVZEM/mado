@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { NoAutorizado } from '../../../core/src/errors.ts';
 import type { Bajada, LocalSync, RemotoSync, Subida } from '../../../core/src/index.ts';
 import type { Cuenta } from './datos.ts';
-import { crearSincronizador, type DepsSync } from './sincronizacion.ts';
+import { crearSincronizador, ENTRE_BAJADAS_MS, type DepsSync } from './sincronizacion.ts';
 
 const cuentaConSync: Cuenta = { usuarioId: 42, nombre: 'k', ultimaSync: 1000 };
 const local = (o: Partial<LocalSync> = {}): LocalSync => ({
@@ -18,6 +18,7 @@ function entorno(o: {
   remotoDe?: RemotoSync | null;
   subir?: (c: Subida[]) => Promise<{ ok: number; fallos: { anilistId: number; motivo: string }[] }>;
   bajar?: (b: Bajada[]) => Promise<number>;
+  ahora?: () => number;
 } = {}) {
   const log: string[] = [];
   const temporizadores: Array<{ f: () => void; ms: number; vivo: boolean }> = [];
@@ -36,7 +37,7 @@ function entorno(o: {
     },
     marcarSincronizada: async () => void log.push('marcada'),
     alDesautorizar: async () => void log.push('desautorizado'),
-    ahora: () => 0,
+    ahora: o.ahora ?? (() => 0),
     temporizador: {
       poner: (f, ms) => {
         // Al dispararse, el temporizador deja de estar vivo (como uno real).
@@ -301,4 +302,77 @@ test('sincronizarConReintentos no reintenta sin cuenta ni lanza si todo falla', 
   };
   await crearSincronizador(cae.deps).sincronizarConReintentos();
   assert.equal(vivos(cae.temporizadores).at(-1)!.ms, 30_000);
+});
+
+// --- Al volver a la app ---
+
+/** Un sincronizador con reloj propio que cuenta cuántas veces se pidió la lista entera. */
+function conReloj(o: Parameters<typeof entorno>[0] = {}) {
+  const reloj = { ms: 1_000_000 };
+  const e = entorno({ ...o, ahora: () => reloj.ms });
+  let listas = 0;
+  const remotos = e.deps.remotos;
+  e.deps.remotos = (id) => {
+    listas++;
+    return remotos(id);
+  };
+  return { ...e, reloj, listas: () => listas, s: crearSincronizador(e.deps) };
+}
+
+test('al volver, si la última bajada ya es vieja, trae lo que cambió en otro equipo', async () => {
+  const { s, reloj, log } = conReloj({ locales: [local({ estado: 1, progreso: 3 })], remotos: [remoto({ estado: 1, progreso: 4 })] });
+  await s.sincronizar();
+  reloj.ms += ENTRE_BAJADAS_MS;
+  log.length = 0;
+  const resultados: unknown[] = [];
+  await s.sincronizarAlVolver((r) => resultados.push(r));
+  assert.deepEqual(log, ['bajar:1', 'marcada']);
+  assert.deepEqual(resultados, [{ subidas: 0, bajadas: 1, conflictos: 0, fallos: 0 }]);
+});
+
+test('al volver no se repite si la última bajada fue hace poco, y el foco y la visibilidad juntos cuentan como una', async () => {
+  const { s, reloj, listas } = conReloj();
+  await s.sincronizar();
+  reloj.ms += ENTRE_BAJADAS_MS - 1;
+  await s.sincronizarAlVolver();
+  assert.equal(listas(), 1);
+  reloj.ms += 1;
+  await Promise.all([s.sincronizarAlVolver(), s.sincronizarAlVolver()]);
+  assert.equal(listas(), 2);
+});
+
+test('volver antes de la sincronización de la apertura no la adelanta', async () => {
+  const { s, listas } = conReloj();
+  await s.sincronizarAlVolver();
+  assert.equal(listas(), 0);
+});
+
+test('subir una serie suelta no cuenta como haber bajado la lista', async () => {
+  const { s, reloj, listas, temporizadores } = conReloj({ locales: [local({ aid: 1, estado: 1 })] });
+  await s.sincronizar();
+  reloj.ms += ENTRE_BAJADAS_MS;
+  s.avisarCambio(1);
+  temporizadores.at(-1)!.f();
+  await turno();
+  await s.sincronizarAlVolver();
+  assert.equal(listas(), 2);
+});
+
+test('con el reloj atrasado, al volver se sincroniza', async () => {
+  const { s, reloj, listas } = conReloj();
+  await s.sincronizar();
+  reloj.ms -= 60 * 60_000;
+  await s.sincronizarAlVolver();
+  assert.equal(listas(), 2);
+});
+
+test('si al volver aún no hay red, se reintenta a los 30 s', async () => {
+  const { s, deps, reloj, temporizadores } = conReloj();
+  await s.sincronizar();
+  reloj.ms += ENTRE_BAJADAS_MS;
+  deps.remotos = async () => {
+    throw new Error('red');
+  };
+  await s.sincronizarAlVolver();
+  assert.equal(vivos(temporizadores).at(-1)!.ms, 30_000);
 });

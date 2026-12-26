@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { entradaDe, guardarEntradas, listaUsuario, obtenerUsuario } from '../../../core/src/index.ts';
 import type { Plan } from '../../../core/src/index.ts';
 import { clienteCuenta, olvidarTokenEnMemoria } from './anilistCliente.ts';
@@ -26,7 +27,9 @@ export const sync = $state<{
   fase: 'reposo' | 'trabajando' | 'vista-previa' | 'error';
   mensaje: string;
   plan: Plan | null;
-}>({ cuenta: null, fase: 'reposo', mensaje: '', plan: null });
+  /** Sube cada vez que AniList cambia algo en la base: las pantallas abiertas lo miran para volver a leerla. */
+  bajadas: number;
+}>({ cuenta: null, fase: 'reposo', mensaje: '', plan: null, bajadas: 0 });
 
 async function desconectarPorToken() {
   await borrarTokenAnilist().catch(() => {});
@@ -41,7 +44,11 @@ const sincronizador = crearSincronizador({
   remotos: (userId) => listaUsuario(clienteCuenta, userId),
   remotoDe: (anilistId) => entradaDe(clienteCuenta, anilistId),
   subir: (cambios) => guardarEntradas(clienteCuenta, cambios),
-  bajar: aplicarBajadas,
+  bajar: async (bajadas) => {
+    const n = await aplicarBajadas(bajadas);
+    sync.bajadas++;
+    return n;
+  },
   marcarSincronizada,
   alDesautorizar: desconectarPorToken,
   ahora: () => Date.now(),
@@ -161,6 +168,14 @@ export async function repasarVinculosAlAbrir() {
   }
 }
 
+/** Refleja en Ajustes el resultado de una sincronización que nadie pidió a mano. */
+async function anotarResultado(r: ResumenSync | 'primera' | 'sin-cuenta') {
+  if (typeof r !== 'object') return;
+  sync.cuenta = await leerCuenta().catch(() => sync.cuenta);
+  if (sync.fase === 'error') sync.fase = 'reposo';
+  sync.mensaje = textoResumen(r);
+}
+
 /** Al abrir la app: solo si hay cuenta y ya hubo una primera sincronización confirmada. Nunca lanza. */
 export async function sincronizarAlAbrir() {
   try {
@@ -168,14 +183,40 @@ export async function sincronizarAlAbrir() {
     await cargarCuenta();
     if (!sync.cuenta || sync.cuenta.ultimaSync === null) return;
     // Si falla (sin red, AniList caído), se reintenta a los 30 s, 2 min, 10 min y 30 min.
-    await sincronizador.sincronizarConReintentos(async (r) => {
-      if (typeof r !== 'object') return;
-      sync.cuenta = await leerCuenta().catch(() => sync.cuenta);
-      sync.mensaje = textoResumen(r);
-    });
+    await sincronizador.sincronizarConReintentos(anotarResultado);
   } catch (e) {
     console.error(e instanceof Error ? e.name : e);
   }
+}
+
+/**
+ * Mientras la app siga abierta, al volver a ella (visibilidad o foco) baja lo que cambió en otro equipo: un móvil puede
+ * pasar días sin cerrarla. Dura lo que la app; devuelve cómo dejar de escuchar.
+ */
+export function sincronizarAlVolver(): () => void {
+  const alVolver = () => {
+    if (document.visibilityState === 'hidden') return;
+    sincronizador.sincronizarAlVolver(anotarResultado).catch((e) => console.error(e instanceof Error ? e.name : e));
+  };
+  document.addEventListener('visibilitychange', alVolver);
+  window.addEventListener('focus', alVolver);
+  return () => {
+    document.removeEventListener('visibilitychange', alVolver);
+    window.removeEventListener('focus', alVolver);
+  };
+}
+
+/**
+ * Llama a `leer` cada vez que una sincronización cambia la base mientras la pantalla está abierta (no al montarla).
+ * Se usa al crear el componente, como un `$effect`.
+ */
+export function alBajarCambios(leer: () => unknown) {
+  let vistas = sync.bajadas;
+  $effect(() => {
+    if (sync.bajadas === vistas) return;
+    vistas = sync.bajadas;
+    untrack(leer);
+  });
 }
 
 /** Avisa de que una serie cambió (estado o episodio visto). Nunca lanza ni espera. */

@@ -41,6 +41,7 @@
   import { precargarImagenes, urlsDeInicio } from '../lib/precargaInicio.ts';
   import { debeRefrescar } from '../lib/refrescoInicio.ts';
   import { abrir, irASeccion, nav } from '../lib/navegacion.svelte.ts';
+  import { alBajarCambios } from '../lib/sync.svelte.ts';
   import { SIN_FILTROS } from '../lib/bibliotecaVista.ts';
 
   /** Tope de tarjetas por fila; el resto se ve en Biblioteca. */
@@ -67,6 +68,8 @@
   let ultimoIntentoMs = 0;
   let fallo = false;
   let cargandoAhora = false;
+  /** Llegaron cambios de AniList a mitad de una carga: al terminar se lee otra vez. */
+  let releer = false;
 
   /** Pide a la descarga de imágenes lo primero que se ve, aunque la ventana esté oculta y `loading="lazy"` espere. */
   function precargar() {
@@ -87,6 +90,11 @@
     if (!debeRefrescar({ ahora: Date.now(), ultimoIntentoMs, fallo })) return;
     void cargar();
   }
+
+  alBajarCambios(() => {
+    if (cargandoAhora) releer = true;
+    else void cargar();
+  });
 
   onMount(async () => {
     document.addEventListener('visibilitychange', alVolverAVerse);
@@ -144,6 +152,10 @@
       fallo = fallo || error !== '' || avisoDatos !== '';
       cargando = false;
       cargandoAhora = false;
+    }
+    if (releer) {
+      releer = false;
+      await cargar();
     }
   }
 
