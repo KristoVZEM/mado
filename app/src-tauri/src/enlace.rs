@@ -57,7 +57,8 @@ pub fn recibir(app: &AppHandle, argumentos: impl Iterator<Item = String>) {
         let Some(leido) = leer_retorno(&url, desde, comandos::ahora_ms()) else {
             return log::warn!("[enlace] llegó una respuesta de AniList que no se había pedido");
         };
-        let error = leido.and_then(|t| token::guardar_anilist(&t)).err();
+        let guardar = |t: String| token::guardar_anilist(&t).map_err(|e| format!("No se pudo conectar: {e}"));
+        let error = leido.and_then(guardar).err();
         if let Ok(mut p) = app.state::<Pendiente>().0.lock() {
             *p = Some(Retorno { error });
         }
