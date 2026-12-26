@@ -14,6 +14,9 @@ mod mpv;
 mod plataforma;
 #[cfg(test)]
 mod pruebas_comunes;
+// Parte de las reglas es solo de mpv, que en Android no existe.
+#[cfg_attr(mobile, allow(dead_code))]
+mod reglas_video;
 #[cfg_attr(mobile, allow(dead_code))]
 mod resolver;
 mod token;

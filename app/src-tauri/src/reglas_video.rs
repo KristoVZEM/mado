@@ -1,4 +1,5 @@
-//! Lista cerrada de lo que la ventana puede pedir a mpv y traducción de sus eventos. Lógica pura, sin FFI.
+//! Lista cerrada de lo que la ventana puede pedir al reproductor y traducción de sus eventos: libmpv en escritorio (`mpv/`)
+//! y Media3 en Android (`video/`). Lógica pura, sin FFI.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -85,6 +86,14 @@ pub fn validar_carga(
         return Err(invalido("user_agent"));
     }
     Ok(Carga { argumentos, user_agent: user_agent.to_owned(), cabeceras: unir_cabeceras(cabeceras)? })
+}
+
+/// Si una URL ya validada es una lista HLS. La de Zilla no lleva extensión, y Media3 necesita que se le diga; mpv lo mira solo.
+#[cfg(any(mobile, test))]
+pub fn es_hls(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| {
+        u.path().ends_with(".m3u8") || u.path_segments().is_some_and(|mut partes| partes.any(|p| p == "m3u8"))
+    })
 }
 
 /// Carga de un episodio descargado: ruta absoluta `.mp4` (ya comprobada contra su raíz al componerla), sin agente ni
@@ -205,6 +214,30 @@ pub fn evento_propiedad(nombre: &str, valor: ValorCrudo) -> Option<EventoMpv> {
         ValorCrudo::Ninguno | ValorCrudo::Otro => Value::Null,
     };
     Some(EventoMpv::Propiedad { nombre, valor })
+}
+
+/// Motivos de fin que manda `VideoPlugin.kt`. `formato`: el móvil no puede decodificar ese vídeo.
+#[cfg(any(mobile, test))]
+const FIN_EXTERNO: [&str; 2] = ["error", "formato"];
+
+/// Un evento que llega de Kotlin: solo pasan las propiedades observadas, `flotante` y los motivos conocidos, y solo valores
+/// simples.
+#[cfg(any(mobile, test))]
+pub fn evento_externo(evento: &Value) -> Option<EventoMpv> {
+    let texto = |campo: &str| evento.get(campo).and_then(Value::as_str);
+    match texto("tipo")? {
+        "propiedad" => {
+            let nombre = texto("nombre")?;
+            let nombre = OBSERVADAS.iter().map(|(n, _)| *n).chain(["flotante"]).find(|n| *n == nombre)?;
+            let valor = evento.get("valor").filter(|v| v.is_boolean() || v.is_number()).cloned().unwrap_or(Value::Null);
+            Some(EventoMpv::Propiedad { nombre, valor })
+        }
+        "fin" => {
+            let motivo = texto("motivo")?;
+            FIN_EXTERNO.into_iter().find(|m| *m == motivo).map(|motivo| EventoMpv::Fin { motivo })
+        }
+        _ => None,
+    }
 }
 
 /// `mpv_end_file_reason` de `client.h`.
@@ -495,6 +528,30 @@ mod tests {
         assert_eq!(p, json!({ "tipo": "propiedad", "nombre": "mute", "valor": false }));
         let f = serde_json::to_value(EventoMpv::Fin { motivo: "error" }).unwrap();
         assert_eq!(f, json!({ "tipo": "fin", "motivo": "error" }));
+    }
+
+    #[test]
+    fn hls_por_la_ruta_y_no_por_los_parametros() {
+        assert!(es_hls("https://player.test/m3u8/abc123"));
+        assert!(es_hls("https://x.test/lista/index.m3u8?t=1"));
+        assert!(!es_hls("https://a4.mp4upload.com:183/d/abc/video.mp4"));
+        assert!(!es_hls("https://x.test/video.mp4?de=/m3u8/"));
+        assert!(!es_hls("no es una url"));
+    }
+
+    #[test]
+    fn eventos_de_kotlin_solo_los_del_contrato() {
+        let propiedad = |nombre, valor| Some(EventoMpv::Propiedad { nombre, valor });
+        let e = |v: Value| evento_externo(&v);
+        assert_eq!(e(json!({ "tipo": "propiedad", "nombre": "time-pos", "valor": 12.5 })), propiedad("time-pos", json!(12.5)));
+        assert_eq!(e(json!({ "tipo": "propiedad", "nombre": "flotante", "valor": true })), propiedad("flotante", json!(true)));
+        assert_eq!(e(json!({ "tipo": "propiedad", "nombre": "duration" })), propiedad("duration", Value::Null));
+        assert_eq!(e(json!({ "tipo": "propiedad", "nombre": "pause", "valor": { "x": 1 } })), propiedad("pause", Value::Null));
+        assert_eq!(e(json!({ "tipo": "propiedad", "nombre": "path", "valor": "x" })), None);
+        assert_eq!(e(json!({ "tipo": "fin", "motivo": "formato" })), Some(EventoMpv::Fin { motivo: "formato" }));
+        assert_eq!(e(json!({ "tipo": "fin", "motivo": "https://x.test/?t=1" })), None);
+        assert_eq!(e(json!({ "tipo": "otro" })), None);
+        assert_eq!(e(json!([])), None);
     }
 
     #[test]
