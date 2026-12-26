@@ -106,6 +106,21 @@ pub fn podar(carpeta: &Path, conservar: usize) -> Resultado<usize> {
     Ok(borrados)
 }
 
+/// Las copias de `carpeta` que se pueden restaurar: primero la de antes de la última restauración y después las automáticas,
+/// de la más nueva a la más vieja. Sin carpeta, ninguna.
+#[cfg(any(mobile, test))]
+pub fn listar(carpeta: &Path) -> Vec<PathBuf> {
+    let nombres = std::fs::read_dir(carpeta).into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok());
+    let mut nombres: Vec<String> = nombres
+        .filter(|n| {
+            n == COPIA_PREVIA
+                || n.strip_prefix(PREFIJO).and_then(|r| r.strip_suffix(SUFIJO)).is_some_and(etiqueta_valida)
+        })
+        .collect();
+    nombres.sort_by_key(|n| std::cmp::Reverse((n == COPIA_PREVIA, n.clone())));
+    nombres.into_iter().map(|n| carpeta.join(n)).collect()
+}
+
 /// Crea el respaldo automático del día `etiqueta` en `carpeta` (que se crea si falta) y poda los antiguos. Si ya hay
 /// uno de ese día lo sustituye. Devuelve la ruta del archivo.
 pub fn crear_respaldo(conn: &Connection, carpeta: &Path, etiqueta: &str) -> Resultado<PathBuf> {
@@ -239,6 +254,32 @@ mod pruebas {
         for mala in ["", "2026-11-1", "2026/11/10", "../../a", "2026-11-10x", "abcd-ef-gh", "2026-11-10\n", "２０２６-11-10"] {
             assert!(!etiqueta_valida(mala), "{mala:?}");
         }
+    }
+
+    #[test]
+    fn listar_pone_primero_la_previa_y_luego_las_automaticas_de_nueva_a_vieja() {
+        let dir = carpeta("listar");
+        for n in ["mado-2026-12-01.db", "mado-2026-12-20.db", COPIA_PREVIA, "mado-2026-12-20.db.tmp", "otra.db"] {
+            std::fs::write(dir.join(n), "").unwrap();
+        }
+        let nombres: Vec<_> = listar(&dir).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(nombres, [COPIA_PREVIA, "mado-2026-12-20.db", "mado-2026-12-01.db"]);
+        assert!(listar(&dir.join("no-existe")).is_empty());
+    }
+
+    /// En Android la copia previa se elige en la misma lista: restaurarla la sustituye mientras se está leyendo. Windows no
+    /// deja renombrar sobre un archivo abierto, pero ahí no hay lista.
+    #[cfg(unix)]
+    #[test]
+    fn restaurar_la_copia_previa_intercambia_los_datos() {
+        let dir = carpeta("deshacer");
+        let previa = dir.join(COPIA_PREVIA);
+        exportar(&base_con_dato("antes"), &previa, &dir.join("mado.db")).unwrap();
+        let mut conn = base_con_dato("ahora");
+        restaurar(&mut conn, &previa, &dir.join("mado.db"), &dir).unwrap();
+        let v: String = conn.query_row("SELECT valor FROM ajustes WHERE clave = 'volumen'", [], |f| f.get(0)).unwrap();
+        assert_eq!(v, "antes");
+        assert_eq!(leer_volumen(&previa), "ahora");
     }
 
     #[test]
