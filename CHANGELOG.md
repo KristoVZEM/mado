@@ -10,6 +10,23 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.24.0 — 2026-12-26
+
+Conectar la cuenta de AniList ya es solo pulsar un botón, en Windows, Linux y Android.
+
+### Nuevo
+
+- **Botón «Conectar con AniList».** Está en Ajustes: autorizas en el navegador y vuelves a Mado. Ya no hace falta registrar
+  una app ni copiar un token. Antes de sincronizar por primera vez, Mado te enseña qué va a cambiar.
+- **La lista de AniList se actualiza al volver a Mado.** Antes solo se bajaba al abrir la app; ahora también al volver, como
+  mucho cada 5 minutos. Así, lo que marcas en el PC aparece en el móvil, y al revés, si conectas los dos a la misma cuenta.
+
+### Cambia
+
+- **Conectar con un token sigue disponible,** plegado debajo del botón, por si el navegador no vuelve a Mado. Si ya tenías la
+  cuenta conectada, no tienes que hacer nada.
+- **La sección de TMDB muestra su logotipo.**
+
 ## 0.23.0 — 2026-12-26
 
 Ajustes es más sencillo en Android. En Windows y Linux no hay novedades.
