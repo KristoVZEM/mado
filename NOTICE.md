@@ -12,7 +12,7 @@ con ningún sitio de streaming. Todos los nombres y marcas pertenecen a sus due�
 
 Mado nació como un cliente de escritorio para trabajar con los datos de [Ukiku](https://github.com/jordyamc/UKIKU),
 la app Android de Jordy Mendoza (licencia MIT, © 2018 Jordy Alexis Mendoza Caballero). No es un fork: Ukiku está
-escrito en Kotlin para Android y Mado en TypeScript, Rust y Svelte, y no se copió código de Ukiku. Lo que Mado toma
+escrito en Kotlin para Android y Mado en TypeScript, Rust, Svelte y Kotlin, y no se copió código de Ukiku. Lo que Mado toma
 de Ukiku son ideas y compatibilidad:
 
 - Importa la copia de seguridad de Ukiku (los archivos JSON `history`, `following` y `favs`) para traer el
