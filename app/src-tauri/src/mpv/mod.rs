@@ -3,9 +3,9 @@
 pub mod comandos;
 pub(crate) mod ffi;
 pub(crate) mod instancia;
-pub(crate) mod reglas;
 mod superficie;
 
+pub(crate) use crate::reglas_video as reglas;
 use instancia::Instancia;
 use superficie::{Pantalla, Superficie};
 use std::sync::{Mutex, MutexGuard, OnceLock};

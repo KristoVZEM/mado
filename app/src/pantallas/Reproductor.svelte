@@ -27,6 +27,7 @@
   import { crearGuardado } from '../lib/guardado.ts';
   import { VELOCIDADES, etiquetaVelocidad } from '../lib/velocidad.ts';
   import { estadoSiguiente } from '../lib/siguiente.ts';
+  import { funciones } from '../lib/sistema.ts';
   import { recordarServidor, resolverEpisodio } from '../lib/resolverEpisodio.ts';
   import { estaEsperandoDatos, fraccionAlmacenada } from '../lib/buffer.ts';
   import { fuentes } from '../lib/fuentes.ts';
@@ -188,6 +189,15 @@
     }
   });
 
+  $effect(() => {
+    if (reproductor.sinDecodificador && video.fase !== 'error' && !video.cambiandoIdioma && !video.cambiandoServidor) {
+      untrack(() => {
+        video.mensaje = 'Este móvil no puede reproducir el formato de este vídeo.';
+        video.fase = 'error';
+      });
+    }
+  });
+
   // El servidor se recuerda cuando mpv ya abrió el vídeo (conoce su duración), no al resolverlo.
   $effect(() => {
     if (video.fase !== 'listo' || !video.playable || !(reproductor.duracion > 0) || reproductor.falloCarga) return;
@@ -330,6 +340,11 @@
     }
   });
 
+  /** Al esconderse la app: en el móvil es el último momento seguro, porque Android puede cerrarla sin avisar. */
+  function alCambiarVisibilidad() {
+    if (document.hidden) void guardarAhora(true);
+  }
+
   // Al cerrar la ventana con la X se espera a que el progreso quede guardado (con tope de tiempo).
   const quitarAlCerrar = alCerrar(() => guardarAhora(true));
 
@@ -351,6 +366,7 @@
   }
 
   async function alternarPantallaCompleta() {
+    if (!funciones.controlesDeEscritorio) return;
     // Se pregunta a la ventana en vez de fiarse de lo recordado: al cerrar a la bandeja desde aquí se sale de
     // la pantalla completa sin pasar por esta pantalla.
     const ventana = getCurrentWindow();
@@ -525,6 +541,7 @@
   onmousemove={mostrarControles}
   onpointerdown={alClicFuera}
 />
+<svelte:document onvisibilitychange={alCambiarVisibilidad} />
 
 <div class="reproductor" class:transparente={video.fase === 'listo'} class:sin-cursor={video.fase === 'listo' && !controlesVisibles}>
   {#if video.fase === 'cargando'}
@@ -544,13 +561,9 @@
     </div>
   {/if}
 
-  {#if video.fase === 'listo'}
+  {#if video.fase === 'listo' && !reproductor.flotante}
     <!-- Superficie transparente sobre el vídeo: un clic en la imagen pausa o reanuda. -->
     <button class="superficie" tabindex="-1" aria-label="Pausar o reanudar" onclick={pausarDesdeImagen} ondblclick={alternarPantallaCompleta}></button>
-
-    {#if esperando}
-      <div class="espera" role="status" aria-label="Cargando el vídeo"><span class="rueda"></span></div>
-    {/if}
 
     {#if esperando}
       <div class="espera" role="status" aria-label="Cargando el vídeo"><span class="rueda"></span></div>
@@ -602,7 +615,7 @@
         onpointercancel={() => (arrastre = null)}
         onpointerleave={() => (cursor = null)}
       >
-        <div class="pista"><div class="almacenado" style:width="{fraccionDescargada * 100}%"></div><div class="relleno"style:width="{fraccionMostrada * 100}%"></div></div>
+        <div class="pista"><div class="almacenado" style:width="{fraccionDescargada * 100}%"></div><div class="relleno" style:width="{fraccionMostrada * 100}%"></div></div>
         {#if cursor && reproductor.duracion > 0}
           <div class="burbuja" style:left="{cursor.x}px">{formatearTiempo(arrastre ?? cursor.t)}</div>
         {/if}
@@ -633,19 +646,21 @@
           title={siguiente === undefined ? 'No hay episodio siguiente' : `Episodio ${siguiente}`}>⏭</button
         >
         <span class="tiempo">{formatearTiempo(reproductor.posicion)} / {formatearTiempo(reproductor.duracion)}</span>
-        <button onclick={alternarSilencio} aria-label={reproductor.silencio ? 'Quitar silencio' : 'Silenciar'}>
-          {reproductor.silencio || reproductor.volumen === 0 ? '🔇' : '🔊'}
-        </button>
-        <input
-          class="volumen"
-          type="range"
-          min="0"
-          max="100"
-          step="5"
-          aria-label="Volumen"
-          value={reproductor.silencio ? 0 : reproductor.volumen}
-          oninput={(e) => fijarVolumen(Number(e.currentTarget.value))}
-        />
+        {#if funciones.controlesDeEscritorio}
+          <button onclick={alternarSilencio} aria-label={reproductor.silencio ? 'Quitar silencio' : 'Silenciar'}>
+            {reproductor.silencio || reproductor.volumen === 0 ? '🔇' : '🔊'}
+          </button>
+          <input
+            class="volumen"
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            aria-label="Volumen"
+            value={reproductor.silencio ? 0 : reproductor.volumen}
+            oninput={(e) => fijarVolumen(Number(e.currentTarget.value))}
+          />
+        {/if}
         <div class="menu-velocidad" bind:this={contenedorVelocidad}>
           <button
             aria-haspopup="menu"
@@ -702,7 +717,7 @@
             </div>
           {/if}
         </div>
-        <button onclick={alternarPantallaCompleta}>⛶</button>
+        {#if funciones.controlesDeEscritorio}<button onclick={alternarPantallaCompleta}>⛶</button>{/if}
       </div>
     </footer>
   {/if}

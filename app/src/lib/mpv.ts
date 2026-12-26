@@ -3,7 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { Playable } from '../../../core/src/index.ts';
 import type { EventoMpv } from './eventosMpv.ts';
 
-/** Las únicas propiedades que Rust deja cambiar (`reglas::validar_propiedad`), con su tipo. */
+/** Las únicas propiedades que Rust deja cambiar (`validar_propiedad` en `reglas_video.rs`), con su tipo. */
 export interface PropiedadesFijables {
   pause: boolean;
   mute: boolean;
@@ -44,6 +44,11 @@ export function detener(): Promise<void> {
 
 export function cerrar(): Promise<void> {
   return invoke('mpv_cerrar');
+}
+
+/** Solo en Android: el Reproductor va sin las barras del sistema y, en un móvil, en horizontal. */
+export function pantallaDeVideo(activa: boolean): Promise<void> {
+  return invoke('pantalla_video', { activa });
 }
 
 export function alEvento(f: (evento: EventoMpv) => void): Promise<UnlistenFn> {
