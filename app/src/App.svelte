@@ -29,7 +29,9 @@
   import { montarResolutor } from './lib/resolutorDescargasApp.ts';
   import { montarAvisosDescargas } from './lib/avisosDescargasApp.svelte.ts';
   import { iniciarRespaldoAutomatico } from './lib/respaldoApp.ts';
-  import { iniciarApariencia } from './lib/aplicarApariencia.svelte.ts';
+  import { apariencia, iniciarApariencia } from './lib/aplicarApariencia.svelte.ts';
+  import { escucharAtras } from './lib/atras.svelte.ts';
+  import { iconosOscuros, iniciarPantalla, sobreImagen } from './lib/pantalla.svelte.ts';
   import { funciones } from './lib/sistema.ts';
   import { repasarVinculosAlAbrir, sincronizarAlAbrir } from './lib/sync.svelte.ts';
 
@@ -79,10 +81,18 @@
     pantallaDeVideo(viendo).catch((e) => console.error('pantalla del vídeo:', e));
   });
 
+  // Los iconos de la barra del sistema (hora, batería) siguen a lo que tienen detrás: la Ficha y las imágenes son oscuras siempre.
+  const sobreClaro = $derived(apariencia.tema === 'claro' && nav.superior === null && !sobreImagen());
+  $effect(() => {
+    if (funciones.tactil) iconosOscuros(sobreClaro).catch((e) => console.error('iconos del sistema:', e));
+  });
+
   // Empareja las series con AniList en segundo plano, poco a poco y reanudándose en cada arranque.
   // Todo es opcional: cualquier fallo se queda en la consola y no afecta a la app.
   onMount(() => {
     iniciarApariencia(); // dura lo que la app: no hace falta detenerla
+    iniciarPantalla();
+    escucharAtras();
     if (funciones.ventana) montarVentana();
     if (funciones.descargas) {
       // El resolutor contesta al motor de Rust y la cola mantiene la lista al día. Duran lo que la app.

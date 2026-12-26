@@ -39,12 +39,23 @@ class MainActivity : TauriActivity() {
   lateinit var jugador: Jugador
     private set
   private var interfaz: WebView? = null
-  private var margenes = Insets.NONE
+  private var barras = Insets.NONE
+  private var teclado = 0
+
+  /** Lo que tapan la barra de estado y la de navegación, en píxeles de la página. La interfaz pinta por debajo y deja ese hueco. */
+  data class Bordes(val arriba: Float, val abajo: Float, val teclado: Boolean)
+
+  val bordes: Bordes
+    get() {
+      val escala = resources.displayMetrics.density
+      val b = if (isInPictureInPictureMode) Insets.NONE else barras
+      return Bordes(b.top / escala, if (teclado > 0) 0f else b.bottom / escala, teclado > 0)
+    }
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    // Iconos claros en las barras del sistema: detrás queda el fondo oscuro del tema.
-    val barras = SystemBarStyle.dark(Color.TRANSPARENT)
-    enableEdgeToEdge(barras, barras)
+    // Iconos claros al abrir, sobre el fondo oscuro; después los elige la interfaz (`iconosOscuros`).
+    val estilo = SystemBarStyle.dark(Color.TRANSPARENT)
+    enableEdgeToEdge(estilo, estilo)
     jugador = Jugador(this)
     actual = this
     super.onCreate(savedInstanceState)
@@ -59,30 +70,40 @@ class MainActivity : TauriActivity() {
   }
 
   /**
-   * Deja la interfaz fuera de la barra de estado (que se queda con los toques), la cámara, los gestos y el teclado. El vídeo,
-   * que va debajo, ocupa toda la pantalla.
-   * Se hace aquí y no con `env(safe-area-inset-*)` porque el WebView no da esa medida hasta la versión 136.
+   * Los lados y el teclado se dejan fuera de la interfaz con márgenes. Arriba y abajo la página llega hasta el borde y recibe
+   * las medidas (`Bordes`), porque el WebView no las da con `env(safe-area-inset-*)` hasta la versión 136. El vídeo, que va
+   * debajo, ocupa siempre toda la pantalla.
    */
   private fun escucharMargenes() {
     ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { _, m ->
-      margenes = m.getInsets(
-        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime(),
-      )
+      barras = m.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+      teclado = m.getInsets(WindowInsetsCompat.Type.ime()).bottom
       colocarInterfaz()
       WindowInsetsCompat.CONSUMED
     }
   }
 
   private fun colocarInterfaz() {
-    val m = if (isInPictureInPictureMode) Insets.NONE else margenes
-    interfaz?.updateLayoutParams<MarginLayoutParams> { setMargins(m.left, m.top, m.right, m.bottom) }
+    val pagina = interfaz ?: return
+    val lados = if (isInPictureInPictureMode) Insets.NONE else barras
+    pagina.updateLayoutParams<MarginLayoutParams> { setMargins(lados.left, 0, lados.right, teclado) }
+    val b = bordes
+    val detalle = "{arriba:${b.arriba},abajo:${b.abajo},teclado:${b.teclado}}"
+    pagina.evaluateJavascript("window.dispatchEvent(new CustomEvent('mado:bordes',{detail:$detalle}))", null)
+  }
+
+  /** Iconos oscuros en las barras del sistema cuando detrás hay un fondo claro. */
+  fun iconosOscuros(oscuros: Boolean) {
+    val control = WindowCompat.getInsetsController(window, window.decorView)
+    control.isAppearanceLightStatusBars = oscuros
+    control.isAppearanceLightNavigationBars = oscuros
   }
 
   /** El Reproductor: sin barras del sistema (vuelven un momento al deslizar desde el borde) y, en un móvil, en horizontal. */
   fun pantallaDeVideo(activa: Boolean) {
-    val barras = WindowCompat.getInsetsController(window, window.decorView)
-    barras.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    if (activa) barras.hide(WindowInsetsCompat.Type.systemBars()) else barras.show(WindowInsetsCompat.Type.systemBars())
+    val control = WindowCompat.getInsetsController(window, window.decorView)
+    control.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    if (activa) control.hide(WindowInsetsCompat.Type.systemBars()) else control.show(WindowInsetsCompat.Type.systemBars())
     val movil = resources.configuration.smallestScreenWidthDp < ANCHO_TABLET
     requestedOrientation =
       if (activa && movil) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

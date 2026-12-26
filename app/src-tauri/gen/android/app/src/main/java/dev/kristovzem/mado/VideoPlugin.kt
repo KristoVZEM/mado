@@ -22,6 +22,11 @@ class PantallaArgs {
 }
 
 @InvokeArg
+class IconosArgs {
+  var oscuros: Boolean = false
+}
+
+@InvokeArg
 class CargarArgs {
   lateinit var url: String
   lateinit var userAgent: String
@@ -94,6 +99,19 @@ class VideoPlugin(activity: Activity) : Plugin(activity) {
   fun pantalla(invoke: Invoke) {
     val a = invoke.parseArgs(PantallaArgs::class.java)
     enPrincipal(invoke) { it.pantallaDeVideo(a.activa); invoke.resolve() }
+  }
+
+  @Command
+  fun iconos(invoke: Invoke) {
+    val a = invoke.parseArgs(IconosArgs::class.java)
+    enPrincipal(invoke) { it.iconosOscuros(a.oscuros); invoke.resolve() }
+  }
+
+  /** Las medidas de ahora. Los cambios llegan solos a la página, con el evento `mado:bordes`. */
+  @Command
+  fun bordes(invoke: Invoke) = enPrincipal(invoke) {
+    val b = it.bordes
+    invoke.resolve(JSObject().put("arriba", b.arriba).put("abajo", b.abajo).put("teclado", b.teclado))
   }
 
   @Command

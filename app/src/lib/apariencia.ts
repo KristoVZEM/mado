@@ -51,11 +51,14 @@ export function acentoDe(valor: string | null | undefined): number {
   return numeroDeAjuste(valor, 0, ...LIMITES_APARIENCIA.acento);
 }
 
-/** Ancho del póster en px por tamaño; el normal es el de siempre. */
-export const TAMANOS_POSTER: readonly { nombre: string; ancho: number }[] = [
-  { nombre: 'Pequeño', ancho: 156 },
-  { nombre: 'Normal', ancho: 188 },
-  { nombre: 'Grande', ancho: 224 },
+/**
+ * Ancho del póster en px por tamaño; el normal es el de siempre. En el móvil manda `porFila`: cuántos se ven en una fila, con
+ * un trozo del siguiente para que se note que hay más.
+ */
+export const TAMANOS_POSTER: readonly { nombre: string; ancho: number; porFila: number }[] = [
+  { nombre: 'Pequeño', ancho: 156, porFila: 4.15 },
+  { nombre: 'Normal', ancho: 188, porFila: 3.15 },
+  { nombre: 'Grande', ancho: 224, porFila: 2.3 },
 ];
 
 export function tamanoPostersDe(valor: string | null | undefined): number {
