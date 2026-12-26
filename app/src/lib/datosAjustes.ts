@@ -55,6 +55,13 @@ export function etiquetaDia(ms: number): string {
   return `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`;
 }
 
+/** Cómo se enseña una de las copias que guarda la app: su día, o que es la de antes de restaurar. */
+export function nombreRespaldo(ruta: string): string {
+  const [, a, m, d] = /mado-(\d{4})-(\d\d)-(\d\d)\.db$/.exec(ruta) ?? [];
+  if (!a) return 'Antes de la última restauración';
+  return new Date(Number(a), Number(m) - 1, Number(d)).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /** Nombre sugerido al exportar a mano. */
 export function nombreCopia(ms: number): string {
   return `mado-${etiquetaDia(ms)}.db`;

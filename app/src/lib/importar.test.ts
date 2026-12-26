@@ -39,7 +39,7 @@ test('lineasResumen da una línea por archivo presente y otra con los ausentes',
   assert.deepEqual(lineasResumen({ historial, siguiendo, favoritos: null, ausentes: ['favs'] }), [
     'Historial: 1990 episodios de 272 series: 1500 nuevos, 490 ya estaban.',
     'Siguiendo: 201 series: 150 nuevas, 51 ya estaban; 2 omitidos por datos inválidos.',
-    'No están en la carpeta (no se tocan): favs.',
+    'No están en la copia (no se tocan): favs.',
   ]);
   assert.deepEqual(lineasResumen({ historial: null, siguiendo: null, favoritos, ausentes: [] }), [
     'Favoritos: el archivo está vacío.',
@@ -66,7 +66,7 @@ test('textoAviso de reemplazar cuenta lo que se borra de cada archivo presente y
   assert.equal(
     textoAviso('reemplazar', { historial, siguiendo, favoritos, ausentes: [] }),
     'Se borra lo que hay ahora de cada archivo presente (12 episodios vistos, 51 series en siguiendo y 3 favoritos) ' +
-      'y se carga lo de la copia. Lo que no está en la carpeta no se toca. Antes se guarda una copia de la base.',
+      'y se carga lo de la copia. Lo que no está en la copia no se toca. Antes se guarda una copia de la base.',
   );
   const solo = textoAviso('reemplazar', {
     historial: null,
