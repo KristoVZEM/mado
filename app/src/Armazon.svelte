@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { CARRIL, type Seccion } from './lib/carril.ts';
+  import { CARRIL, ICONOS_SECCION } from './lib/carril.ts';
   import AvisoActualizacion from './lib/componentes/AvisoActualizacion.svelte';
   import AvisoFuente from './lib/componentes/AvisoFuente.svelte';
   import AvisoDescargas from './lib/componentes/AvisoDescargas.svelte';
   import { irASeccion, nav } from './lib/navegacion.svelte.ts';
   import { colaDescargas } from './lib/descargas.svelte.ts';
+  import { pantalla, sobreImagen } from './lib/pantalla.svelte.ts';
+  import { funciones } from './lib/sistema.ts';
 
   let { children }: { children: Snippet } = $props();
 
@@ -18,25 +20,23 @@
   /** Pasados 20 px de desplazamiento, la píldora gana fondo y pierde el degradado de detrás. */
   let desplazado = $state(false);
 
-  // Iconos de 24×24 trazados con línea.
-  const ICONOS: Record<Seccion, string> = {
-    inicio: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
-    catalogo: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',
-    emision: 'M4 4h16v16H4zM4 9h16M9 4v16',
-    biblioteca: 'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z',
-    historial: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
-    descargas: 'M12 4v11M7 10l5 5 5-5M5 20h14',
-    ajustes:
-      'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
-  };
+  /** En el móvil, Ajustes sale de la píldora: se abre desde Inicio. */
+  const secciones = $derived(pantalla.movil ? CARRIL.filter((e) => e.id !== 'ajustes') : CARRIL);
+  /** La Ficha es oscura también en el tema claro. */
+  const oscura = $derived(nav.superior !== null);
 </script>
 
 <svelte:window onscroll={() => (desplazado = window.scrollY > 20)} />
 
 <div class="armazon">
   <div class="velo" class:oculto={desplazado} aria-hidden="true"></div>
-  <nav class="cabecera" class:desplazado aria-label="Secciones">
-    {#each CARRIL as e (e.id)}
+  {#if funciones.tactil}
+    <!-- Tras la hora y la batería: al bajar, el contenido no se mezcla con ellas. -->
+    <div class="franja" class:oscura class:sobre-imagen={sobreImagen()} class:visible={pantalla.bajado > 4} aria-hidden="true"></div>
+    <div class="sombra" class:oscura aria-hidden="true"></div>
+  {/if}
+  <nav class="cabecera" class:desplazado class:zona-oscura={pantalla.movil && oscura} class:oscura aria-label="Secciones">
+    {#each secciones as e (e.id)}
       <button
         class="elemento"
         class:aparte={e.id === 'ajustes'}
@@ -46,7 +46,7 @@
         onclick={() => irASeccion(e.id)}
       >
         <span class="icono">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONOS[e.id]} /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONOS_SECCION[e.id]} /></svg>
           {#if e.id === 'descargas' && activa}
             <svg class="anillo" viewBox="0 0 24 24" aria-hidden="true">
               <circle class="fondo-anillo" cx="12" cy="12" r="10.5" />
@@ -157,6 +157,106 @@
       padding: 0 12px;
     }
   }
+  /* Android: franja tras la hora. Sobre una imagen, un degradado; en el resto, el fondo de la página. */
+  .franja {
+    position: fixed;
+    inset: 0 0 auto 0;
+    height: var(--borde-arriba);
+    z-index: 21;
+    background: var(--fondo);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms;
+  }
+  .franja.visible {
+    opacity: 1;
+  }
+  .franja.oscura {
+    background: #0a0a0a;
+  }
+  .franja.sobre-imagen {
+    background: linear-gradient(rgb(10 10 10 / 0.85), transparent);
+  }
+  .sombra {
+    display: none;
+  }
+  :global([data-tactil]) .cabecera {
+    top: calc(12px + var(--borde-arriba));
+  }
+  :global([data-tactil]) .elemento {
+    min-height: 48px;
+    padding: 0 16px;
+  }
+  :global([data-tactil]) .velo {
+    height: calc(88px + var(--borde-arriba));
+  }
+  :global([data-tactil]) .pila-avisos {
+    bottom: calc(24px + var(--borde-abajo));
+  }
+  /* Móvil: la píldora va abajo, al alcance del pulgar, con el nombre bajo cada icono. */
+  :global([data-movil]) .velo {
+    display: none;
+  }
+  :global([data-movil]) .sombra {
+    --f: var(--fondo-rgb);
+    display: block;
+    position: fixed;
+    inset: auto 0 0 0;
+    height: calc(120px + var(--borde-abajo));
+    z-index: 19;
+    background: linear-gradient(to top, rgb(var(--f)) 25%, transparent);
+    pointer-events: none;
+  }
+  :global([data-movil]) .sombra.oscura {
+    --f: 10 10 10;
+  }
+  :global([data-movil]) .cabecera {
+    top: auto;
+    bottom: max(12px, calc(6px + var(--borde-abajo)));
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 0;
+    box-sizing: border-box;
+    width: min(400px, calc(100% - 24px));
+    height: 66px;
+    background: var(--pildora);
+    backdrop-filter: none;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+    transition: none;
+  }
+  :global([data-movil]) .cabecera.oscura {
+    background: rgb(34 34 34 / 0.94);
+  }
+  :global([data-movil]) .elemento {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 0;
+    font-size: clamp(0.6875rem, 2.7vw, 0.75rem);
+    line-height: 1.2;
+  }
+  :global([data-movil]) .elemento[aria-current='page'] {
+    background: var(--relleno-activo);
+    font-weight: 700;
+  }
+  :global([data-movil]) .nombre {
+    display: block;
+  }
+  :global([data-movil]) .elemento svg:not(.anillo) {
+    width: 22px;
+    height: 22px;
+  }
+  :global([data-movil]) .pila-avisos {
+    right: var(--margen);
+    bottom: calc(92px + var(--borde-abajo));
+    width: calc(100vw - 2 * var(--margen));
+  }
+  /* Escribiendo, la píldora quedaría sobre el teclado. */
+  :global([data-teclado]) .cabecera,
+  :global([data-teclado]) .sombra {
+    display: none;
+  }
   svg {
     width: 16px;
     height: 16px;
@@ -194,6 +294,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .cabecera,
+    .franja,
     .velo {
       transition: none;
     }

@@ -32,6 +32,7 @@
   import Vacio from '../lib/componentes/Vacio.svelte';
   import { borrarDescargas } from '../lib/descargas.ts';
   import { colaDescargas } from '../lib/descargas.svelte.ts';
+  import { elegidoALaVista } from '../lib/pantalla.svelte.ts';
   import { funciones } from '../lib/sistema.ts';
   import { descargarTodo, faltanPorDescargar } from '../lib/descargasSerie.ts';
 
@@ -298,7 +299,7 @@
     <p class="error" role="alert">{error}</p>
   {:else if entradas && cuentas}
     {#if entradas.length > 0}
-      <div class="pestanas" role="tablist" aria-label="Estado">
+      <div class="pestanas deslizable" role="tablist" aria-label="Estado" use:elegidoALaVista={vista.pestana}>
         {#each PESTANAS as p (p.id)}
           <button
             role="tab"
@@ -323,41 +324,43 @@
           placeholder="Buscar en la biblioteca"
           aria-label="Buscar en la biblioteca"
         />
-        <button class="chip" aria-pressed={vista.filtros.soloFavoritos} onclick={() => (vista.filtros.soloFavoritos = !vista.filtros.soloFavoritos)}>
-          ★ Favoritos
-        </button>
-        <button
-          class="chip"
-          aria-pressed={vista.filtros.soloNuevos}
-          disabled={!nuevosListos}
-          onclick={() => (vista.filtros.soloNuevos = !vista.filtros.soloNuevos)}
-        >
-          Con nuevos
-        </button>
-        {#if descargadas.size > 0 || vista.filtros.soloDescargadas}
-          <button class="chip" aria-pressed={vista.filtros.soloDescargadas} onclick={() => (vista.filtros.soloDescargadas = !vista.filtros.soloDescargadas)}>
-            Descargadas
+        <div class="filtros-biblioteca deslizable">
+          <button class="chip" aria-pressed={vista.filtros.soloFavoritos} onclick={() => (vista.filtros.soloFavoritos = !vista.filtros.soloFavoritos)}>
+            ★ Favoritos
           </button>
-        {/if}
-        <label class="control">
-          Género
-          <select
-            aria-label="Género"
-            value={vista.filtros.genero ?? ''}
-            disabled={generos.length === 0}
-            title={generos.length === 0 ? 'Ninguna serie de esta pestaña está vinculada con AniList' : undefined}
-            onchange={(ev) => (vista.filtros.genero = ev.currentTarget.value || null)}
+          <button
+            class="chip"
+            aria-pressed={vista.filtros.soloNuevos}
+            disabled={!nuevosListos}
+            onclick={() => (vista.filtros.soloNuevos = !vista.filtros.soloNuevos)}
           >
-            <option value="">Todos</option>
-            {#each generos as g (g.valor)}<option value={g.valor}>{g.nombre}</option>{/each}
-          </select>
-        </label>
-        <label class="control">
-          Ordenar
-          <select aria-label="Ordenar por" value={ajustes.ordenBiblioteca} onchange={(ev) => cambiarOrden(ev.currentTarget.value as Orden)}>
-            {#each ORDENES as o (o.id)}<option value={o.id}>{o.nombre}</option>{/each}
-          </select>
-        </label>
+            Con nuevos
+          </button>
+          {#if descargadas.size > 0 || vista.filtros.soloDescargadas}
+            <button class="chip" aria-pressed={vista.filtros.soloDescargadas} onclick={() => (vista.filtros.soloDescargadas = !vista.filtros.soloDescargadas)}>
+              Descargadas
+            </button>
+          {/if}
+          <label class="control">
+            Género
+            <select
+              aria-label="Género"
+              value={vista.filtros.genero ?? ''}
+              disabled={generos.length === 0}
+              title={generos.length === 0 ? 'Ninguna serie de esta pestaña está vinculada con AniList' : undefined}
+              onchange={(ev) => (vista.filtros.genero = ev.currentTarget.value || null)}
+            >
+              <option value="">Todos</option>
+              {#each generos as g (g.valor)}<option value={g.valor}>{g.nombre}</option>{/each}
+            </select>
+          </label>
+          <label class="control">
+            Ordenar
+            <select aria-label="Ordenar por" value={ajustes.ordenBiblioteca} onchange={(ev) => cambiarOrden(ev.currentTarget.value as Orden)}>
+              {#each ORDENES as o (o.id)}<option value={o.id}>{o.nombre}</option>{/each}
+            </select>
+          </label>
+        </div>
       </div>
 
       {#if filtrando && lista.length > 0}
@@ -485,6 +488,23 @@
   }
   .herramientas input[type='search'] {
     flex: 1 1 220px;
+  }
+  /* Solo cuenta como caja en el móvil: ahí los filtros van en su propia línea. */
+  .filtros-biblioteca {
+    display: contents;
+  }
+  :global([data-movil]) .pestanas {
+    gap: 2px;
+    margin-top: 0;
+  }
+  :global([data-movil]) .cabecera {
+    margin-bottom: 8px;
+  }
+  :global([data-movil]) .herramientas {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 18px;
   }
   .chip {
     border-radius: 999px;

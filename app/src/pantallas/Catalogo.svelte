@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { alAtras } from '../lib/atras.svelte.ts';
   import FilaDesplazable from '../lib/componentes/FilaDesplazable.svelte';
   import Esqueleto from '../lib/componentes/Esqueleto.svelte';
   import TarjetaPoster from '../lib/componentes/TarjetaPoster.svelte';
@@ -175,6 +176,11 @@
     void cargarFilas();
   }
 
+  // Atrás cierra antes la búsqueda o la lista abierta que el Catálogo.
+  $effect(() => {
+    if (modoBusqueda || nav.catalogo.abierto) return alAtras(volverAlCatalogo);
+  });
+
   const abierto = $derived(nav.catalogo.abierto ? nav.catalogo.listados[nav.catalogo.abierto] : undefined);
 </script>
 
@@ -306,6 +312,24 @@
     border-radius: 50%;
     background: none;
     transform: translateY(-50%);
+  }
+  :global([data-tactil]) .buscador input {
+    min-height: 48px;
+  }
+  :global([data-tactil]) .borrar {
+    right: 0;
+    width: 48px;
+    min-height: 48px;
+  }
+  :global([data-movil]) .buscador {
+    margin-bottom: 24px;
+  }
+  :global([data-movil]) .titulo-fila,
+  :global([data-movil]) .encabezado-lista h2 {
+    font-size: 1.25rem;
+  }
+  :global([data-movil]) section + section {
+    margin-top: 24px;
   }
   section + section {
     margin-top: 32px;

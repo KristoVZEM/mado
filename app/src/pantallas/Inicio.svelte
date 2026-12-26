@@ -5,6 +5,8 @@
   import Miniatura from '../lib/componentes/Miniatura.svelte';
   import EstadoDescarga from '../lib/componentes/EstadoDescarga.svelte';
   import { filaDe } from '../lib/descargas.svelte.ts';
+  import { ICONOS_SECCION } from '../lib/carril.ts';
+  import { pantalla } from '../lib/pantalla.svelte.ts';
   import { funciones } from '../lib/sistema.ts';
   import Esqueleto from '../lib/componentes/Esqueleto.svelte';
   import FilaDesplazable from '../lib/componentes/FilaDesplazable.svelte';
@@ -252,6 +254,15 @@
 <main class="pantalla inicio" class:con-destacado={verDestacados}>
   <h1 class="solo-lectores">Inicio</h1>
 
+  {#if pantalla.movil}
+    <div class="marca" class:zona-oscura={verDestacados}>
+      <span aria-hidden="true">Mado</span>
+      <button aria-label="Ajustes" onclick={() => irASeccion('ajustes')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONOS_SECCION.ajustes} /></svg>
+      </button>
+    </div>
+  {/if}
+
   {#if verDestacados}
     <Destacados
       items={destacados}
@@ -377,6 +388,55 @@
   section {
     min-width: 0;
   }
+  :global([data-tactil]) .cuerpo {
+    padding-bottom: calc(32px + var(--borde-abajo));
+  }
+  :global([data-movil]) .cuerpo {
+    gap: 24px;
+    padding-top: 12px;
+    padding-bottom: calc(104px + var(--borde-abajo));
+  }
+  :global([data-movil]) .pantalla:not(.con-destacado) .cuerpo {
+    padding: 0;
+  }
+  .marca {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: -8px -12px 12px 0;
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .con-destacado {
+    position: relative;
+  }
+  .con-destacado .marca {
+    position: absolute;
+    inset: calc(6px + var(--borde-arriba)) 8px auto var(--margen);
+    z-index: 4;
+    margin: 0;
+    text-shadow: 0 1px 4px rgb(0 0 0 / 0.6);
+    pointer-events: none;
+  }
+  .marca button {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    pointer-events: auto;
+  }
+  .marca svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .continuar {
     position: relative;
     flex: 0 0 var(--ancho-captura);
@@ -432,6 +492,30 @@
   .continuar:focus-within .x,
   .x.confirmando {
     opacity: 1;
+  }
+  /* Sin ratón, la ✕ se ve siempre: sin recuadro y con la zona de toque completa. */
+  :global([data-tactil]) .x:not(.confirmando) {
+    top: 0;
+    right: 0;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 1.1rem;
+    text-shadow: 0 0 4px rgb(0 0 0 / 0.95), 0 1px 3px rgb(0 0 0 / 0.95);
+    opacity: 1;
+  }
+  :global([data-tactil]) .x.confirmando {
+    height: 40px;
+    padding: 0 14px;
+  }
+  :global([data-movil]) .abrir {
+    gap: 4px;
+  }
+  :global([data-movil]) .abrir strong {
+    font-size: 0.9375rem;
+    line-height: 1.35;
   }
   .x.confirmando {
     padding: 0 8px;

@@ -44,4 +44,11 @@
       linear-gradient(var(--superficie-2) 0 0) 168px 24px / 55% 14px no-repeat,
       linear-gradient(var(--superficie-2) 0 0) 168px 50px / 30% 12px no-repeat;
   }
+  :global([data-movil]) .cuadricula {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 10px;
+  }
+  :global([data-movil]) .fila {
+    grid-template-columns: minmax(0, 1fr);
+  }
 </style>

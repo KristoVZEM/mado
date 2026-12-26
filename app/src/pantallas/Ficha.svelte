@@ -28,6 +28,7 @@
   import EpisodiosFicha from '../lib/componentes/EpisodiosFicha.svelte';
   import MenuDescargar from '../lib/componentes/MenuDescargar.svelte';
   import { colaDescargas } from '../lib/descargas.svelte.ts';
+  import { imagenArriba, pantalla } from '../lib/pantalla.svelte.ts';
   import { funciones } from '../lib/sistema.ts';
   import { encolarDescargas, reanudarDescarga, type FilaDescarga } from '../lib/descargas.ts';
   import EscogerObra from '../lib/componentes/EscogerObra.svelte';
@@ -372,6 +373,17 @@
 
   /** Menú abierto bajo la fila de acciones: el de la biblioteca o el de «más opciones». */
   let menu = $state<'estado' | 'mas' | null>(null);
+
+  /** Pestañas del móvil: cada una sale cuando hay algo que enseñar. En el resto, las secciones van seguidas. */
+  type Pestana = 'episodios' | 'relacionadas' | 'recomendadas';
+  const pestanas = $derived<{ id: Pestana; nombre: string }[]>([
+    ...(ficha ? [{ id: 'episodios' as const, nombre: 'Episodios' }] : []),
+    ...(relacionadas.length > 0 ? [{ id: 'relacionadas' as const, nombre: 'Relacionadas' }] : []),
+    ...(recomendadas.length > 0 ? [{ id: 'recomendadas' as const, nombre: 'Recomendadas' }] : []),
+  ]);
+  let elegida = $state<Pestana>('episodios');
+  const pestana = $derived(pestanas.some((p) => p.id === elegida) ? elegida : pestanas[0]?.id);
+  const seVe = (p: Pestana) => !pantalla.movil || pestana === p;
   let forzarEscoger = $state(false);
   let enlaceCopiado = $state(false);
 
@@ -408,7 +420,7 @@
 
 <main class="pantalla ficha zona-oscura">
   {#if fondo}
-    <div class="fondo" class:panoramico={fondo === urlFondo} aria-hidden="true">
+    <div class="fondo" class:panoramico={fondo === urlFondo} aria-hidden="true" use:imagenArriba>
       <img
         class:listo={fondoListo}
         class:difuso={fondo !== media?.banner && fondo !== urlFondo}
@@ -420,28 +432,36 @@
     </div>
   {/if}
   <div class="capa">
-    <button class="volver" onclick={cerrarSuperior} aria-label="Volver" title="Volver">←</button>
+    <button class="volver" onclick={cerrarSuperior} aria-label="Volver" title="Volver">
+      {#if pantalla.movil}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg>{:else}←{/if}
+    </button>
     <div class="cabecera">
-      <div class="portada-ficha"><Portada
-          aid={anime.aid}
-          titulo={ficha?.title || anime.title}
-          preferida={media?.portada ? portadaGrande(media.portada) : null}
-        /></div>
+      {#if !pantalla.movil}
+        <div class="portada-ficha"><Portada
+            aid={anime.aid}
+            titulo={ficha?.title || anime.title}
+            preferida={media?.portada ? portadaGrande(media.portada) : null}
+          /></div>
+      {/if}
       <div class="datos">
-        {#if logo}
-          <h1 class="titulo-logo">
-            <img src={logo} alt={ficha?.title || anime.title} onerror={() => (logoFallido = true)} />
-          </h1>
-          <!-- El logo suele estar en el idioma original: el título en letras latinas dice qué serie es. -->
-          <p class="subtitulo-logo" aria-hidden="true">{ficha?.title || anime.title}</p>
-        {:else}
-          <h1>{ficha?.title || anime.title}</h1>
-        {/if}
-        {#if chips.length > 0}
-          <ul class="chips" aria-label="Datos de la serie">
-            {#each chips as c (c)}<li>{c}</li>{/each}
-          </ul>
-        {/if}
+        <div class="encabezado">
+          {#if logo}
+            <h1 class="titulo-logo">
+              <img src={logo} alt={ficha?.title || anime.title} onerror={() => (logoFallido = true)} />
+            </h1>
+            <!-- El logo suele estar en el idioma original: el título en letras latinas dice qué serie es. -->
+            <p class="subtitulo-logo" aria-hidden="true">{ficha?.title || anime.title}</p>
+          {:else}
+            <h1>{ficha?.title || anime.title}</h1>
+          {/if}
+          {#if pantalla.movil}
+            <p class="linea">{chips.join(' · ')}&nbsp;</p>
+          {:else if chips.length > 0}
+            <ul class="chips" aria-label="Datos de la serie">
+              {#each chips as c (c)}<li>{c}</li>{/each}
+            </ul>
+          {/if}
+        </div>
         <div class="acciones">
           {#if principal}
             <button class="principal" onclick={() => reproducir(principal.numero)}>
@@ -453,6 +473,7 @@
             <button
               class="icono"
               onclick={alternar}
+              class:con-nombre={pantalla.movil}
               disabled={guardando}
               aria-pressed={favorito}
               title={favorito ? 'Quitar de favoritos' : 'Marcar como favorito'}
@@ -461,11 +482,13 @@
               <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={favorito}>
                 <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" />
               </svg>
+              {#if pantalla.movil}Favorita{/if}
             </button>
             <div class="ancla">
               <button
                 class="icono"
-                class:activo={estado !== 0}
+                class:activo={estado !== 0 && !pantalla.movil}
+                class:con-nombre={pantalla.movil}
                 onclick={() => (menu = menu === 'estado' ? null : 'estado')}
                 disabled={guardando}
                 aria-haspopup="menu"
@@ -476,6 +499,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={estado !== 0}>
                   <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
                 </svg>
+                {#if pantalla.movil}{estado !== 0 ? nombreEstado(estado) : 'Guardar'}{/if}
               </button>
               <Menu abierto={menu === 'estado'} etiqueta="Estado en tu biblioteca" alCerrar={() => (menu = null)}>
                 {#each [{ valor: 0, nombre: 'Sin estado' }, ...ESTADOS] as e (e.valor)}
@@ -489,26 +513,41 @@
               </Menu>
             </div>
           {/if}
-          <div class="ancla">
-            <button
-              class="icono"
-              onclick={() => (menu = menu === 'mas' ? null : 'mas')}
-              aria-haspopup="menu"
-              aria-expanded={menu === 'mas'}
-              title="Más opciones"
-              aria-label="Más opciones"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" class="puntos">
-                <circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" />
+          {#if pantalla.movil}
+            <button class="icono con-nombre" onclick={copiarEnlace}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                {#if enlaceCopiado}<path d="M5 12.5l4.5 4.5L19 7.5" />{:else}<path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" />{/if}
               </svg>
+              <span role="status">{enlaceCopiado ? 'Copiado' : 'Copiar enlace'}</span>
             </button>
-            <Menu abierto={menu === 'mas'} etiqueta="Más opciones" alCerrar={() => (menu = null)}>
-              {#if opcionesObra.length > 1}
-                <button role="menuitem" onclick={elegirOtraObra}>Elegir otra obra de AniList</button>
-              {/if}
-              <button role="menuitem" onclick={copiarEnlace}>{enlaceCopiado ? 'Enlace copiado' : 'Copiar enlace de la serie'}</button>
-            </Menu>
-          </div>
+            {#if opcionesObra.length > 1}
+              <button class="icono con-nombre" aria-label="Elegir otra obra de AniList" onclick={elegirOtraObra}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4" /></svg>
+                Otra obra
+              </button>
+            {/if}
+          {:else}
+            <div class="ancla">
+              <button
+                class="icono"
+                onclick={() => (menu = menu === 'mas' ? null : 'mas')}
+                aria-haspopup="menu"
+                aria-expanded={menu === 'mas'}
+                title="Más opciones"
+                aria-label="Más opciones"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" class="puntos">
+                  <circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" />
+                </svg>
+              </button>
+              <Menu abierto={menu === 'mas'} etiqueta="Más opciones" alCerrar={() => (menu = null)}>
+                {#if opcionesObra.length > 1}
+                  <button role="menuitem" onclick={elegirOtraObra}>Elegir otra obra de AniList</button>
+                {/if}
+                <button role="menuitem" onclick={copiarEnlace}>{enlaceCopiado ? 'Enlace copiado' : 'Copiar enlace de la serie'}</button>
+              </Menu>
+            </div>
+          {/if}
         </div>
         {#if avisoBiblioteca}<p class="error" role="alert">{avisoBiblioteca}</p>{/if}
         {#if textoSinopsis}
@@ -521,7 +560,9 @@
             {/if}
           </div>
         {/if}
-        {#if filas.length > 0}
+        {#if pantalla.movil}
+          {#if filas.length > 0}<p class="generos">{filas.flatMap((f) => f.valores).join(' · ')}</p>{/if}
+        {:else if filas.length > 0}
           <dl class="filas">
             {#each filas as f (f.nombre)}
               <dt>{f.nombre}</dt>
@@ -556,7 +597,15 @@
       {#if !ficha}<button onclick={cargarEpisodios} disabled={cargando}>Reintentar</button>{/if}
     {/if}
 
-    {#if ficha}
+    {#if pantalla.movil && pestanas.length > 0}
+      <div class="pestanas" role="group" aria-label="Partes de la ficha">
+        {#each pestanas as p (p.id)}
+          <button aria-pressed={pestana === p.id} onclick={() => (elegida = p.id)}>{p.nombre}</button>
+        {/each}
+      </div>
+    {/if}
+
+    {#if ficha && seVe('episodios')}
       <EpisodiosFicha
         aid={anime.aid}
         titulo={serie.titulo}
@@ -584,7 +633,7 @@
       </EpisodiosFicha>
     {/if}
 
-    {#if relacionadas.length > 0}
+    {#if relacionadas.length > 0 && seVe('relacionadas')}
       <ObrasFicha
         titulo="Relacionadas"
         obras={relacionadas}
@@ -592,7 +641,7 @@
         alAbrir={(o) => abrirObra(o, 'relacionadas')}
       />
     {/if}
-    {#if recomendadas.length > 0}
+    {#if recomendadas.length > 0 && seVe('recomendadas')}
       <ObrasFicha
         titulo="Si te gustó esta…"
         obras={recomendadas}
@@ -798,6 +847,177 @@
   .icono svg.puntos {
     fill: currentColor;
     stroke: none;
+  }
+  /* El bloque del título solo cuenta como caja en el móvil. */
+  .encabezado {
+    display: contents;
+  }
+  :global([data-tactil]) .ficha {
+    padding-top: calc(92px + var(--borde-arriba));
+    padding-bottom: calc(48px + var(--borde-abajo));
+  }
+  :global([data-tactil]) .icono,
+  :global([data-tactil]) .volver {
+    width: 48px;
+  }
+  :global([data-tactil]) .acciones {
+    min-height: 48px;
+  }
+  /* Móvil: la imagen arriba, con el título encima, y todo lo demás debajo en una columna. */
+  :global([data-movil]) .ficha {
+    --alto-imagen: max(260px, 35vh);
+    padding: 0 var(--margen) calc(104px + var(--borde-abajo));
+  }
+  :global([data-movil]) .fondo,
+  :global([data-movil]) .fondo.panoramico {
+    height: var(--alto-imagen);
+  }
+  :global([data-movil]) .fondo img.listo:not(.difuso) {
+    opacity: 1;
+    filter: none;
+  }
+  :global([data-movil]) .fondo::before {
+    background: linear-gradient(to bottom, rgb(10 10 10 / 0.6), transparent 30%);
+  }
+  :global([data-movil]) .fondo::after {
+    top: 30%;
+    background: linear-gradient(to top, #0a0a0a 1%, rgb(10 10 10 / 0.8) 35%, transparent);
+  }
+  :global([data-movil]) .capa,
+  :global([data-movil]) .cabecera {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  :global([data-movil]) .volver,
+  :global([data-movil]) .volver:hover {
+    position: absolute;
+    top: calc(2px + var(--borde-arriba));
+    left: calc(4px - var(--margen));
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    border: 0;
+    background: none;
+    backdrop-filter: none;
+    filter: drop-shadow(0 0 4px #000);
+  }
+  .volver svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  :global([data-movil]) .datos {
+    gap: 14px;
+  }
+  :global([data-movil]) .encabezado {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 8px;
+    box-sizing: border-box;
+    min-height: var(--alto-imagen);
+    padding-top: calc(56px + var(--borde-arriba));
+  }
+  :global([data-movil]) .datos h1 {
+    font-size: clamp(1.5rem, 6.7vw, 1.875rem);
+    line-height: 1.12;
+    text-shadow: 0 2px 10px rgb(0 0 0 / 0.7);
+  }
+  :global([data-movil]) .titulo-logo img {
+    max-width: 75%;
+    max-height: 84px;
+  }
+  :global([data-movil]) .subtitulo-logo {
+    margin: 0;
+    color: #e5e5e5;
+  }
+  .linea,
+  .generos {
+    margin: 0;
+    color: #d8d8d8;
+    font-size: 0.9375rem;
+  }
+  .generos {
+    color: var(--texto-suave);
+    font-size: 0.875rem;
+  }
+  /* «Continuar» a todo el ancho y, debajo, las acciones repartidas con su nombre. */
+  :global([data-movil]) .acciones {
+    display: flex;
+    gap: 6px 0;
+    margin: 0;
+  }
+  :global([data-movil]) .acciones .principal,
+  :global([data-movil]) .acciones .principal:active:not(:disabled) {
+    flex: 1 0 100%;
+    justify-content: center;
+    font-weight: 700;
+    transform: none;
+  }
+  :global([data-movil]) .acciones > .icono,
+  :global([data-movil]) .acciones > .ancla {
+    /* Más de cero, para que no quepan junto a «Continuar»; con cuatro acciones siguen en una línea. */
+    flex: 1 1 22%;
+    min-width: 0;
+  }
+  /* El estado va el primero aunque en el escritorio vaya detrás de la favorita. */
+  :global([data-movil]) .acciones > .ancla {
+    order: 1;
+  }
+  :global([data-movil]) .acciones > .icono {
+    order: 2;
+  }
+  .acciones .con-nombre,
+  .acciones .con-nombre:hover:not(:disabled) {
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    width: 100%;
+    min-height: 60px;
+    border: 0;
+    background: none;
+    backdrop-filter: none;
+    font-size: 0.8125rem;
+  }
+  .acciones .con-nombre svg {
+    width: 22px;
+    height: 22px;
+    stroke-linecap: round;
+  }
+  .pestanas {
+    display: flex;
+    gap: clamp(16px, 5vw, 22px);
+    overflow-x: auto;
+    margin-top: 4px;
+    border-bottom: 2px solid var(--borde);
+    scrollbar-width: none;
+  }
+  .pestanas button,
+  .pestanas button:hover:not(:disabled) {
+    flex: none;
+    padding: 0 1px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--texto-suave);
+  }
+  .pestanas button[aria-pressed='true'] {
+    border-bottom-color: var(--acento);
+    color: var(--texto);
+    font-weight: 700;
+  }
+  :global([data-movil]) .bloque-sinopsis {
+    margin: 0;
+  }
+  :global([data-movil]) .sinopsis {
+    font-size: 1rem;
+    line-height: 1.5;
   }
   .bloque-sinopsis {
     max-width: 768px;
