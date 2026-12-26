@@ -82,7 +82,9 @@ pub(crate) fn carpeta_valida(valor: &str) -> bool {
 pub const CLAVE_CARPETA_DESCARGAS: &str = "descargas_carpeta";
 /// «Pausar todo» de la cola de descargas: 1 = pausada. Solo la escribe el motor.
 pub const CLAVE_DESCARGAS_PAUSADAS: &str = "descargas_pausadas";
-const RESERVADAS: [&str; 2] = [CLAVE_CARPETA_DESCARGAS, CLAVE_DESCARGAS_PAUSADAS];
+/// Desde cuándo se espera la respuesta de AniList (milisegundos desde 1970). Solo la escribe `enlace.rs`.
+pub const CLAVE_ESPERA_ANILIST: &str = "anilist_espera";
+const RESERVADAS: [&str; 3] = [CLAVE_CARPETA_DESCARGAS, CLAVE_DESCARGAS_PAUSADAS, CLAVE_ESPERA_ANILIST];
 
 fn validar_reservada(clave: &str, valor: &str) -> Resultado<()> {
     match clave {
@@ -90,6 +92,8 @@ fn validar_reservada(clave: &str, valor: &str) -> Resultado<()> {
         CLAVE_CARPETA_DESCARGAS => invalido("descargas_carpeta: debe ser una ruta absoluta"),
         CLAVE_DESCARGAS_PAUSADAS if valor == "0" || valor == "1" => Ok(()),
         CLAVE_DESCARGAS_PAUSADAS => invalido("descargas_pausadas: 0 o 1"),
+        CLAVE_ESPERA_ANILIST if valor.parse::<i64>().is_ok_and(|v| v > 0) => Ok(()),
+        CLAVE_ESPERA_ANILIST => invalido("anilist_espera: debe ser una fecha en milisegundos"),
         _ => invalido(format!("ajuste reservado desconocido: {clave}")),
     }
 }
@@ -252,6 +256,19 @@ mod pruebas {
         guardar_interna(&conn, "descargas_pausadas", "1").unwrap();
         assert_eq!(leer(&conn, "descargas_carpeta").unwrap().as_deref(), Some(RAIZ));
         assert_eq!(leer(&conn, "descargas_pausadas").unwrap().as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn la_espera_de_anilist_solo_la_escribe_rust_y_no_viaja_en_las_copias() {
+        let conn = abrir_en_memoria().unwrap();
+        assert!(guardar(&conn, CLAVE_ESPERA_ANILIST, "1800000000000").is_err());
+        for malo in ["", "0", "-1", "1.5", "ayer"] {
+            assert!(guardar_interna(&conn, CLAVE_ESPERA_ANILIST, malo).is_err(), "{malo}");
+        }
+        let locales = leer_locales(&conn).unwrap();
+        guardar_interna(&conn, CLAVE_ESPERA_ANILIST, "1800000000000").unwrap(); // la que traería una copia
+        reaplicar_locales(&conn, &locales).unwrap();
+        assert_eq!(leer(&conn, CLAVE_ESPERA_ANILIST).unwrap(), None);
     }
 
     #[test]

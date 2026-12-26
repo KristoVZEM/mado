@@ -176,6 +176,9 @@ describe('Ajustes en Android', () => {
     await abrir();
     expect(screen.getByRole('button', { name: 'AniList' }).textContent).toContain('Sin conectar');
     await pulsar('AniList');
+    // Aún sin botón en Android: la conexión con token se ve sin tener que desplegarla.
+    expect(screen.queryByRole('button', { name: 'Conectar con AniList' })).toBeNull();
+    expect(screen.getByLabelText('Token').closest('details')!.open).toBe(true);
     expect(screen.getByLabelText('Token')).toBeTruthy();
     await pulsar('Volver');
     await pulsar('TMDB');

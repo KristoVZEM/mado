@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { asegurarAjustes } from '../lib/ajustes.svelte.ts';
   import { CATEGORIAS, categoriaPorDefecto, textoDeVersion, type CategoriaAjuste } from '../lib/ajustesCategorias.ts';
+  import { nav } from '../lib/navegacion.svelte.ts';
   import { funciones } from '../lib/sistema.ts';
   import AjustesTactil from './AjustesTactil.svelte';
   import SeccionAnilist from './SeccionAnilist.svelte';
@@ -15,6 +16,12 @@
   import SeccionTmdb from './SeccionTmdb.svelte';
 
   let categoria = $state<CategoriaAjuste>(categoriaPorDefecto());
+
+  $effect(() => {
+    if (!nav.cuentasPedidas) return;
+    nav.cuentasPedidas = false;
+    categoria = 'cuentas';
+  });
 
   // «0.1.0 · a1b2c3d»: qué compilación es la que está abierta.
   let version = $state('');

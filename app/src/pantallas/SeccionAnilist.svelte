@@ -3,8 +3,10 @@
   import FilaAjuste from '../lib/componentes/FilaAjuste.svelte';
   import { guardarAjuste, leerAjuste } from '../lib/datos.ts';
   import {
+    autorizar,
     cancelarVistaPrevia,
     cargarCuenta,
+    CLIENT_ID_TOKEN,
     conectar,
     confirmarVistaPrevia,
     desconectar,
@@ -12,18 +14,19 @@
     sync,
     urlDeAutorizacion,
   } from '../lib/sync.svelte.ts';
-  import { sistema } from '../lib/sistema.ts';
+  import { funciones, sistema } from '../lib/sistema.ts';
 
   let clientId = $state('');
   let token = $state('');
   let copiado = $state(false);
+  let conToken = $state(!funciones.botonAnilist);
 
   const clientIdOk = $derived(/^[1-9]\d{0,9}$/.test(clientId.trim()) && Number(clientId) <= 2_000_000_000);
   const ocupado = $derived(sync.fase === 'trabajando');
 
   onMount(async () => {
     await cargarCuenta();
-    clientId = (await leerAjuste('anilist_client_id').catch(() => null)) ?? '';
+    clientId = (await leerAjuste('anilist_client_id').catch(() => null)) ?? CLIENT_ID_TOKEN;
   });
 
   async function copiarEnlace() {
@@ -35,6 +38,10 @@
     } catch {
       copiado = false;
     }
+  }
+
+  async function pulsarAutorizar() {
+    if (!(await autorizar())) conToken = true;
   }
 
   async function pulsarConectar() {
@@ -78,29 +85,28 @@
   {/if}
 {:else}
   <FilaAjuste id="anilist-estado" titulo="Cuenta sin conectar" ayuda="Conecta tu cuenta para sincronizar tu lista con la de AniList.">
-    <details class="como">
-      <summary>Cómo conectarla</summary>
-      <ol>
-        <li>
-          Registra una app en AniList (Settings → Developer) con la URL de redirección
-          <code>https://anilist.co/api/v2/oauth/pin</code> y escribe aquí su Client ID.
-        </li>
-        <li>Copia el enlace, ábrelo en tu navegador y autoriza. AniList te mostrará un token.</li>
-        <li>Pega el token y pulsa Conectar. Se guarda en {sistema.llavero}.</li>
-      </ol>
-    </details>
+    {#if funciones.botonAnilist}
+      <button class="principal" onclick={pulsarAutorizar} disabled={ocupado}>Conectar con AniList</button>
+    {/if}
   </FilaAjuste>
-  <FilaAjuste id="anilist-client" titulo="Client ID" ayuda="El número de tu app registrada en AniList.">
-    <input id="anilist-client" class="campo" bind:value={clientId} inputmode="numeric" aria-invalid={clientId !== '' && !clientIdOk} />
-  </FilaAjuste>
-  <FilaAjuste id="anilist-enlace" titulo="Enlace de autorización" ayuda="Ábrelo en el navegador y autoriza la app.">
-    {#if copiado}<span role="status" class="copiado">Enlace copiado.</span>{/if}
-    <button id="anilist-enlace" onclick={copiarEnlace} disabled={!clientIdOk}>Copiar enlace</button>
-  </FilaAjuste>
-  <FilaAjuste id="anilist-token" titulo="Token" ayuda="El que te muestra AniList tras autorizar.">
-    <input id="anilist-token" class="campo" bind:value={token} type="password" autocomplete="off" spellcheck="false" />
-    <button class="principal" onclick={pulsarConectar} disabled={ocupado || token.trim() === ''}>Conectar</button>
-  </FilaAjuste>
+  <details class="reserva" bind:open={conToken}>
+    <summary>{funciones.botonAnilist ? '¿No vuelve a Mado? Conectar con un token' : 'Conectar con un token'}</summary>
+    <ol>
+      <li>Copia el enlace, ábrelo en tu navegador y autoriza. AniList te mostrará un token.</li>
+      <li>Pega el token y pulsa Conectar. Se guarda en {sistema.llavero}.</li>
+    </ol>
+    <FilaAjuste id="anilist-client" titulo="Client ID" ayuda="Ya está puesto el de Mado. Cámbialo solo si quieres usar tu propia app de AniList.">
+      <input id="anilist-client" class="campo" bind:value={clientId} inputmode="numeric" aria-invalid={clientId !== '' && !clientIdOk} />
+    </FilaAjuste>
+    <FilaAjuste id="anilist-enlace" titulo="Enlace de autorización" ayuda="Ábrelo en el navegador y autoriza la app.">
+      {#if copiado}<span role="status" class="copiado">Enlace copiado.</span>{/if}
+      <button id="anilist-enlace" onclick={copiarEnlace} disabled={!clientIdOk}>Copiar enlace</button>
+    </FilaAjuste>
+    <FilaAjuste id="anilist-token" titulo="Token" ayuda="El que te muestra AniList tras autorizar.">
+      <input id="anilist-token" class="campo" bind:value={token} type="password" autocomplete="off" spellcheck="false" />
+      <button class="principal" onclick={pulsarConectar} disabled={ocupado || token.trim() === ''}>Conectar</button>
+    </FilaAjuste>
+  </details>
 {/if}
 
 {#if sync.mensaje}
@@ -115,16 +121,19 @@
     color: var(--texto-suave);
     font-size: 0.875rem;
   }
-  .como {
+  .reserva {
+    margin-top: 12px;
+  }
+  .reserva summary {
     color: var(--texto-suave);
     font-size: 0.875rem;
-  }
-  .como summary {
     cursor: pointer;
   }
-  .como ol {
-    max-width: 52ch;
-    margin: 8px 0 0;
+  .reserva ol {
+    max-width: 60ch;
+    margin: 8px 0;
+    color: var(--texto-suave);
+    font-size: 0.875rem;
     padding-left: 20px;
   }
   .confirmar ul {

@@ -9,6 +9,9 @@ mod datos;
 // En Android aún no hay descargas: el módulo se compila (lo usan `datos` y el resolutor) pero no se arranca.
 #[cfg_attr(mobile, allow(dead_code))]
 mod descargas;
+// En Android aún no hay botón: la cuenta se conecta pegando el token.
+#[cfg(desktop)]
+mod enlace;
 #[cfg(desktop)]
 mod escritorio;
 #[cfg(desktop)]
@@ -142,6 +145,10 @@ pub fn run() {
             datos::comandos::leer_cuenta,
             datos::comandos::borrar_cuenta,
             datos::comandos::marcar_sincronizada,
+            #[cfg(desktop)]
+            enlace::anilist_autorizar,
+            #[cfg(desktop)]
+            enlace::anilist_retorno,
             token::guardar_token_anilist,
             token::leer_token_anilist,
             token::borrar_token_anilist,

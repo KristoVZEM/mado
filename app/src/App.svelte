@@ -33,7 +33,7 @@
   import { escucharAtras } from './lib/atras.svelte.ts';
   import { iconosOscuros, iniciarPantalla, sobreImagen } from './lib/pantalla.svelte.ts';
   import { funciones } from './lib/sistema.ts';
-  import { repasarVinculosAlAbrir, sincronizarAlAbrir, sincronizarAlVolver } from './lib/sync.svelte.ts';
+  import { atenderAutorizacion, repasarVinculosAlAbrir, sincronizarAlAbrir, sincronizarAlVolver } from './lib/sync.svelte.ts';
 
   const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -106,6 +106,7 @@
     void dormir(20_000).then(() => comprobarSiToca());
     setInterval(() => void comprobarSiToca(), 30 * 60_000);
     sincronizarAlVolver();
+    if (funciones.botonAnilist) void atenderAutorizacion();
     // La sincronización con la cuenta de AniList corre aparte del emparejador y comparte su limitador.
     // El repaso por malId va antes de sincronizar: así la sincronización ya usa los vínculos corregidos.
     void dormir(8000).then(repasarVinculosAlAbrir).then(repasarPorMalAlAbrir).then(sincronizarAlAbrir).then(() => {

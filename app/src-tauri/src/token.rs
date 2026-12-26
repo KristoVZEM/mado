@@ -11,7 +11,7 @@ const MAX_TOKEN: usize = 2000;
 /// Un JWT son letras, dígitos y `-_.`. Se quitan todos los espacios y saltos de línea (la página de AniList
 /// parte el token al copiarlo y un token nunca los lleva). Cualquier otra cosa se rechaza sin repetirla
 /// en el mensaje.
-fn validar(token: &str) -> Result<String, String> {
+pub(crate) fn validar(token: &str) -> Result<String, String> {
     let t: String = token.chars().filter(|c| !c.is_whitespace()).collect();
     if t.is_empty() {
         return Err("el token está vacío".into());
@@ -49,8 +49,17 @@ pub fn borrar_clave_tmdb() -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn guardar_token_anilist(token: String) -> Result<(), String> {
-    credenciales::guardar(USUARIO, &validar(&token)?)
+pub fn guardar_token_anilist(
+    #[cfg(desktop)] datos: tauri::State<'_, crate::datos::comandos::Datos>,
+    token: String,
+) -> Result<(), String> {
+    #[cfg(desktop)]
+    crate::enlace::olvidar_espera(&datos);
+    guardar_anilist(&token)
+}
+
+pub(crate) fn guardar_anilist(token: &str) -> Result<(), String> {
+    credenciales::guardar(USUARIO, &validar(token)?)
 }
 
 #[tauri::command(async)]
