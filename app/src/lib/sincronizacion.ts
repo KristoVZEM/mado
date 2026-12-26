@@ -29,6 +29,9 @@ const RETRASO_AVISO_MS = 5000;
 /** Esperas entre reintentos tras un fallo: 30 s, 2 min, 10 min y 30 min. Después lo recoge la sincronización al abrir. */
 export const ESPERAS_REINTENTO_MS = [30_000, 120_000, 600_000, 1_800_000] as const;
 
+/** Al volver a la app, la lista de AniList se vuelve a bajar si pasó este tiempo desde la última vez. */
+export const ENTRE_BAJADAS_MS = 5 * 60_000;
+
 /**
  * Orquesta la sincronización. Siempre baja primero (una transacción en Rust) y sube después; si bajar
  * falla no se sube nada. La primera vez no corre sola: hace falta `previsualizar()` y que el usuario
@@ -40,6 +43,8 @@ export function crearSincronizador(deps: DepsSync) {
     quitar: (t: unknown) => clearTimeout(t as ReturnType<typeof setTimeout>),
   };
   let enCurso: Promise<ResumenSync | 'primera' | 'sin-cuenta'> | null = null;
+  /** Cuándo empezó la última sincronización completa (bien o mal); `null` si aún no hubo ninguna desde que se abrió la app. */
+  let ultimaCompleta: number | null = null;
   const pendientes = new Map<number, unknown>();
   const reintentos = new Map<string, unknown>();
 
@@ -72,6 +77,7 @@ export function crearSincronizador(deps: DepsSync) {
 
   function sincronizar(): Promise<ResumenSync | 'primera' | 'sin-cuenta'> {
     if (enCurso) return enCurso;
+    ultimaCompleta = deps.ahora();
     enCurso = (async () => {
       const cuenta = await deps.cuenta();
       if (!cuenta) return 'sin-cuenta' as const;
@@ -156,5 +162,16 @@ export function crearSincronizador(deps: DepsSync) {
     });
   }
 
-  return { previsualizar, aplicar, sincronizar, avisarCambio, sincronizarConReintentos };
+  /**
+   * La app vuelve a verse: trae lo que cambió en otro equipo, salvo que la lista se bajara hace poco. Antes de la
+   * sincronización de la apertura no hace nada: esa espera a que se repasen los vínculos. Nunca lanza.
+   */
+  async function sincronizarAlVolver(alResultado?: (r: ResumenSync | 'primera' | 'sin-cuenta') => void): Promise<void> {
+    if (ultimaCompleta === null) return;
+    const desde = deps.ahora() - ultimaCompleta;
+    if (desde >= 0 && desde < ENTRE_BAJADAS_MS) return; // un `desde` negativo es un reloj atrasado
+    await sincronizarConReintentos(alResultado);
+  }
+
+  return { previsualizar, aplicar, sincronizar, avisarCambio, sincronizarConReintentos, sincronizarAlVolver };
 }

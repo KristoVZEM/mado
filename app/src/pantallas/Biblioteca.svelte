@@ -5,7 +5,7 @@
   import { etiquetaNuevo } from '../lib/destacado.ts';
   import { textoDeError } from '../lib/errores.ts';
   import { avisarFalloDeFuente, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
-  import { avisarCambio } from '../lib/sync.svelte.ts';
+  import { alBajarCambios, avisarCambio } from '../lib/sync.svelte.ts';
   import { ajustes, asegurarAjustes, guardarAjusteSilencioso } from '../lib/ajustes.svelte.ts';
   import { nombreEstado, PESTANAS, pestanaVecina, type Pestana } from '../lib/biblioteca.ts';
   import {
@@ -99,6 +99,17 @@
       error = textoDeError(e);
     } finally {
       cargando = false;
+    }
+  });
+
+  // Lo que llegó de otro equipo. Con un cambio propio a medio guardar no se toca la lista, o se vería el valor de antes.
+  alBajarCambios(async () => {
+    if (!entradas) return;
+    try {
+      const nuevas = unir(await listarBiblioteca());
+      if (enCurso.size === 0) entradas = nuevas;
+    } catch (e) {
+      console.error(e);
     }
   });
 
