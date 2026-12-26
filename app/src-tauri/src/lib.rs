@@ -1,3 +1,5 @@
+#[cfg(target_os = "android")]
+mod archivos;
 #[cfg(desktop)]
 mod bandeja;
 mod credenciales;
@@ -34,7 +36,7 @@ pub fn run() {
     #[cfg(desktop)]
     let app = escritorio::complementos(app);
     #[cfg(target_os = "android")]
-    let app = app.plugin(credenciales::complemento()).plugin(video::complemento());
+    let app = app.plugin(archivos::complemento()).plugin(credenciales::complemento()).plugin(video::complemento());
     app
         // Registro a archivo: la app instalada no tiene consola, así que sin esto el detalle de cualquier
         // fallo se pierde. Va a la carpeta de registros de la app, con un archivo anterior de reserva.
@@ -197,6 +199,18 @@ pub fn run() {
             video::pantalla_bordes,
             #[cfg(target_os = "android")]
             video::pantalla_iconos,
+            #[cfg(target_os = "android")]
+            archivos::archivos_elegir_copia,
+            #[cfg(target_os = "android")]
+            archivos::archivos_elegir_ukiku,
+            #[cfg(target_os = "android")]
+            archivos::archivos_soltar,
+            #[cfg(target_os = "android")]
+            archivos::archivos_exportar,
+            #[cfg(target_os = "android")]
+            archivos::archivos_guardar_registro,
+            #[cfg(target_os = "android")]
+            archivos::listar_respaldos,
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación de Tauri")
