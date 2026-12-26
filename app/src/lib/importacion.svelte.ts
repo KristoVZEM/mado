@@ -1,4 +1,4 @@
-import { open } from '@tauri-apps/plugin-dialog';
+import { elegirCopiaUkiku, soltarElegido } from './archivos.ts';
 import { importarCopia, previsualizarCopia, type ModoImportacion, type ResumenCopia } from './datos.ts';
 import { textoDeError } from './errores.ts';
 import { textoResultado } from './importar.ts';
@@ -16,14 +16,22 @@ export type Fase =
  */
 export const importacion = $state<{ fase: Fase }>({ fase: { tipo: 'inicio' } });
 
+let eligiendo = false;
+
+/** Un segundo toque con el selector todavía abriéndose no hace nada. */
 export async function elegirCarpeta(): Promise<void> {
+  if (eligiendo) return;
+  eligiendo = true;
   try {
-    const carpeta = await open({ directory: true, multiple: false, title: 'Elegir la carpeta de la copia de Ukiku' });
+    const carpeta = await elegirCopiaUkiku();
     if (!carpeta) return;
     importacion.fase = { tipo: 'vista', carpeta, resumen: await previsualizarCopia(carpeta), confirmando: false };
   } catch (e) {
     console.error(e);
     importacion.fase = { tipo: 'error', texto: textoDeError(e) };
+    void soltarElegido('ukiku');
+  } finally {
+    eligiendo = false;
   }
 }
 
@@ -32,7 +40,9 @@ export function confirmar(confirmando: boolean): void {
 }
 
 export function cancelar(): void {
-  if (importacion.fase.tipo === 'vista') importacion.fase = { tipo: 'inicio' };
+  if (importacion.fase.tipo !== 'vista') return;
+  importacion.fase = { tipo: 'inicio' };
+  void soltarElegido('ukiku');
 }
 
 /** Solo arranca desde la vista previa: con una importación en curso (`aplicando`) un segundo clic no hace nada. */
@@ -45,5 +55,7 @@ export async function importar(modo: ModoImportacion): Promise<void> {
   } catch (e) {
     console.error(e);
     importacion.fase = { tipo: 'error', texto: textoDeError(e) };
+  } finally {
+    void soltarElegido('ukiku');
   }
 }

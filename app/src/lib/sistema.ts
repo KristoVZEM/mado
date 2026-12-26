@@ -21,8 +21,8 @@ export interface Funciones {
   ventana: boolean;
   /** Buscar e instalar versiones nuevas desde la app. */
   actualizar: boolean;
-  /** Elegir archivos y carpetas: exportar, restaurar, importar de Ukiku y abrir el registro. */
-  archivos: boolean;
+  /** Elegir y abrir carpetas. En Android no hay rutas: se eligen archivos sueltos y los de la app no se ven desde fuera. */
+  carpetas: boolean;
   /** Elegir cómo se descodifica el vídeo. */
   hwdec: boolean;
   /** Se maneja con el dedo: nada depende del ratón, zonas de toque grandes y, en un móvil, su propia distribución. */
@@ -71,7 +71,7 @@ export function textosDeSistema(userAgent: string): TextosDeSistema {
 export function funcionesDe(userAgent: string): Funciones {
   const escritorio = !esAndroid(userAgent);
   return {
-    descargas: escritorio, avisos: escritorio, ventana: escritorio, actualizar: escritorio, archivos: escritorio, hwdec: escritorio,
+    descargas: escritorio, avisos: escritorio, ventana: escritorio, actualizar: escritorio, carpetas: escritorio, hwdec: escritorio,
     controlesDeEscritorio: escritorio, pantallaDeVideo: !escritorio, tactil: !escritorio,
   };
 }

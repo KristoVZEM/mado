@@ -46,7 +46,7 @@ export function lineasResumen(r: ResumenCopia): string[] {
   if (r.historial) lineas.push(textoHistorial(r.historial));
   if (r.siguiendo) lineas.push(textoLista('Siguiendo', r.siguiendo));
   if (r.favoritos) lineas.push(textoLista('Favoritos', r.favoritos));
-  if (r.ausentes.length > 0) lineas.push(`No están en la carpeta (no se tocan): ${r.ausentes.join(', ')}.`);
+  if (r.ausentes.length > 0) lineas.push(`No están en la copia (no se tocan): ${r.ausentes.join(', ')}.`);
   return lineas;
 }
 
@@ -77,7 +77,7 @@ export function textoAviso(modo: ModoImportacion, r: ResumenCopia): string {
   if (r.favoritos) borrados.push(`${r.favoritos.actuales} ${plural(r.favoritos.actuales, 'favorito', 'favoritos')}`);
   return (
     `Se borra lo que hay ahora de cada archivo presente (${enumerar(borrados)}) y se carga lo de la copia. ` +
-    'Lo que no está en la carpeta no se toca. Antes se guarda una copia de la base.'
+    'Lo que no está en la copia no se toca. Antes se guarda una copia de la base.'
   );
 }
 

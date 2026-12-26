@@ -420,7 +420,7 @@ mod pruebas {
 }
 
 /// Carpeta de datos locales de la app, donde viven la base y los respaldos.
-fn carpeta_de_datos(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn carpeta_de_datos(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_local_data_dir().map_err(|e| {
         log::error!("[datos] {e}");
         "No se encontró la carpeta de datos de la app.".to_string()
@@ -435,10 +435,11 @@ pub fn exportar_copia(app: AppHandle, datos: State<'_, Datos>, ruta: String) -> 
 }
 
 /// Carpeta de los respaldos automáticos: la que eligió el usuario o, si no hay, `copias` junto a la base. La elegida puede
-/// venir de una copia hecha en otro sistema: `D:\Copias` no es una ruta absoluta en Linux, ni `/home/ana` en Windows.
+/// venir de una copia hecha en otro sistema: `D:\Copias` no es una ruta absoluta en Linux, ni `/home/ana` en Windows. En
+/// Android siempre es la de por defecto: no se elige, y `/home/ana` sí sería absoluta.
 fn carpeta_de_respaldos(conn: &Connection, por_defecto: &Path) -> Resultado<PathBuf> {
     Ok(match ajustes::leer(conn, "carpeta_respaldos")? {
-        Some(ruta) if Path::new(&ruta).is_absolute() => PathBuf::from(ruta),
+        Some(ruta) if cfg!(desktop) && Path::new(&ruta).is_absolute() => PathBuf::from(ruta),
         _ => por_defecto.to_path_buf(),
     })
 }

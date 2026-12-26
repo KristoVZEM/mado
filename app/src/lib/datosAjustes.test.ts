@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { autoRespaldoDe, esperaDe, esperaMs, etiquetaDia, nombreCopia, respaldoDebido } from './datosAjustes.ts';
+import { autoRespaldoDe, esperaDe, esperaMs, etiquetaDia, nombreCopia, nombreRespaldo, respaldoDebido } from './datosAjustes.ts';
 
 const DIA = 86_400_000;
 
@@ -47,5 +47,10 @@ test('la etiqueta es la fecha local con ceros', () => {
   const ms = new Date(2026, 0, 5, 23, 59).getTime();
   assert.equal(etiquetaDia(ms), '2026-01-05');
   assert.equal(nombreCopia(ms), 'mado-2026-01-05.db');
+});
+
+test('una copia de la app se enseña por su día, o como la de antes de restaurar', () => {
+  assert.equal(nombreRespaldo('/data/x/copias/mado-2026-01-05.db'), '5 ene 2026');
+  assert.equal(nombreRespaldo('/data/x/copias/antes-de-restaurar.db'), 'Antes de la última restauración');
   assert.match(etiquetaDia(Date.now()), /^\d{4}-\d{2}-\d{2}$/);
 });

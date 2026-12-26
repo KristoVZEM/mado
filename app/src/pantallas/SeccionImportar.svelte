@@ -3,6 +3,7 @@
   import { estadoDatos } from '../lib/datos.ts';
   import { cancelar, confirmar, elegirCarpeta, importacion, importar } from '../lib/importacion.svelte.ts';
   import { lineasResumen, textoAviso } from '../lib/importar.ts';
+  import { funciones } from '../lib/sistema.ts';
 
   let datosOk = $state(false);
 
@@ -18,11 +19,19 @@
 {#if !datosOk}
   <p class="error">Los datos locales no están disponibles; no se puede importar.</p>
 {:else if fase.tipo === 'inicio' || fase.tipo === 'error' || fase.tipo === 'listo'}
-  <p>
-    Elige la carpeta de tu copia de seguridad de Ukiku (local o de Dropbox). Solo se leen los archivos
-    <code>history</code>, <code>following</code> y <code>favs</code>.
-  </p>
-  <button onclick={elegirCarpeta}>Elegir carpeta…</button>
+  {#if funciones.carpetas}
+    <p>
+      Elige la carpeta de tu copia de seguridad de Ukiku (local o de Dropbox). Solo se leen los archivos
+      <code>history</code>, <code>following</code> y <code>favs</code>.
+    </p>
+    <button onclick={elegirCarpeta}>Elegir carpeta…</button>
+  {:else}
+    <p>
+      Elige los archivos <code>history</code>, <code>following</code> y <code>favs</code> de tu copia de Ukiku. Mantén pulsado el
+      primero para marcar varios.
+    </p>
+    <button onclick={elegirCarpeta}>Elegir archivos…</button>
+  {/if}
   {#if fase.tipo === 'error'}<p class="error" role="alert">{fase.texto}</p>{/if}
   {#if fase.tipo === 'listo'}<p role="status">{fase.texto}</p>{/if}
 {:else if fase.tipo === 'vista'}

@@ -97,3 +97,8 @@ export function elegidoALaVista(linea: HTMLElement, _elegido: unknown): { update
 export function iconosOscuros(oscuros: boolean): Promise<void> {
   return invoke('pantalla_iconos', { oscuros });
 }
+
+/** Acción: al aparecer, el elemento se pone a la vista. En el móvil, un aviso al final de la página quedaría fuera. */
+export function aLaVista(nodo: HTMLElement): void {
+  if (funciones.tactil) nodo.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
