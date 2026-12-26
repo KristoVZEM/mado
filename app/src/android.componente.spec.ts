@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/svelte';
-import { backendConDatos } from './pruebas/datos.ts';
+import { fuentes } from './lib/fuentes.ts';
+import { abrir, cerrarSuperior } from './lib/navegacion.svelte.ts';
+import { backendConDatos, SERIE_FALSA } from './pruebas/datos.ts';
 import { llamadasA, reiniciarTauri } from './pruebas/tauriFalso.ts';
 import { asentar, reiniciarNavegacion, vigilarConsola } from './pruebas/vigilar.ts';
 import App from './App.svelte';
@@ -44,6 +46,25 @@ describe('Mado en Android', () => {
     expect(SOLO_ESCRITORIO.filter((c) => llamadasA(c).length > 0)).toEqual([]);
     expect(ventana.pedida).toBe(0);
     expect(consola.mensajes()).toEqual([]);
+  });
+
+  it('esconde las barras del sistema al ver un episodio y las devuelve al salir, no al pasar al siguiente', async () => {
+    vi.mocked(fuentes.resolver).mockResolvedValue({
+      url: 'https://hls.example/v.m3u8', headers: {}, userAgent: 'ua', servidor: 'HLS',
+    });
+    const verEpisodio = (numero: number) =>
+      abrir({ tipo: 'reproducir', anime: SERIE_FALSA, numeros: [1, 2, 3], numero, idioma: 'SUB' });
+    render(App);
+    await asentar();
+    expect(llamadasA('pantalla_video')).toEqual([]);
+    verEpisodio(1);
+    await asentar();
+    verEpisodio(2);
+    await asentar();
+    expect(llamadasA('pantalla_video')).toEqual([{ activa: true }]);
+    cerrarSuperior();
+    await asentar();
+    expect(llamadasA('pantalla_video')).toEqual([{ activa: true }, { activa: false }]);
   });
 
   it('no enseña Descargas ni los ajustes que no hacen nada en el móvil', async () => {

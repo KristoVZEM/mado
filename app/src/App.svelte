@@ -16,6 +16,7 @@
   import { comprobarSiToca } from './lib/actualizacion.svelte.ts';
   import { ejecutarAlCerrar } from './lib/cierre.ts';
   import { cerrarReproductor } from './lib/reproductor.svelte.ts';
+  import { pantallaDeVideo } from './lib/mpv.ts';
   import { asegurarVinculo } from './lib/anilistServicio.ts';
   import { estadoDatos, guardarAjuste, leerAjuste, pendientesEmparejar, reintentarNingunos } from './lib/datos.ts';
   import { crearEmparejador } from './lib/emparejado.ts';
@@ -68,6 +69,15 @@
       })
       .catch((e) => console.error('cierre de la ventana:', e));
   }
+
+  // Aquí y no en el Reproductor, que se remonta en cada episodio: las barras del sistema parpadearían.
+  const viendo = $derived(nav.superior?.tipo === 'reproducir');
+  let pantallaPedida = false;
+  $effect(() => {
+    if (!funciones.pantallaDeVideo || viendo === pantallaPedida) return;
+    pantallaPedida = viendo;
+    pantallaDeVideo(viendo).catch((e) => console.error('pantalla del vídeo:', e));
+  });
 
   // Empareja las series con AniList en segundo plano, poco a poco y reanudándose en cada arranque.
   // Todo es opcional: cualquier fallo se queda en la consola y no afecta a la app.

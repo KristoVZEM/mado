@@ -4,7 +4,7 @@ import { aplicarEvento, type EstadoReproductor, type EventoMpv } from './eventos
 
 function estado(): EstadoReproductor {
   return {
-    pausa: false, posicion: 0, duracion: 0, terminado: false, falloCarga: false, volumen: 100, velocidad: 1,
+    pausa: false, posicion: 0, duracion: 0, terminado: false, falloCarga: false, sinDecodificador: false, flotante: false, volumen: 100, velocidad: 1,
     silencio: false, pausadoPorCache: false, saltando: false, almacenadoHasta: null,
   };
 }
@@ -25,7 +25,7 @@ test('cada propiedad observada llega a su campo', () => {
   aplicarEvento(e, prop('seeking', true));
   aplicarEvento(e, prop('demuxer-cache-time', 90));
   assert.deepEqual(e, {
-    pausa: true, posicion: 12.5, duracion: 1440, terminado: true, falloCarga: false, volumen: 40, velocidad: 1.5,
+    pausa: true, posicion: 12.5, duracion: 1440, terminado: true, falloCarga: false, sinDecodificador: false, flotante: false, volumen: 40, velocidad: 1.5,
     silencio: true, pausadoPorCache: true, saltando: true, almacenadoHasta: 90,
   });
 });

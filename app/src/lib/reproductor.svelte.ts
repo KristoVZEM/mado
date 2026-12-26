@@ -16,12 +16,14 @@ export const reproductor = $state<EstadoReproductor>({
   duracion: 0,
   terminado: false,
   falloCarga: false,
+  sinDecodificador: false,
   volumen: 100,
   velocidad: 1,
   silencio: false,
   pausadoPorCache: false,
   saltando: false,
   almacenadoHasta: null,
+  flotante: false,
 });
 
 let iniciado: Promise<void> | null = null;
@@ -113,6 +115,7 @@ async function prepararCarga(inicio?: number): Promise<void> {
   await iniciarMpv();
   reproductor.terminado = false;
   reproductor.falloCarga = false;
+  reproductor.sinDecodificador = false;
   reproductor.posicion = inicio ?? 0;
   reproductor.duracion = 0;
   reiniciarEspera();

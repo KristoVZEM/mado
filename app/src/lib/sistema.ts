@@ -25,6 +25,10 @@ export interface Funciones {
   archivos: boolean;
   /** Elegir cómo se descodifica el vídeo. */
   hwdec: boolean;
+  /** Volumen propio y botón de pantalla completa. En el móvil el volumen es el del sistema y el vídeo ya la ocupa entera. */
+  controlesDeEscritorio: boolean;
+  /** Al ver un vídeo se esconden las barras del sistema (`mpv.pantallaDeVideo`). */
+  pantallaDeVideo: boolean;
 }
 
 const WINDOWS: TextosDeSistema = {
@@ -66,6 +70,7 @@ export function funcionesDe(userAgent: string): Funciones {
   const escritorio = !esAndroid(userAgent);
   return {
     descargas: escritorio, avisos: escritorio, ventana: escritorio, actualizar: escritorio, archivos: escritorio, hwdec: escritorio,
+    controlesDeEscritorio: escritorio, pantallaDeVideo: !escritorio,
   };
 }
 

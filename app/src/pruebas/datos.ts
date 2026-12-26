@@ -12,7 +12,7 @@ const ESCRITURAS = ['alternar_favorito', 'aplicar_bajadas', 'avisos_guardar', 'b
   'guardar_media', 'guardar_progreso', 'guardar_token_anilist', 'importar_copia', 'limpiar_cache_tmdb',
   'marcar_sincronizada', 'marcar_visto', 'previsualizar_copia', 'reintentar_ningunos', 'restaurar_copia',
   'tmdb_guardar', 'episodios_guardar', 'abrir_registros', 'reiniciar', 'resolve_webview', 'mpv_iniciar', 'mpv_fijar', 'mpv_cargar',
-  'mpv_saltar', 'mpv_detener', 'mpv_cerrar', 'cargar_descarga',
+  'mpv_saltar', 'mpv_detener', 'mpv_cerrar', 'pantalla_video', 'cargar_descarga',
   'descargas_encolar', 'descargas_pausar_todo', 'descargas_pausar', 'descargas_reanudar', 'descargas_cancelar',
   'descargas_borrar', 'descargas_resolutor_listo', 'descargas_entregar', 'abrir_carpeta_descargas'];
 
