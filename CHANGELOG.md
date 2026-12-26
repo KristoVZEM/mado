@@ -10,6 +10,23 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.23.0 — 2026-12-26
+
+Ajustes es más sencillo en Android. En Windows y Linux no hay novedades.
+
+### Cambia
+
+- **Ajustes de Android en una sola página.** Lo que más se cambia está a la vista, con su valor actual, y las opciones se
+  eligen en un panel que sale desde abajo. Es igual en el móvil y en la tablet.
+- **Lo que se cambia poco está en «Más ajustes»,** y las copias de seguridad y la importación de Ukiku, en «Copias e
+  importar». No se ha quitado ningún ajuste y se conserva lo que ya tenías elegido.
+- **Los segundos que salta el reproductor se eligen en una lista,** de 5 en 5, en vez de escribirlos.
+
+### Arreglado
+
+- **El botón Atrás de Android ya no cierra Mado después de cambiar el tamaño de letra o de pantalla del sistema.** Pasaba si
+  lo cambiabas con la app abierta.
+
 ## 0.22.0 — 2026-12-26
 
 Mado llega a Android, en versión beta. En Windows y Linux solo se arregla un botón.
