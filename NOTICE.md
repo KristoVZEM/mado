@@ -40,7 +40,9 @@ Mado usa, entre otros, estos proyectos, cada uno con su licencia:
 La lista completa está en `app/src-tauri/Cargo.lock` y `app/package-lock.json`. En el árbol de dependencias de
 Rust no hay licencias GPL ni AGPL; las únicas de copyleft de archivo son MPL-2.0, y Mado no modifica esos archivos.
 
-Este producto usa la API de TMDB pero no está avalado ni certificado por TMDB.
+Este producto usa TMDB y sus API, pero no está avalado, certificado ni aprobado de ningún otro modo por TMDB.
+Su logotipo (`app/src/assets/tmdb.svg`) es una marca de TMDB y se muestra solo para indicar el origen de esas imágenes: la
+licencia de Mado no lo cubre.
 
 El enlace con libmpv es código propio de Mado (`app/src-tauri/src/mpv/`), escrito a partir de la cabecera
 `client.h` de mpv, que tiene licencia ISC.
