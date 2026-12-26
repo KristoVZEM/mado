@@ -17,9 +17,10 @@ mod pruebas_comunes;
 // Parte de las reglas es solo de mpv, que en Android no existe.
 #[cfg_attr(mobile, allow(dead_code))]
 mod reglas_video;
-#[cfg_attr(mobile, allow(dead_code))]
 mod resolver;
 mod token;
+#[cfg(target_os = "android")]
+mod video;
 
 use std::sync::Mutex;
 use tauri::Manager;
@@ -33,7 +34,7 @@ pub fn run() {
     #[cfg(desktop)]
     let app = escritorio::complementos(app);
     #[cfg(target_os = "android")]
-    let app = app.plugin(credenciales::complemento());
+    let app = app.plugin(credenciales::complemento()).plugin(video::complemento());
     app
         // Registro a archivo: la app instalada no tiene consola, así que sin esto el detalle de cualquier
         // fallo se pierde. Va a la carpeta de registros de la app, con un archivo anterior de reserva.
@@ -176,6 +177,22 @@ pub fn run() {
             mpv::comandos::mpv_detener,
             #[cfg(desktop)]
             mpv::comandos::mpv_cerrar,
+            #[cfg(target_os = "android")]
+            video::resolve_webview,
+            #[cfg(target_os = "android")]
+            video::mpv_iniciar,
+            #[cfg(target_os = "android")]
+            video::mpv_fijar,
+            #[cfg(target_os = "android")]
+            video::mpv_cargar,
+            #[cfg(target_os = "android")]
+            video::mpv_saltar,
+            #[cfg(target_os = "android")]
+            video::mpv_detener,
+            #[cfg(target_os = "android")]
+            video::mpv_cerrar,
+            #[cfg(target_os = "android")]
+            video::pantalla_video,
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación de Tauri")
