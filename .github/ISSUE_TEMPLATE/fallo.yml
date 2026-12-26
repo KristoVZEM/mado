@@ -19,8 +19,8 @@ body:
     id: sistema
     attributes:
       label: Sistema
-      description: En Linux, también el escritorio y la gráfica.
-      placeholder: Windows 11 23H2, o Fedora 45 con GNOME y una Radeon 680M
+      description: En Linux, también el escritorio y la gráfica. En Android, el modelo.
+      placeholder: Windows 11 23H2, Fedora 45 con GNOME y una Radeon 680M, o Android 16 en un Pixel 8
     validations:
       required: true
   - type: textarea
@@ -37,5 +37,5 @@ body:
     id: registro
     attributes:
       label: Registro
-      description: En Ajustes > Datos hay un botón para abrir la carpeta de registros. El registro no guarda tokens ni claves, pero revísalo antes de pegarlo.
+      description: En Ajustes > Datos y red > Registro de errores hay un botón para abrir su carpeta o, en Android, para guardarlo. El registro no guarda tokens ni claves, pero revísalo antes de pegarlo.
       render: text

@@ -4,8 +4,8 @@
 
 - Todo lo personal queda en tu equipo: historial, progreso y ajustes en una base SQLite dentro de la carpeta de datos
   locales de la app.
-- El token de AniList y la clave de TMDB se guardan solo en el Administrador de credenciales de Windows o, en Linux,
-  en el llavero del sistema. No van a la base de datos, ni a archivos, ni a los registros, y los mensajes de error nunca los incluyen.
+- El token de AniList y la clave de TMDB se guardan solo en el Administrador de credenciales de Windows, en el llavero del
+  sistema en Linux o, en Android, cifrados con una clave que no sale de su almacén de claves. No van a la base de datos ni a los registros, y los mensajes de error nunca los incluyen.
 - No hay telemetría ni cuentas propias. Las únicas conexiones son a las fuentes de vídeo, a AniList, a TMDB y a
   GitHub para comprobar si hay una versión nueva (se puede apagar en Ajustes).
 
@@ -24,6 +24,9 @@
 - El AppImage se compila en un trabajo aparte, sin acceso a la clave: el empaquetador descarga herramientas que no están
   fijadas por suma. Solo se firma el resultado.
 - El instalador de Windows no está firmado con un certificado (de pago), así que SmartScreen puede avisar al ejecutarlo.
+- En Android hay dos firmas. La de Android la exige el sistema para actualizar una app instalada, y su huella pública está en
+  `deps/huella-android.txt`: el flujo no publica un APK con otra. La de minisign la comprueba Mado antes de pasar el APK al
+  instalador, junto con la versión para la que se firmó. El APK también se compila en un trabajo sin acceso a las claves.
 - Si sospechas que la clave de firma se ha comprometido, usa el aviso privado de más abajo.
 
 ## Cómo avisar de un fallo
