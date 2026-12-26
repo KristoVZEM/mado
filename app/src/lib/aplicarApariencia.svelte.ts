@@ -3,6 +3,9 @@ import { funciones } from './sistema.ts';
 import { ACENTOS, TAMANOS_POSTER, temaAplicado, type TemaAplicado } from './apariencia.ts';
 import { ajustes, asegurarAjustes } from './ajustes.svelte.ts';
 
+/** El tema que se está pintando. */
+export const apariencia = $state<{ tema: TemaAplicado }>({ tema: 'oscuro' });
+
 const CLAVE_TEMA = 'mado.tema';
 /** Clave de antes del cambio de nombre: se sigue leyendo para no perder el tema elegido. */
 const CLAVE_TEMA_ANTIGUA = 'ukiku.tema';
@@ -26,7 +29,8 @@ function guardarTema(t: TemaAplicado): void {
 
 /** Pinta el último tema usado antes de montar la app, para no ver un fogonazo oscuro al abrir en claro. */
 export function aplicarTemaGuardado(): void {
-  document.documentElement.dataset.tema = leerTemaGuardado() ?? 'oscuro';
+  apariencia.tema = leerTemaGuardado() ?? 'oscuro';
+  document.documentElement.dataset.tema = apariencia.tema;
 }
 
 /** Aplica tema, acento y tamaño de pósters al documento y los mantiene al día. Devuelve cómo detenerlo. */
@@ -41,6 +45,7 @@ export function iniciarApariencia(): () => void {
   const parar = $effect.root(() => {
     $effect(() => {
       const tema = temaAplicado(ajustes.tema, sistemaClaro);
+      apariencia.tema = tema;
       document.documentElement.dataset.tema = tema;
       guardarTema(tema);
       // La barra de título de Windows sigue al tema de la app; si no se puede, se queda como estaba.
@@ -58,7 +63,9 @@ export function iniciarApariencia(): () => void {
     });
     $effect(() => {
       const t = TAMANOS_POSTER[ajustes.tamanoPosters] ?? TAMANOS_POSTER[1];
-      document.documentElement.style.setProperty('--ancho-poster', `${t.ancho}px`);
+      const raiz = document.documentElement.style;
+      raiz.setProperty('--ancho-poster', `${t.ancho}px`);
+      raiz.setProperty('--posters-por-fila', String(t.porFila));
     });
   });
 

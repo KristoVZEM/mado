@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Menu from './Menu.svelte';
   import Portada from './Portada.svelte';
   import EstadoDescarga from './EstadoDescarga.svelte';
   import type { Activa, FilaDescarga } from '../descargas.ts';
   import { fraccionVista } from '../continuar.ts';
   import { minutosDe, textoQuedan, type ProgresoEp } from '../episodiosFicha.ts';
+  import { pantalla } from '../pantalla.svelte.ts';
+  import { funciones } from '../sistema.ts';
   import { etiquetaPagina, paginaDe, paginar, seMuestraPaginador } from '../paginasEpisodios.ts';
 
   // Lista de episodios de la Ficha: cabecera con el paginador y una tarjeta por episodio con su miniatura,
@@ -69,6 +72,9 @@
   const visibles = $derived(paginas[pagina] ?? []);
   const conPaginador = $derived(seMuestraPaginador(mostrados.length));
 
+  /** El episodio con el menú ⋮ abierto, por su posición en la página. Solo en táctil: con ratón, los botones salen al pasar por encima. */
+  let menu = $state<number | null>(null);
+
   function marcarHasta(n: number) {
     // Al marcar, el episodio principal avanza y, sin esto, la lista saltaría a su página.
     elegida = pagina;
@@ -104,7 +110,7 @@
           <span class="reproducir" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" /></svg>
           </span>
-          {#if minutosDe(p, duracionMedia)}<span class="duracion">{minutosDe(p, duracionMedia)} min</span>{/if}
+          {#if !pantalla.movil && minutosDe(p, duracionMedia)}<span class="duracion">{minutosDe(p, duracionMedia)} min</span>{/if}
           {#if vistos.has(n) || descarga}
             <span class="estados">
               {#if vistos.has(n)}
@@ -122,34 +128,54 @@
         </span>
         <span class="info">
           <strong>Episodio {n}</strong>
-          {#if vistos.has(n)}<span>Visto</span>{:else if quedan}<span>{quedan}</span>{:else if principalNumero === n}<span>Siguiente</span>{/if}
+          {#if vistos.has(n)}<span>Visto</span>{:else if quedan}<span>{quedan}</span>{:else if principalNumero === n}<span>Siguiente</span>{:else if pantalla.movil && minutosDe(p, duracionMedia)}<span>{minutosDe(p, duracionMedia)} min</span>{/if}
         </span>
       </button>
-      <div class="acciones">
-        {#if alDescargar && (!descarga || conProblema)}
-          <button
-            class="descargar"
-            onclick={() => alDescargar(n)}
-            aria-label={conProblema ? `Reintentar la descarga del episodio ${n}` : `Descargar el episodio ${n}`}
-            title={conProblema ? 'Reintentar la descarga' : 'Descargar'}
-          >
-            {#if conProblema}Reintentar{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v10M8 11l4 4 4-4M6 19h12" /></svg>{/if}
+      {#if funciones.tactil}
+        <div class="opciones">
+          <button class="mas" aria-haspopup="menu" aria-expanded={menu === i} aria-label={`Opciones del episodio ${n}`} onclick={() => (menu = menu === i ? null : i)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="19" r="1.6" /></svg>
           </button>
-        {/if}
-        {#if !vistos.has(n)}
-          <button
-            class="hasta"
-            onclick={() => marcarHasta(n)}
-            aria-label={`Marcar como vistos los episodios hasta el ${n}`}
-            title="Marcar como vistos este episodio y todos los anteriores">Visto</button>
-        {:else}
-          <button
-            class="quitar"
-            onclick={() => alDesmarcar(n)}
-            aria-label={`Marcar el episodio ${n} como no visto`}
-            title={conCuenta ? 'Marcar como no visto. AniList puede volver a marcarlo.' : 'Marcar como no visto'}>×</button>
-        {/if}
-      </div>
+          <Menu abierto={menu === i} derecha etiqueta={`Episodio ${n}`} alCerrar={() => (menu = null)}>
+            <button
+              role="menuitem"
+              onclick={() => {
+                menu = null;
+                if (vistos.has(n)) alDesmarcar(n);
+                else marcarHasta(n);
+              }}
+            >
+              {vistos.has(n) ? 'Marcar como no visto' : 'Marcar como vistos hasta aquí'}
+            </button>
+          </Menu>
+        </div>
+      {:else}
+        <div class="acciones">
+          {#if alDescargar && (!descarga || conProblema)}
+            <button
+              class="descargar"
+              onclick={() => alDescargar(n)}
+              aria-label={conProblema ? `Reintentar la descarga del episodio ${n}` : `Descargar el episodio ${n}`}
+              title={conProblema ? 'Reintentar la descarga' : 'Descargar'}
+            >
+              {#if conProblema}Reintentar{:else}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v10M8 11l4 4 4-4M6 19h12" /></svg>{/if}
+            </button>
+          {/if}
+          {#if !vistos.has(n)}
+            <button
+              class="hasta"
+              onclick={() => marcarHasta(n)}
+              aria-label={`Marcar como vistos los episodios hasta el ${n}`}
+              title="Marcar como vistos este episodio y todos los anteriores">Visto</button>
+          {:else}
+            <button
+              class="quitar"
+              onclick={() => alDesmarcar(n)}
+              aria-label={`Marcar el episodio ${n} como no visto`}
+              title={conCuenta ? 'Marcar como no visto. AniList puede volver a marcarlo.' : 'Marcar como no visto'}>×</button>
+          {/if}
+        </div>
+      {/if}
     </li>
   {/each}
 </ul>
@@ -356,6 +382,69 @@
   .episodio:hover .acciones,
   .episodio:focus-within .acciones {
     opacity: 1;
+  }
+  /* Móvil: una fila por episodio, con la captura a la izquierda y el menú a la derecha. */
+  :global([data-movil]) .barra-episodios h2 {
+    display: none;
+  }
+  :global([data-movil]) .paginador {
+    flex: 1;
+    margin-bottom: 14px;
+  }
+  :global([data-movil]) .paginador select {
+    flex: 1;
+  }
+  :global([data-tactil]) .paginador button {
+    width: 48px;
+    padding: 0;
+  }
+  :global([data-movil]) .lista-episodios {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin: 0;
+  }
+  :global([data-movil]) .episodio {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px;
+    align-items: center;
+    contain-intrinsic-size: auto 73px;
+  }
+  :global([data-movil]) .fila {
+    grid-template-columns: clamp(116px, 29vw, 130px) minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+  :global([data-movil]) .reproducir {
+    display: none;
+  }
+  :global([data-movil]) .marca {
+    width: 20px;
+    height: 20px;
+    padding: 4px;
+  }
+  :global([data-movil]) .estados {
+    top: 6px;
+    left: 6px;
+  }
+  /* Tablet: sobre la esquina de la captura. */
+  :global([data-tactil]:not([data-movil])) .opciones {
+    position: absolute;
+    top: 0;
+    right: 0;
+    color: #fff;
+    filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.9)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.8));
+  }
+  .mas {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .mas svg {
+    width: 22px;
+    fill: currentColor;
   }
   :global(.capa) h2 {
     margin: 0;

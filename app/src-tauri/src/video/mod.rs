@@ -104,6 +104,25 @@ pub async fn pantalla_video(activa: bool) -> Result<(), String> {
     ordenar("pantalla", json!({ "activa": activa })).await
 }
 
+/// Lo que tapan las barras del sistema arriba y abajo, en píxeles de la página, y si el teclado está abierto.
+#[derive(Serialize, Deserialize)]
+pub struct Bordes {
+    arriba: f64,
+    abajo: f64,
+    teclado: bool,
+}
+
+#[tauri::command]
+pub async fn pantalla_bordes() -> Result<Bordes, String> {
+    pedir("bordes", json!({})).await
+}
+
+/// Iconos oscuros en las barras del sistema, para cuando la interfaz pinta detrás un fondo claro.
+#[tauri::command]
+pub async fn pantalla_iconos(oscuros: bool) -> Result<(), String> {
+    ordenar("iconos", json!({ "oscuros": oscuros })).await
+}
+
 #[derive(Deserialize)]
 struct Captura {
     url: String,

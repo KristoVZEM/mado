@@ -77,6 +77,21 @@
   .rel:hover:not(:disabled) {
     background: none;
   }
+  :global([data-movil]) .relacionadas h2 {
+    display: none;
+  }
+  :global([data-movil]) .tarjetas-rel {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 10px;
+    margin: 0;
+  }
+  :global([data-movil]) .aviso-obras:not(:empty) {
+    margin: 0 0 12px;
+  }
+  :global([data-movil]) .rel {
+    width: 100%;
+  }
   .rel-marco {
     position: relative;
     display: grid;

@@ -73,6 +73,28 @@
   .acciones:has(:global([aria-expanded='true'])) {
     opacity: 1;
   }
+  /* Sin ratón, las acciones se ven siempre. */
+  :global([data-tactil]) .acciones {
+    opacity: 1;
+  }
+  :global([data-movil]) .acciones {
+    top: 0;
+    right: 0;
+  }
+  :global([data-movil]) strong {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  :global([data-movil]) .tarjeta {
+    gap: 4px;
+  }
+  :global([data-movil]) .tarjeta > span:not(.marco) {
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
   .estrella {
     position: absolute;
     right: 8px;
@@ -151,6 +173,11 @@
   /* Deja libre la esquina del «⋯» para que una etiqueta larga no pase por debajo. */
   .con-acciones .pastilla {
     max-width: calc(100% - 48px);
+  }
+  :global([data-movil]) .pastilla {
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 0.6875rem;
   }
   strong {
     overflow: hidden;

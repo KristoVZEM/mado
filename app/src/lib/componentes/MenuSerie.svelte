@@ -221,6 +221,22 @@
     border: 0;
     border-top: 1px solid var(--borde);
   }
+  :global([data-tactil]) .mas {
+    width: 48px;
+    height: 48px;
+  }
+  /* Suelto sobre el póster, sin recuadro: la sombra lo separa de la imagen. */
+  :global([data-movil]) .mas,
+  :global([data-movil]) .mas:hover:not(:disabled) {
+    border: 0;
+    background: none;
+    color: #fff;
+    filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.9)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.8));
+  }
+  :global([data-movil]) .mas svg {
+    width: 20px;
+    transform: rotate(90deg);
+  }
   .ancla :global(.peligro) {
     color: var(--error);
   }

@@ -30,6 +30,7 @@
   } from '../lib/emision.ts';
   import { catalogoDeEmision, comprobarAgenda } from '../lib/comprobarAgenda.ts';
   import { entradasDe } from '../lib/biblioteca.ts';
+  import { elegidoALaVista, pantalla } from '../lib/pantalla.svelte.ts';
   import Esqueleto from '../lib/componentes/Esqueleto.svelte';
   import Vacio from '../lib/componentes/Vacio.svelte';
   import { textoDeError } from '../lib/errores.ts';
@@ -203,7 +204,7 @@
   {/if}
 
   <div class="barra">
-    <div class="filtros dias" role="group" aria-label="Día">
+    <div class="filtros dias deslizable" role="group" aria-label="Día" use:elegidoALaVista={diaSel}>
       {#each dias as d, i (d.desdeS)}
         <button aria-pressed={diaSel === i} onclick={() => (diaSel = i)}>{d.etiqueta}</button>
       {/each}
@@ -213,7 +214,7 @@
     </label>
   </div>
 
-  {#if cargando}<Esqueleto variante="fila" cantidad={6} />{/if}
+  {#if cargando}<Esqueleto variante={pantalla.movil ? 'cuadricula' : 'fila'} cantidad={6} />{/if}
   {#if actualizando}<p class="aviso">Actualizando la agenda…</p>{/if}
   {#if comprobando}<p class="aviso">Comprobando qué series están en animeav1…</p>{/if}
 
@@ -224,7 +225,7 @@
           <button onclick={() => (soloSigues = false)}>Ver toda la agenda</button>
         </Vacio>
       {:else if preparando || actualizando || comprobando}
-        <Esqueleto variante="fila" cantidad={6} />
+        <Esqueleto variante={pantalla.movil ? 'cuadricula' : 'fila'} cantidad={6} />
       {:else}
         <Vacio titulo={vacio.titulo} texto={vacio.texto} />
       {/if}
@@ -246,7 +247,7 @@
                   />
                 {/if}
                 <span class="hora">{horaLocal(e.emiteEn)}</span>
-                {#if e.estado === 1}<span class="sigues">Sigues</span>{/if}
+                {#if e.estado === 1 && !(pantalla.movil && e.aid !== null && sinVer(e, ahoraS, ultimos.get(e.aid)))}<span class="sigues">Sigues</span>{/if}
                 {#if e.aid !== null && sinVer(e, ahoraS, ultimos.get(e.aid))}<span class="sin-ver">Sin ver</span>{/if}
                 <span class="contorno"></span>
               </span>
@@ -338,6 +339,37 @@
     min-height: 40px;
     padding: 6px 24px;
   }
+  :global([data-tactil]) .grande,
+  :global([data-tactil]) .interruptor {
+    min-height: 48px;
+  }
+  :global([data-movil]) .barra {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    margin-bottom: 14px;
+  }
+  /* Crece si la letra del sistema es grande. */
+  :global([data-movil]) .hoy {
+    height: auto;
+    min-height: 220px;
+    margin-bottom: 20px;
+  }
+  :global([data-movil]) .velo-hoy {
+    background: linear-gradient(to top, rgb(10 10 10 / 0.9), rgb(10 10 10 / 0.25));
+  }
+  :global([data-movil]) .contenido-hoy {
+    gap: 6px;
+    padding: 16px;
+  }
+  :global([data-movil]) .contenido-hoy h2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 1.375rem;
+  }
   /* Pósteres grandes de lo que se emite: la imagen manda y el título va debajo. */
   .agenda {
     list-style: none;
@@ -346,6 +378,19 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
     gap: 24px 16px;
+  }
+  :global([data-movil]) .agenda {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 10px;
+  }
+  :global([data-movil]) .texto strong {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    font-size: 0.9375rem;
+  }
+  :global([data-movil]) .sigues,
+  :global([data-movil]) .sin-ver {
+    top: 6px;
   }
   .tarjeta {
     display: grid;

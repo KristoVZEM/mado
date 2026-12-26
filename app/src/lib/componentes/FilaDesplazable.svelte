@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { funciones } from '../sistema.ts';
 
   /**
    * Fila de tarjetas con desplazamiento. Con `titulo`, el título y las flechas van en una cabecera sobre la fila y
    * la pista llega hasta el borde derecho de la ventana (las tarjetas se cortan ahí, señal de que hay más). Sin
-   * `titulo`, las flechas salen sobre las tarjetas al pasar el ratón.
+   * `titulo`, las flechas salen sobre las tarjetas al pasar el ratón. En una pantalla táctil no hay flechas: se desliza.
    */
   let {
     etiqueta,
@@ -41,15 +42,17 @@
   <div class="cabecera-fila">
     <h2>{titulo}</h2>
     {#if verTodo}<button class="enlace ver-todo" onclick={verTodo.alPulsar}>{verTodo.texto} ›</button>{/if}
-    <div class="flechas-cabecera">
-      <button class="flecha-cab" aria-label={`${etiqueta}: anteriores`} disabled={alInicio} onclick={() => mover(-1)}>‹</button>
-      <button class="flecha-cab" aria-label={`${etiqueta}: siguientes`} disabled={alFinal} onclick={() => mover(1)}>›</button>
-    </div>
+    {#if !funciones.tactil}
+      <div class="flechas-cabecera">
+        <button class="flecha-cab" aria-label={`${etiqueta}: anteriores`} disabled={alInicio} onclick={() => mover(-1)}>‹</button>
+        <button class="flecha-cab" aria-label={`${etiqueta}: siguientes`} disabled={alFinal} onclick={() => mover(1)}>›</button>
+      </div>
+    {/if}
   </div>
 {/if}
 
 <div class="envoltura" class:con-cabecera={!!titulo}>
-  {#if !titulo}
+  {#if !titulo && !funciones.tactil}
     <button class="flecha izquierda" aria-label={`${etiqueta}: anteriores`} disabled={alInicio} onclick={() => mover(-1)}>
       ‹
     </button>
@@ -57,7 +60,7 @@
   <ul class="pista" bind:this={pista} onscroll={medir}>
     {@render children()}
   </ul>
-  {#if !titulo}
+  {#if !titulo && !funciones.tactil}
     <button class="flecha derecha" aria-label={`${etiqueta}: siguientes`} disabled={alFinal} onclick={() => mover(1)}>
       ›
     </button>
@@ -137,5 +140,19 @@
   .flecha:disabled {
     opacity: 0;
     pointer-events: none;
+  }
+  /* Al deslizar, las tarjetas entran y salen por los dos bordes de la pantalla. */
+  :global([data-tactil]) .con-cabecera .pista {
+    margin-inline: calc(-1 * var(--margen));
+    padding-inline: var(--margen);
+  }
+  :global([data-movil]) .cabecera-fila {
+    margin-bottom: 10px;
+  }
+  :global([data-movil]) .ver-todo {
+    text-decoration: none;
+  }
+  :global([data-movil]) .cabecera-fila h2 {
+    font-size: 1.25rem;
   }
 </style>

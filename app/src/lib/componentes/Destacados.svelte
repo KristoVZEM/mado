@@ -7,6 +7,10 @@
   import { urlFondoTmdb, urlLogoTmdb } from '../tmdb.ts';
   import { imagenesTmdb } from '../tmdbServicio.ts';
   import Menu from './Menu.svelte';
+  import { portadaGrande } from '../imagenes.ts';
+  import { imagenArriba, pantalla } from '../pantalla.svelte.ts';
+  import { funciones } from '../sistema.ts';
+  import { crearDeslizar } from '../deslizar.ts';
   import { ESTADOS, nombreEstado } from '../biblioteca.ts';
   import { alternarFavorito, esFavorito, estadoSerie, fijarEstado } from '../datos.ts';
   import { textoDeError } from '../errores.ts';
@@ -64,6 +68,9 @@
   });
 
   const actual = $derived(items[indice] ?? null);
+
+  /** En una pantalla táctil se pasa de serie deslizando. El toque que cierra el gesto no cuenta como pulsación. */
+  const deslizar = crearDeslizar((sentido) => ir(sentido));
   const textoPlano = (t: string) => t.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
   /** La serie activa y sus vecinas se preparan: así el siguiente fondo ya está cuando se pulsa la flecha. */
@@ -102,7 +109,8 @@
   $effect(() => {
     // Leer `indice` aquí reinicia la cuenta cada vez que se cambia de serie, sea a mano o sola.
     void indice;
-    if (reducido || items.length < 2 || encima || foco || menuAbierto) return;
+    // Tras un toque, el navegador da el ratón por dentro hasta que se toca otra cosa: ahí no vale como «cursor encima».
+    if (reducido || items.length < 2 || (encima && !funciones.tactil) || foco || menuAbierto) return;
     const t = setTimeout(() => ir(1), SEGUNDOS_AUTO * 1000);
     return () => clearTimeout(t);
   });
@@ -149,10 +157,12 @@
     else if (e.key === 'ArrowRight') ir(1);
   }
 
-  /** Fondo de una serie: el de TMDB (16:9) si lo hay; si no, el banner de AniList. */
+  /** Fondo de una serie: el de TMDB (16:9) si lo hay; si no, el banner de AniList. En el móvil, que es vertical, el póster: un fondo apaisado perdería más de la mitad. */
   function fondoDe(it: ItemDestacado): { url: string; panoramico: boolean } {
     const f = tmdb[it.destacado.aid]?.fondo;
-    return f ? { url: urlFondoTmdb(f), panoramico: true } : { url: it.destacado.banner, panoramico: false };
+    if (pantalla.movil && it.media?.portada) return { url: portadaGrande(it.media.portada), panoramico: true };
+    if (f) return { url: urlFondoTmdb(f), panoramico: true };
+    return { url: it.destacado.banner, panoramico: false };
   }
 
   function logoDe(it: ItemDestacado): string | null {
@@ -176,7 +186,21 @@
 
 {#if actual}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <section class="destacados zona-oscura" aria-roledescription="carrusel" aria-label="Destacados" onkeydown={tecla} onmouseenter={() => (encima = true)} onmouseleave={() => (encima = false)} onfocusin={() => (foco = true)} onfocusout={() => (foco = false)}>
+  <section
+    class="destacados zona-oscura"
+    use:imagenArriba
+    onpointerdown={funciones.tactil && items.length > 1 && !menuAbierto ? deslizar.baja : undefined}
+    onpointerup={funciones.tactil && !menuAbierto ? deslizar.sube : undefined}
+    onpointercancel={deslizar.cancela}
+    onclickcapture={deslizar.filtra}
+    aria-roledescription="carrusel"
+    aria-label="Destacados"
+    onkeydown={tecla}
+    onmouseenter={() => (encima = true)}
+    onmouseleave={() => (encima = false)}
+    onfocusin={() => (foco = true)}
+    onfocusout={() => (foco = false)}
+  >
     <div class="fondos" aria-hidden="true">
       {#each items as it, i (it.destacado.aid)}
         {#if pintadas[it.destacado.aid]}
@@ -191,8 +215,12 @@
       <div class="velo velo-superior"></div>
     </div>
 
+    {#if funciones.tactil}
+      <button class="tocar" aria-label={`Ver la ficha de ${actual.destacado.titulo}`} onclick={() => alAbrirFicha(actual.destacado)}></button>
+    {/if}
+
     {#if items.length > 1}
-      <!-- Las flechas son los dos laterales de la cabecera: invisibles hasta que el cursor pasa por encima. -->
+      <!-- Las flechas son los dos laterales de la cabecera: invisibles hasta que el cursor pasa por encima. En táctil solo las ve un lector de pantalla. -->
       <button class="flecha izquierda" aria-label="Serie anterior" onclick={() => ir(-1)}><span aria-hidden="true">‹</span></button>
       <button class="flecha derecha" aria-label="Serie siguiente" onclick={() => ir(1)}><span aria-hidden="true">›</span></button>
     {/if}
@@ -215,13 +243,16 @@
         {:else}
           <h2>{it.destacado.titulo}</h2>
         {/if}
-        {#if es && generos.length > 0}
+        {#if pantalla.movil}
+          <!-- La línea ocupa su sitio desde el principio: los botones no saltan cuando llegan los géneros. -->
+          <p class="linea">{es ? generos.slice(0, 3).join(' · ') : ''}&nbsp;</p>
+        {:else if es && generos.length > 0}
           <ul class="chips" aria-label="Géneros">
             {#each generos.slice(0, 4) as g (g)}<li>{g}</li>{/each}
           </ul>
         {/if}
-        {#if lineaDe(m)}<p class="linea">{lineaDe(m)}</p>{/if}
-        {#if es}
+        {#if !pantalla.movil && lineaDe(m)}<p class="linea">{lineaDe(m)}</p>{/if}
+        {#if es && !pantalla.movil}
           {@const texto = sinopsis ?? (m?.sinopsis ? textoPlano(m.sinopsis) : '')}
           {#if texto}<p class="sinopsis">{texto}</p>{/if}
         {/if}
@@ -230,21 +261,23 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
             {it.destacado.numero !== null ? `Continuar Ep. ${it.destacado.numero}` : 'Ver serie'}
           </button>
-          <button
-            class="icono"
-            aria-pressed={b?.favorito ?? false}
-            title={b?.favorito ? 'Quitar de favoritos' : 'Marcar como favorito'}
-            aria-label={b?.favorito ? 'Quitar de favoritos' : 'Marcar como favorito'}
-            onclick={() => alternarFav(it.destacado)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={b?.favorito}>
-              <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" />
-            </svg>
-          </button>
-          <div class="ancla">
+          {#if !pantalla.movil}
             <button
               class="icono"
-              class:activo={(b?.estado ?? 0) !== 0}
+              aria-pressed={b?.favorito ?? false}
+              title={b?.favorito ? 'Quitar de favoritos' : 'Marcar como favorito'}
+              aria-label={b?.favorito ? 'Quitar de favoritos' : 'Marcar como favorito'}
+              onclick={() => alternarFav(it.destacado)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={b?.favorito}>
+                <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" />
+              </svg>
+            </button>
+          {/if}
+          <div class="ancla">
+            <button
+              class={pantalla.movil ? 'grande con-nombre' : 'icono'}
+              class:activo={!pantalla.movil && (b?.estado ?? 0) !== 0}
               aria-haspopup="menu"
               aria-expanded={menuAbierto}
               title={b && b.estado !== 0 ? `En tu biblioteca: ${nombreEstado(b.estado)}` : 'Guardar en tu biblioteca'}
@@ -254,6 +287,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true" class:relleno={(b?.estado ?? 0) !== 0}>
                 <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
               </svg>
+              {#if pantalla.movil}{b && b.estado !== 0 ? nombreEstado(b.estado) : 'Guardar'}{/if}
             </button>
             <Menu abierto={menuAbierto} arriba etiqueta="Estado en tu biblioteca" alCerrar={() => (menuAbierto = false)}>
               {#each [{ valor: 0, nombre: 'Sin estado' }, ...ESTADOS] as e (e.valor)}
@@ -266,13 +300,20 @@
               {/each}
             </Menu>
           </div>
-          <button class="icono" title="Ver la ficha de la serie" aria-label="Ver la ficha de la serie" onclick={() => alAbrirFicha(it.destacado)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 11v5.5M12 7.6h.01" />
-            </svg>
-          </button>
+          {#if !funciones.tactil}
+            <button class="icono" title="Ver la ficha de la serie" aria-label="Ver la ficha de la serie" onclick={() => alAbrirFicha(it.destacado)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5.5M12 7.6h.01" />
+              </svg>
+            </button>
+          {/if}
         </div>
+        {#if pantalla.movil && items.length > 1}
+          <div class="puntos" aria-hidden="true">
+            {#each items as p, i (p.destacado.aid)}<span class:activo={i === indice}></span>{/each}
+          </div>
+        {/if}
         {#if avisoBiblio}<p class="aviso" role="alert">{avisoBiblio}</p>{/if}
       </div>
     {/key}
@@ -509,6 +550,145 @@
   }
   .flecha span {
     text-shadow: 0 1px 6px rgb(0 0 0 / 0.8);
+  }
+  /* Android: toda la imagen abre la Ficha y se desliza para cambiar de serie. */
+  :global([data-tactil]) .destacados {
+    touch-action: pan-y;
+    user-select: none;
+  }
+  /* Teléfono en horizontal: el texto ocupa más que la pantalla y no debe quedar bajo la barra de secciones. */
+  :global([data-tactil]:not([data-movil])) .destacados {
+    padding-top: calc(100px + var(--borde-arriba));
+  }
+  /* Tablet en vertical: con el alto de escritorio, bajo la imagen quedaría un hueco vacío. */
+  @media (orientation: portrait) {
+    :global([data-tactil]:not([data-movil])) .destacados {
+      min-height: max(520px, 62vw);
+    }
+  }
+  .tocar,
+  .tocar:hover:not(:disabled),
+  .tocar:active:not(:disabled) {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  :global([data-tactil]) .contenido {
+    pointer-events: none;
+  }
+  :global([data-tactil]) .botones {
+    pointer-events: auto;
+  }
+  :global([data-tactil]) .icono {
+    width: 48px;
+    min-height: 48px;
+  }
+  :global([data-tactil]) .grande {
+    min-height: 48px;
+  }
+  :global([data-tactil]) .flecha,
+  :global([data-tactil]) .flecha:focus-visible {
+    top: auto;
+    display: grid;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    opacity: 0;
+  }
+  :global([data-movil]) .destacados {
+    min-height: max(400px, 60vh);
+    padding: 0 var(--margen) 12px;
+  }
+  :global([data-movil]) .fondos {
+    bottom: 0;
+  }
+  :global([data-movil]) .fondo {
+    height: 100%;
+    object-position: center 25%;
+  }
+  :global([data-movil]) .velo-lateral {
+    display: none;
+  }
+  :global([data-movil]) .velo-inferior {
+    background: linear-gradient(to top, #0a0a0a 1%, rgb(10 10 10 / 0.8) 35%, transparent);
+  }
+  :global([data-movil]) .contenido {
+    gap: 12px;
+    text-align: center;
+  }
+  :global([data-movil]) .contenido h2 {
+    font-size: clamp(1.625rem, 7.2vw, 2rem);
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  :global([data-movil]) .titulo-logo img {
+    max-width: 80%;
+    max-height: 96px;
+    margin: 0 auto;
+    object-position: center;
+  }
+  :global([data-movil]) .subtitulo-logo {
+    margin: -4px 0 0;
+  }
+  /* Dos botones iguales: continuar y el estado en la biblioteca, con su nombre. */
+  :global([data-movil]) .botones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+  }
+  :global([data-movil]) .grande {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    padding: 0 10px;
+    overflow: hidden;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .con-nombre,
+  .con-nombre:hover:not(:disabled) {
+    border-color: transparent;
+    background: rgb(70 70 70 / 0.75);
+    backdrop-filter: none;
+  }
+  .con-nombre svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+  .con-nombre svg.relleno {
+    fill: currentColor;
+  }
+  .puntos {
+    display: flex;
+    justify-content: center;
+    gap: 9px;
+    padding-top: 2px;
+  }
+  .puntos span {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #fff;
+    opacity: 0.4;
+  }
+  .puntos .activo {
+    opacity: 1;
   }
   @media (prefers-reduced-motion: reduce) {
     .flecha {

@@ -193,6 +193,10 @@ pub fn run() {
             video::mpv_cerrar,
             #[cfg(target_os = "android")]
             video::pantalla_video,
+            #[cfg(target_os = "android")]
+            video::pantalla_bordes,
+            #[cfg(target_os = "android")]
+            video::pantalla_iconos,
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación de Tauri")

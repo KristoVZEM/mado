@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import type { EventoMpv, PropiedadObservada } from '../lib/eventosMpv.ts';
 import { fuentes } from '../lib/fuentes.ts';
 import { backendVacio, SERIE_FALSA } from '../pruebas/datos.ts';
@@ -61,7 +61,7 @@ describe('Reproductor en Android', () => {
 
   it('deja el volumen y la pantalla completa al móvil', async () => {
     const { container, queryByRole } = await abrirEpisodio();
-    expect(container.querySelector('footer')?.textContent).toContain('⏸');
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
     expect(queryByRole('slider', { name: 'Volumen' })).toBeNull();
     expect(queryByRole('button', { name: 'Silenciar' })).toBeNull();
     expect(container.textContent).not.toContain('⛶');
@@ -76,6 +76,51 @@ describe('Reproductor en Android', () => {
     propiedad('flotante', false);
     await asentar();
     expect(container.querySelector('footer')).not.toBeNull();
+  });
+
+  it('tocar la imagen enseña u oculta los controles, y no pausa', async () => {
+    const { container } = await abrirEpisodio();
+    propiedad('pause', false);
+    await asentar();
+    const controles = () => container.querySelector('.controles')!;
+    expect(controles().classList.contains('ocultos')).toBe(false);
+    vi.spyOn(screen.getByTestId('imagen'), 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 900, 400));
+    const tocar = (x: number) => fireEvent.click(screen.getByTestId('imagen'), { clientX: x });
+    await tocar(450);
+    expect(controles().classList.contains('ocultos')).toBe(true);
+    await tocar(450);
+    expect(controles().classList.contains('ocultos')).toBe(false);
+    expect(llamadasA('mpv_propiedad')).toEqual([]);
+    // Dos toques en la derecha: un salto, y los controles se quedan como estaban.
+    await tocar(850);
+    await tocar(850);
+    await asentar();
+    expect(screen.getByRole('status').textContent).toContain('+10 s');
+    expect(controles().classList.contains('ocultos')).toBe(false);
+  });
+
+  it('la velocidad se elige en el panel lateral, y Atrás lo cierra antes que el Reproductor', async () => {
+    await abrirEpisodio();
+    const { irAtras, quedaAtras } = await import('../lib/atras.svelte.ts');
+    await fireEvent.click(screen.getByRole('button', { name: 'Velocidad de reproducción' }));
+    expect(screen.getByRole('menu', { name: 'Velocidad' })).toBeTruthy();
+    expect(quedaAtras()).toBe(true);
+    irAtras();
+    await asentar();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(consola.mensajes()).toEqual([]);
+  });
+
+  it('al terminar, el botón del siguiente episodio sale una sola vez', async () => {
+    await abrirEpisodio();
+    propiedad('duration', 1440);
+    propiedad('time-pos', 1435);
+    await asentar();
+    expect(screen.getAllByRole('button', { name: /^Siguiente episodio/ })).toHaveLength(1);
+    propiedad('eof-reached', true);
+    await asentar();
+    expect(screen.getByText(/^Fin del episodio/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Siguiente episodio/ })).toHaveLength(1);
   });
 
   it('guarda la posición cuando la app deja de verse', async () => {

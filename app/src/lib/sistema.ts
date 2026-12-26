@@ -25,6 +25,8 @@ export interface Funciones {
   archivos: boolean;
   /** Elegir cómo se descodifica el vídeo. */
   hwdec: boolean;
+  /** Se maneja con el dedo: nada depende del ratón, zonas de toque grandes y, en un móvil, su propia distribución. */
+  tactil: boolean;
   /** Volumen propio y botón de pantalla completa. En el móvil el volumen es el del sistema y el vídeo ya la ocupa entera. */
   controlesDeEscritorio: boolean;
   /** Al ver un vídeo se esconden las barras del sistema (`mpv.pantallaDeVideo`). */
@@ -70,7 +72,7 @@ export function funcionesDe(userAgent: string): Funciones {
   const escritorio = !esAndroid(userAgent);
   return {
     descargas: escritorio, avisos: escritorio, ventana: escritorio, actualizar: escritorio, archivos: escritorio, hwdec: escritorio,
-    controlesDeEscritorio: escritorio, pantallaDeVideo: !escritorio,
+    controlesDeEscritorio: escritorio, pantallaDeVideo: !escritorio, tactil: !escritorio,
   };
 }
 

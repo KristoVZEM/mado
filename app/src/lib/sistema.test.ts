@@ -21,15 +21,15 @@ test('en Linux ningún texto nombra a Windows y se explica qué hacer si no hay 
 
 test('Android no se confunde con Linux, aunque su agente también lo diga', () => {
   assert.equal(textosDeSistema(ANDROID).llavero, 'el almacén de claves de Android');
-  const { pantallaDeVideo, ...deEscritorio } = funcionesDe(ANDROID);
-  assert.equal(pantallaDeVideo, true);
+  const { pantallaDeVideo, tactil, ...deEscritorio } = funcionesDe(ANDROID);
+  assert.deepEqual([pantallaDeVideo, tactil], [true, true]);
   assert.ok(Object.values(deEscritorio).every((f) => f === false));
 });
 
 test('Windows y Linux lo tienen todo menos lo propio de un móvil', () => {
   for (const agente of [WEBVIEW2, WEBKITGTK, '']) {
-    const { pantallaDeVideo, ...deEscritorio } = funcionesDe(agente);
-    assert.equal(pantallaDeVideo, false, agente);
+    const { pantallaDeVideo, tactil, ...deEscritorio } = funcionesDe(agente);
+    assert.deepEqual([pantallaDeVideo, tactil], [false, false], agente);
     assert.ok(Object.values(deEscritorio).every((f) => f === true), agente);
   }
 });

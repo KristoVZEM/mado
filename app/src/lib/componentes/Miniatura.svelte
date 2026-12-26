@@ -72,6 +72,17 @@
     transition: opacity 150ms;
     pointer-events: none;
   }
+  /* Sin ratón, el círculo se ve siempre, más pequeño. */
+  :global([data-tactil]) .reproducir {
+    padding: 9px;
+    border: 1.5px solid #fff;
+    background: rgb(0 0 0 / 0.45);
+    opacity: 1;
+  }
+  :global([data-tactil]) .reproducir svg {
+    width: 17px;
+    height: 17px;
+  }
   .reproducir svg {
     width: 24px;
     height: 24px;

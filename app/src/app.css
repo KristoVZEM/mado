@@ -18,6 +18,11 @@
   --espacio: 16px;
   --ancho-poster: 188px;
   --ancho-captura: 360px;
+  /* Lo que tapan las barras del sistema por arriba y por abajo. Solo en Android dejan de ser 0. */
+  --borde-arriba: 0px;
+  --borde-abajo: 0px;
+  /* Fondo de la píldora cuando va abajo, sobre el contenido. */
+  --pildora: rgb(34 34 34 / 0.94);
 }
 
 /*
@@ -79,6 +84,7 @@
   --cabecera-fondo: rgb(250 250 250 / 0.82);
   --cabecera-fondo-desplazada: rgb(250 250 250 / 0.92);
   --velo-cabecera: none;
+  --pildora: rgb(255 255 255 / 0.95);
 }
 
 /* El fondo del documento es transparente: solo la pantalla del Reproductor deja ver el vídeo de mpv. */
@@ -152,7 +158,8 @@ button {
   transition: background 150ms;
 }
 
-button:hover:not(:disabled) {
+/* En táctil no: tras un toque, el botón se quedaría resaltado hasta tocar otra cosa. */
+:where(:root:not([data-tactil])) button:hover:not(:disabled) {
   background: var(--relleno-hover);
 }
 
@@ -346,4 +353,89 @@ option {
   .tarjeta-aviso {
     animation: none;
   }
+}
+
+/*
+ * Android. `data-tactil` y `data-movil` los pone pantalla.svelte.ts y no existen en Windows ni en Linux: la ventana de
+ * escritorio también puede ser estrecha, así que nada de esto cuelga del ancho. Con `:where` la especificidad no sube y
+ * los estilos de cada componente siguen mandando.
+ */
+:root[data-tactil] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(:root[data-tactil]) button,
+:where(:root[data-tactil]) select,
+:where(:root[data-tactil]) input:not([type='checkbox']) {
+  min-height: 48px;
+}
+
+:where(:root[data-tactil]) input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  flex: none;
+}
+
+/* Un enlace mide lo que su texto: la zona de toque crece sin mover lo que tiene alrededor. */
+:root[data-tactil] .enlace {
+  min-height: 48px;
+  margin-block: -14px;
+}
+
+:where(:root[data-tactil]) .pantalla {
+  padding-top: calc(92px + var(--borde-arriba));
+  padding-bottom: calc(32px + var(--borde-abajo));
+}
+
+:root[data-movil],
+:root[data-movil] body {
+  font-size: 16px;
+}
+
+:root[data-movil] {
+  --margen: clamp(16px, 4.5vw, 20px);
+  --espacio: 10px;
+  /* `!important`: el ajuste de tamaño escribe el ancho de escritorio en el propio elemento. */
+  --ancho-poster: calc((100vw - var(--margen)) / var(--posters-por-fila, 3.15) - 10px) !important;
+  --ancho-captura: 56vw;
+}
+
+/* Abajo, sitio para la píldora: el último elemento nunca queda tapado. */
+:where(:root[data-movil]) .pantalla {
+  padding: calc(16px + var(--borde-arriba)) var(--margen) calc(104px + var(--borde-abajo));
+}
+
+:where(:root[data-movil]) .pantalla h1 {
+  margin-bottom: 16px;
+  font-size: 1.75rem;
+}
+
+:where(:root[data-movil]) .pantalla h2 {
+  font-size: 1.25rem;
+}
+
+:where(:root[data-movil]) .cuadricula {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 10px;
+}
+
+/* Botones en una sola línea que se desliza, hasta los bordes de la pantalla. */
+:root[data-movil] .deslizable {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  margin-inline: calc(-1 * var(--margen));
+  padding-inline: var(--margen);
+  scrollbar-width: none;
+}
+
+:root[data-movil] .deslizable::-webkit-scrollbar {
+  display: none;
+}
+
+:root[data-movil] .deslizable > * {
+  flex: none;
+  white-space: nowrap;
 }

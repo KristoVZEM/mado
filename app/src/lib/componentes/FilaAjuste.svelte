@@ -43,4 +43,17 @@
     align-items: center;
     gap: 8px;
   }
+  /* Un control ancho (una lista larga, un campo con botón) baja a su propia línea en vez de aplastar el texto. */
+  :global([data-movil]) .fila {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  :global([data-movil]) .texto {
+    flex: 1 1 180px;
+  }
+  :global([data-movil]) .control {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
 </style>

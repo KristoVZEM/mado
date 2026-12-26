@@ -3,6 +3,8 @@
   import { onMount } from 'svelte';
   import { asegurarAjustes } from '../lib/ajustes.svelte.ts';
   import { CATEGORIAS, categoriaPorDefecto, textoDeVersion, type CategoriaAjuste } from '../lib/ajustesCategorias.ts';
+  import { irAtras } from '../lib/atras.svelte.ts';
+  import { elegidoALaVista, pantalla } from '../lib/pantalla.svelte.ts';
   import { funciones } from '../lib/sistema.ts';
   import SeccionAnilist from './SeccionAnilist.svelte';
   import SeccionApariencia from './SeccionApariencia.svelte';
@@ -27,9 +29,14 @@
 </script>
 
 <main class="pantalla">
-  <h1>Ajustes</h1>
+  <div class="titulo">
+    {#if pantalla.movil}
+      <button class="volver" aria-label="Volver" onclick={irAtras}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg></button>
+    {/if}
+    <h1>Ajustes</h1>
+  </div>
   <div class="disposicion">
-    <nav class="lateral" aria-label="Categorías de ajustes">
+    <nav class="lateral deslizable" aria-label="Categorías de ajustes" use:elegidoALaVista={categoria}>
       {#each CATEGORIAS as c (c.id)}
         <button
           class="categoria"
@@ -40,7 +47,7 @@
           {c.nombre}
         </button>
       {/each}
-      {#if version}<p class="version">Mado {version}</p>{/if}
+      {#if version && !pantalla.movil}<p class="version">Mado {version}</p>{/if}
     </nav>
 
     <div class="panel">
@@ -60,6 +67,7 @@
         <SeccionAnilist />
         <SeccionTmdb />
       {/if}
+      {#if version && pantalla.movil}<p class="version">Mado {version}</p>{/if}
     </div>
   </div>
 </main>
@@ -70,6 +78,48 @@
     grid-template-columns: 220px minmax(0, 1fr);
     gap: 32px;
     max-width: 960px;
+  }
+  :global([data-movil]) .titulo {
+    display: flex;
+    align-items: center;
+    margin: -8px 0 8px -14px;
+  }
+  :global([data-movil]) .titulo h1 {
+    margin: 0;
+  }
+  .volver {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .volver svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  :global([data-movil]) .disposicion {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  :global([data-movil]) .categoria {
+    border-color: var(--borde-control);
+    background: var(--relleno);
+    color: var(--texto);
+  }
+  :global([data-movil]) .categoria.activa {
+    border-color: var(--boton-claro);
+    background: var(--boton-claro);
+    color: var(--boton-claro-texto);
+  }
+  :global([data-movil]) .version {
+    padding: 0;
   }
   .lateral {
     display: grid;
@@ -95,6 +145,9 @@
   .categoria.activa:hover:not(:disabled) {
     background: var(--boton-claro-hover);
     color: var(--boton-claro-texto);
+  }
+  :global([data-tactil]) .categoria {
+    min-height: 48px;
   }
   .version {
     margin: 20px 0 0;

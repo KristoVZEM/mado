@@ -126,6 +126,24 @@
   .texto {
     display: grid;
     gap: 2px;
+    min-width: 0;
+  }
+  /* Móvil: las mismas filas que la lista de episodios de la Ficha. */
+  :global([data-movil]) .lista {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  :global([data-movil]) .fila {
+    grid-template-columns: clamp(116px, 29vw, 130px) minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+  :global([data-movil]) .fila :global(.reproducir) {
+    display: none;
+  }
+  :global([data-movil]) .dia {
+    margin-bottom: 12px;
+    font-size: 1.25rem;
   }
   .texto strong {
     overflow: hidden;
