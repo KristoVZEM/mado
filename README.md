@@ -8,17 +8,18 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-blue.svg" alt="Licencia: MIT"></a>
     <img src="https://img.shields.io/badge/plataforma-Windows%20%C2%B7%20Linux%20(beta)%20%C2%B7%20Android%20(beta)-0078d4" alt="Plataformas: Windows, Linux (beta) y Android (beta)">
   </p>
-  <p><a href="#funciones">Funciones</a> · <a href="#diseño-de-seguridad">Seguridad</a> · <a href="#arquitectura">Arquitectura</a> · <a href="#compilar-y-probar">Compilar</a></p>
+  <p><a href="#instalar">Instalar</a> · <a href="#funciones">Funciones</a> · <a href="#diseño-de-seguridad">Seguridad</a> · <a href="#arquitectura">Arquitectura</a> · <a href="#compilar-y-probar">Compilar</a></p>
 </div>
 
-<sub>🇬🇧 Anime library client for Windows, Linux (beta) and Android (beta): local history, AniList sync and built-in playback. Built with Tauri 2, Svelte 5 and Rust. Docs are in Spanish.</sub>
+<sub>🇬🇧 Anime library client for Windows, Linux (beta) and Android (beta): local history, AniList sync, built-in playback and offline downloads on desktop. Built with Tauri 2, Svelte 5, Rust and Kotlin. Docs are in Spanish.</sub>
 
 Cliente para Windows, Linux y Android que reúne tu biblioteca de anime, el historial de episodios y tu lista de
 [AniList](https://anilist.co), con reproductor propio.
 
 Busca series, lleva el progreso de cada episodio en una base de datos local, sincroniza la lista con AniList en
 ambos sentidos y reproduce el vídeo con [libmpv](https://mpv.io) en el escritorio y con
-[Media3](https://developer.android.com/media/media3) en Android.
+[Media3](https://developer.android.com/media/media3) en Android. En Windows y Linux también descarga episodios para verlos sin
+conexión.
 
 ![Inicio de Mado, con la serie destacada y la fila de series que sigues](docs/capturas/inicio.webp)
 
@@ -28,12 +29,22 @@ ambos sentidos y reproduce el vídeo con [libmpv](https://mpv.io) en el escritor
     <td><img src="docs/capturas/ficha.webp" alt="Ficha de una serie con sinopsis, géneros y episodios"></td>
   </tr>
   <tr>
+    <td><img src="docs/capturas/biblioteca.webp" alt="Biblioteca con pestañas por estado, búsqueda, filtros y orden"></td>
+    <td><img src="docs/capturas/descargas.webp" alt="Episodios descargados, agrupados por serie, con el espacio ocupado y el libre"></td>
+  </tr>
+  <tr>
     <td><img src="docs/capturas/emision.webp" alt="Agenda semanal de emisión"></td>
     <td><img src="docs/capturas/ajustes-claro.webp" alt="Ajustes de apariencia con el tema claro"></td>
   </tr>
+</table>
+
+En Android la interfaz se adapta al móvil y a la tablet:
+
+<table>
   <tr>
-    <td><img src="docs/capturas/biblioteca.webp" alt="Biblioteca con pestañas por estado, búsqueda, filtros y orden"></td>
-    <td><img src="docs/capturas/biblioteca-menu.webp" alt="Menú de una serie en la Biblioteca: continuar, cambiar de estado y favoritos"></td>
+    <td><img src="docs/capturas/android-inicio.webp" alt="Inicio de Mado en un móvil Android, con la serie destacada y Continuar viendo"></td>
+    <td><img src="docs/capturas/android-ficha.webp" alt="Ficha de una serie en Android, con el botón para continuar y la lista de episodios"></td>
+    <td><img src="docs/capturas/android-biblioteca.webp" alt="Biblioteca en Android, con pestañas por estado, búsqueda y filtros"></td>
   </tr>
 </table>
 
@@ -43,7 +54,7 @@ ambos sentidos y reproduce el vídeo con [libmpv](https://mpv.io) en el escritor
 
 Mado nació para seguir en el PC lo que ya se veía con [Ukiku](https://github.com/jordyamc/UKIKU), una app Android:
 el mismo historial, las mismas series seguidas y los mismos favoritos, importados desde su copia de seguridad. Con el
-tiempo se volvió un cliente completo. No es un fork de Ukiku: está escrito desde cero en TypeScript, Rust y Svelte
+tiempo se volvió un cliente completo. No es un fork de Ukiku: está escrito desde cero en TypeScript, Rust, Svelte y Kotlin
 (detalle en [NOTICE.md](NOTICE.md)).
 
 Está en desarrollo (versión 0.x). Se prueba en Windows 11. Las versiones de Linux y Android son **betas**: qué se ha probado y qué no
@@ -70,6 +81,7 @@ está en [Instalar en Linux](#linux-beta) y [Instalar en Android](#android-beta)
 - Reproductor con controles flotantes (atajos más abajo). En Android se maneja con toques y tiene ventana flotante.
 - Selector de audio SUB/DUB y de servidor. Si un vídeo falla, la app prueba el
   siguiente servidor desde el mismo segundo.
+- Botón «Saltar intro» con los tiempos de [AniSkip](https://github.com/aniskip/aniskip-api). Es opcional y viene apagado.
 - Al volver a una ficha o a una sección (Alt+←, botón atrás del ratón o
   «Volver») la página queda donde la dejaste.
 
@@ -89,6 +101,13 @@ está en [Instalar en Linux](#linux-beta) y [Instalar en Android](#android-beta)
 
 </details>
 
+**Descargas (Windows y Linux)**
+
+- Descarga un episodio, los que faltan o los que van desde uno concreto, en SUB o DUB. Bajan de uno en uno y se pausan mientras
+  ves algo en streaming.
+- Se guardan como vídeos normales (`Serie - 03.mp4`) en la carpeta que elijas, y Mado los reproduce sin conexión.
+- La pestaña Descargas muestra la cola y lo ya descargado, con el espacio que ocupa. Nada se borra solo.
+
 **Datos locales**
 
 - Progreso, historial, biblioteca con estados (viendo, considerando,
@@ -96,7 +115,8 @@ está en [Instalar en Linux](#linux-beta) y [Instalar en Android](#android-beta)
 - Importación de la copia de seguridad de Ukiku (historial, series seguidas y
   favoritos), mezclando con lo existente o reemplazándolo.
 - Copia de seguridad propia: exportar, restaurar y copia automática.
-- Sin conexión con la fuente, la biblioteca, el historial y las fichas ya guardadas siguen funcionando.
+- Sin conexión con la fuente, la biblioteca, el historial, las fichas ya guardadas y los episodios descargados siguen
+  funcionando. Si parece un bloqueo de tu proveedor de internet, Mado lo dice.
 
 **AniList y TMDB**
 
