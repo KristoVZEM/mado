@@ -1,4 +1,6 @@
 #[cfg(target_os = "android")]
+mod actualizacion;
+#[cfg(target_os = "android")]
 mod archivos;
 #[cfg(desktop)]
 mod bandeja;
@@ -36,7 +38,12 @@ pub fn run() {
     #[cfg(desktop)]
     let app = escritorio::complementos(app);
     #[cfg(target_os = "android")]
-    let app = app.plugin(archivos::complemento()).plugin(credenciales::complemento()).plugin(video::complemento());
+    let app = app
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(actualizacion::complemento())
+        .plugin(archivos::complemento())
+        .plugin(credenciales::complemento())
+        .plugin(video::complemento());
     app
         // Registro a archivo: la app instalada no tiene consola, así que sin esto el detalle de cualquier
         // fallo se pierde. Va a la carpeta de registros de la app, con un archivo anterior de reserva.
@@ -199,6 +206,12 @@ pub fn run() {
             video::pantalla_bordes,
             #[cfg(target_os = "android")]
             video::pantalla_iconos,
+            #[cfg(target_os = "android")]
+            actualizacion::actualizacion_buscar,
+            #[cfg(target_os = "android")]
+            actualizacion::actualizacion_descargar,
+            #[cfg(target_os = "android")]
+            actualizacion::actualizacion_instalar,
             #[cfg(target_os = "android")]
             archivos::archivos_elegir_copia,
             #[cfg(target_os = "android")]

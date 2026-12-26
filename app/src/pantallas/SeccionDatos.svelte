@@ -251,21 +251,19 @@
   </select>
 </FilaAjuste>
 
-{#if funciones.actualizar}
-  <FilaAjuste
-    id="buscar-actualizacion"
-    titulo="Actualizaciones"
-    ayuda={`${versionInstalada ? `Versión instalada: ${versionInstalada}. ` : ''}${actualizacion.mensaje}`.trim() || 'Comprueba si hay una versión nueva de Mado.'}
-  >
-    <button id="buscar-actualizacion" onclick={() => buscarActualizacion(true)} disabled={actualizacion.estado === 'comprobando' || actualizacion.estado === 'descargando'}>
-      {actualizacion.estado === 'comprobando' ? 'Buscando…' : 'Buscar ahora'}
-    </button>
-  </FilaAjuste>
+<FilaAjuste
+  id="buscar-actualizacion"
+  titulo="Actualizaciones"
+  ayuda={`${versionInstalada ? `Versión instalada: ${versionInstalada}. ` : ''}${actualizacion.mensaje}`.trim() || 'Comprueba si hay una versión nueva de Mado.'}
+>
+  <button id="buscar-actualizacion" onclick={() => buscarActualizacion(true)} disabled={actualizacion.estado === 'comprobando' || actualizacion.estado === 'descargando'}>
+    {actualizacion.estado === 'comprobando' ? 'Buscando…' : 'Buscar ahora'}
+  </button>
+</FilaAjuste>
 
-  <FilaAjuste id="actualizar-al-abrir" titulo="Comprobar al abrir" ayuda="Al abrir Mado mira, como mucho una vez al día, si hay una versión nueva. Nunca se instala sola ni durante un episodio.">
-    <input id="actualizar-al-abrir" type="checkbox" checked={ajustes.actualizarAlAbrir} onchange={(e) => cambiarActualizarAlAbrir(e.currentTarget.checked)} />
-  </FilaAjuste>
-{/if}
+<FilaAjuste id="actualizar-al-abrir" titulo="Comprobar al abrir" ayuda="Al abrir Mado mira, como mucho una vez al día, si hay una versión nueva. Nunca se instala sola ni durante un episodio.">
+  <input id="actualizar-al-abrir" type="checkbox" checked={ajustes.actualizarAlAbrir} onchange={(e) => cambiarActualizarAlAbrir(e.currentTarget.checked)} />
+</FilaAjuste>
 
 <FilaAjuste
   id="registros"

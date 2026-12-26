@@ -31,6 +31,7 @@ Mado usa, entre otros, estos proyectos, cada uno con su licencia:
 | [Svelte](https://svelte.dev) y [Vite](https://vite.dev) | Interfaz | MIT |
 | [SQLite](https://sqlite.org) (vía `rusqlite`) | Datos locales | Dominio público (SQLite) y MIT (`rusqlite`) |
 | [mpv](https://mpv.io) (libmpv) | Reproducción | LGPL-2.1 o posterior (compilación con `-Dgpl=false`), con FFmpeg enlazado bajo LGPL 3 |
+| [AndroidX y Media3](https://developer.android.com/jetpack/androidx) | Reproducción y ventanas en Android | Apache-2.0 |
 | [Zen Kaku Gothic New](https://fonts.google.com/specimen/Zen+Kaku+Gothic+New) (vía `@fontsource`) | Tipografía | SIL OFL 1.1 |
 | [AniList](https://anilist.co) | Datos de series y sincronización de la lista | API con sus propios términos de uso |
 | [TMDB](https://www.themoviedb.org) | Imágenes de fondo y logos | API con sus propios términos de uso |
@@ -96,6 +97,11 @@ cp mi-libmpv.so.2 squashfs-root/usr/lib/Mado/lib/libmpv.so.2
 El AppImage incluye además, sin cambios, las bibliotecas de Ubuntu 24.04 que necesita la ventana: WebKitGTK, GTK 3, GLib y GStreamer (LGPL),
 entre otras. La licencia de cada una está dentro, en `usr/share/doc/<paquete>/copyright`, y su código fuente, en
 <https://packages.ubuntu.com/source/noble/>.
+
+### Android
+
+El APK no lleva libmpv ni FFmpeg: el vídeo lo reproduce Media3 con los decodificadores del dispositivo. AndroidX, Media3, Material Components y
+las bibliotecas de Kotlin van sin cambios, con licencia Apache-2.0. El texto de la licencia va dentro del APK, en `assets/licencias`.
 
 ### Desde el código fuente
 

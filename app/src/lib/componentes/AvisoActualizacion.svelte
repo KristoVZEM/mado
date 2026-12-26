@@ -2,6 +2,7 @@
   import { avisoDeVersion } from '../actualizacion.ts';
   import { actualizacion, aplazarActualizacion, instalarActualizacion } from '../actualizacion.svelte.ts';
   import { agruparListas, bloquesDeNotas } from '../notasActualizacion.ts';
+  import { funciones } from '../sistema.ts';
 
   // Las novedades van plegadas: el aviso es discreto y quien quiera las abre con «Novedades».
   let verNotas = $state(false);
@@ -50,17 +51,20 @@
       <progress class="ancho" value={actualizacion.porcentaje} max="100" aria-hidden="true"></progress>
     {/if}
   </div>
-{:else if actualizacion.estado === 'descargada'}
+{:else if actualizacion.estado === 'descargada' && !actualizacion.descartado}
   <div class="tarjeta-aviso" role="status">
     <div class="cuerpo">
       <strong>Actualización descargada</strong>
-      <span class="detalle">Lista para instalar.</span>
+      <span class="detalle">
+        {funciones.instalaElSistema ? 'Android te pedirá permiso y cerrará Mado. Después, vuelve a abrirlo.' : 'Lista para instalar.'}
+      </span>
     </div>
     <div class="acciones">
-      <button class="principal" onclick={() => instalarActualizacion()}>Instalar y reiniciar</button>
+      {#if funciones.instalaElSistema}<button onclick={aplazarActualizacion}>Más tarde</button>{/if}
+      <button class="principal" onclick={() => instalarActualizacion()}>{funciones.instalaElSistema ? 'Instalar' : 'Instalar y reiniciar'}</button>
     </div>
   </div>
-{:else if actualizacion.estado === 'fallo'}
+{:else if actualizacion.estado === 'fallo' && !actualizacion.descartado}
   <div class="tarjeta-aviso" role="alert">
     <div class="cuerpo">
       <strong>No se pudo actualizar</strong>

@@ -19,8 +19,8 @@ export interface Funciones {
   avisos: boolean;
   /** Ventana propia: bandeja, cierre con la X e inicio con la sesión. */
   ventana: boolean;
-  /** Buscar e instalar versiones nuevas desde la app. */
-  actualizar: boolean;
+  /** Las versiones nuevas las instala el sistema: pregunta antes, cierra Mado al terminar y no lo vuelve a abrir. */
+  instalaElSistema: boolean;
   /** Elegir y abrir carpetas. En Android no hay rutas: se eligen archivos sueltos y los de la app no se ven desde fuera. */
   carpetas: boolean;
   /** Elegir cómo se descodifica el vídeo. */
@@ -71,8 +71,8 @@ export function textosDeSistema(userAgent: string): TextosDeSistema {
 export function funcionesDe(userAgent: string): Funciones {
   const escritorio = !esAndroid(userAgent);
   return {
-    descargas: escritorio, avisos: escritorio, ventana: escritorio, actualizar: escritorio, carpetas: escritorio, hwdec: escritorio,
-    controlesDeEscritorio: escritorio, pantallaDeVideo: !escritorio, tactil: !escritorio,
+    descargas: escritorio, avisos: escritorio, ventana: escritorio, carpetas: escritorio, hwdec: escritorio,
+    controlesDeEscritorio: escritorio, instalaElSistema: !escritorio, pantallaDeVideo: !escritorio, tactil: !escritorio,
   };
 }
 

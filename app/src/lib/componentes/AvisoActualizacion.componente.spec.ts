@@ -126,6 +126,15 @@ describe('AvisoActualizacion', () => {
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
   });
 
+  it('tras un fallo, «Cerrar» quita la tarjeta', async () => {
+    hayVersion(versionNueva([], new Error('no')));
+    await buscarActualizacion(false);
+    await instalarActualizacion(() => false);
+    render(AvisoActualizacion);
+    await fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('un fallo de red al comprobar a mano se explica; al abrir no molesta', async () => {
     vi.mocked(check).mockRejectedValueOnce(new Error('error sending request for url (https://x/latest.json)'));
     await buscarActualizacion(true);

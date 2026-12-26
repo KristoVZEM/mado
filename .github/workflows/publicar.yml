@@ -1,9 +1,9 @@
-# Publica una release de Mado: compila el instalador NSIS y el AppImage, los firma y los deja en una release en BORRADOR.
-# Si falla uno de los dos sistemas no se publica nada: la release sale completa o no sale.
+# Publica una release de Mado: compila el instalador NSIS, el AppImage y el APK, los firma y los deja en una release en BORRADOR.
+# Si falla uno de los tres sistemas no se publica nada: la release sale completa o no sale.
 #
 # Se dispara al subir una etiqueta `vX.Y.Z` (también `vX.Y.Z-prueba`, que sale como prerelease). La etiqueta debe estar
 # sobre `main`. El job usa el Environment `release`, que exige la aprobación de su revisor antes de arrancar y es el
-# único sitio donde viven la clave de firma y su contraseña. Nada llega a nadie hasta que el revisor pulsa «Publicar».
+# único sitio donde viven las claves de firma y sus contraseñas. Nada llega a nadie hasta que el revisor pulsa «Publicar».
 name: Publicar release
 
 on:
@@ -18,14 +18,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Aparte y sin el Environment: así la clave de firma no llega al trabajo que descarga herramientas de empaquetado.
+  # Aparte y sin el Environment: así las claves de firma no llegan a los trabajos que descargan herramientas de empaquetado.
   appimage:
     name: Linux
     uses: ./.github/workflows/appimage.yml
 
+  apk:
+    name: Android
+    uses: ./.github/workflows/apk.yml
+
   publicar:
     name: Compilar, firmar y dejar el borrador
-    needs: appimage
+    needs: [appimage, apk]
     runs-on: windows-latest
     environment: release
     permissions:
@@ -112,7 +116,34 @@ jobs:
           name: appimage
           path: appimage
 
-      - name: Firmar el AppImage
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+          path: apk
+
+      - name: Firmar el APK con la clave de Android
+        # Android solo actualiza la app si el APK nuevo lleva la misma clave que el instalado. La huella esperada está en el
+        # repositorio: firmar con otra clave dejaría a todos sin poder actualizar.
+        env:
+          ANDROID_CLAVE: ${{ secrets.ANDROID_CLAVE }}
+          ANDROID_CLAVE_CONTRASENA: ${{ secrets.ANDROID_CLAVE_CONTRASENA }}
+        run: |
+          herramientas=$(ls -d "$(cygpath -u "$ANDROID_HOME")"/build-tools/*/ | sort -V | tail -1)
+          apksigner() { java -jar "$(cygpath -w "${herramientas}lib/apksigner.jar")" "$@"; }
+          apk=$(ls apk/*.apk)
+          clave=$(mktemp)
+          trap 'rm -f "$clave"' EXIT
+          printf '%s' "$ANDROID_CLAVE" | base64 -d > "$clave"
+          apksigner sign --ks "$(cygpath -w "$clave")" --ks-type PKCS12 --ks-key-alias mado \
+            --ks-pass env:ANDROID_CLAVE_CONTRASENA --v4-signing-enabled false "$apk"
+          huella=$(apksigner verify --print-certs "$apk" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u | tr -d '\r')
+          esperada=$(tr -d '\r\n' < deps/huella-android.txt)
+          if [ "$huella" != "$esperada" ]; then
+            echo "::error::El APK lleva la clave ${huella:-(ninguna)}, no la de deps/huella-android.txt."
+            exit 1
+          fi
+
+      - name: Firmar el AppImage y el APK para el actualizador
         working-directory: app
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -120,21 +151,26 @@ jobs:
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           npx tauri signer sign --app-version "$version" ../appimage/Mado_*.AppImage
+          npx tauri signer sign --app-version "$version" ../apk/Mado_*.apk
 
-      - name: Subir el AppImage y añadirlo a latest.json
+      - name: Subir el AppImage y el APK y añadirlos a latest.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ETIQUETA: ${{ github.ref_name }}
         run: |
-          archivo=$(ls appimage/*.AppImage)
-          gh release upload "$ETIQUETA" "$archivo" "$archivo.sig"
-          # La dirección de la API, como la que pone tauri-action para Windows: no cambia al publicar el borrador.
-          export NOMBRE=$(basename "$archivo")
-          url=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
-            --jq '.[] | select(.tag_name == env.ETIQUETA) | .assets[] | select(.name == env.NOMBRE) | .url')
-          gh release download "$ETIQUETA" --pattern latest.json --dir appimage
-          node scripts/latest-linux.ts appimage/latest.json "$ETIQUETA" "$archivo.sig" "$url"
-          gh release upload "$ETIQUETA" appimage/latest.json --clobber
+          gh release download "$ETIQUETA" --pattern latest.json
+          anadir() {
+            gh release upload "$ETIQUETA" "$2" "$2.sig"
+            # La dirección de la API, como la que pone tauri-action para Windows: no cambia al publicar el borrador.
+            NOMBRE=$(basename "$2")
+            export NOMBRE
+            url=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
+              --jq '.[] | select(.tag_name == env.ETIQUETA) | .assets[] | select(.name == env.NOMBRE) | .url')
+            node scripts/latest-anadir.ts latest.json "$ETIQUETA" "$1" "$2.sig" "$url"
+          }
+          anadir linux-x86_64 appimage/*.AppImage
+          anadir android-aarch64 apk/*.apk
+          gh release upload "$ETIQUETA" latest.json --clobber
 
       - name: Atestación de procedencia de los instaladores
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -142,6 +178,7 @@ jobs:
           subject-path: |
             app/src-tauri/target/release/bundle/nsis/*-setup.exe
             appimage/*.AppImage
+            apk/*.apk
 
       - name: Comprobar que la subida llegó intacta
         # GitHub calcula la suma SHA-256 de cada archivo que recibe y la enseña en la página de la release, así que no se
@@ -155,7 +192,7 @@ jobs:
             --jq '.[] | select(.tag_name == env.ETIQUETA) | .assets[] | "\(.name) \(.digest)"')
           fallos=0
           nsis=app/src-tauri/target/release/bundle/nsis
-          for ruta in "$nsis"/*-setup.exe "$nsis"/*-setup.exe.sig appimage/*.AppImage appimage/*.AppImage.sig appimage/latest.json; do
+          for ruta in "$nsis"/*-setup.exe "$nsis"/*-setup.exe.sig appimage/*.AppImage appimage/*.AppImage.sig apk/*.apk apk/*.apk.sig latest.json; do
             f=$(basename "$ruta")
             local_="sha256:$(sha256sum "$ruta" | cut -d' ' -f1)"
             remota=$(printf '%s\n' "$remotas" | awk -v n="$f" '$1 == n { print $2 }')

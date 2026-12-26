@@ -1,0 +1,72 @@
+# Compila el APK de Mado para Android y lo deja como artefacto, sin firmar.
+#
+# Lo llama `publicar.yml`, que es quien firma. Aquí no hay secretos a propósito: Gradle y el NDK ejecutan código que no está
+# fijado por hash. En un PR que toque el empaquetado sirve para probarlo antes de publicar.
+name: APK
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/apk.yml
+      - app/src-tauri/tauri*.conf.json
+      - app/src-tauri/gen/android/**
+      - scripts/comprobar-apk.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    name: Compilar el APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            app/src-tauri/gen/android/**/*.gradle.kts
+            app/src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: app/src-tauri
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+        env:
+          NDK: 28.2.13676358
+      - run: npm ci --prefix app
+      - name: Compilar el APK
+        working-directory: app
+        run: npx tauri android build --apk --ci --split-per-abi --target aarch64
+      - name: Comprobar lo que lleva dentro
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          mkdir apk
+          cp app/src-tauri/gen/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk "apk/Mado_${version}_android-arm64.apk"
+          bash scripts/comprobar-apk.sh "apk/Mado_${version}_android-arm64.apk" "$version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk
+          path: apk/*.apk
+          if-no-files-found: error
+          retention-days: 7
