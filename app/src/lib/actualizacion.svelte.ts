@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { check, type Update } from '@tauri-apps/plugin-updater';
+import { buscarVersion, type VersionNueva } from './actualizador.ts';
 import { AL_DIA, claseDeError, debeComprobar, mensajeDeError, porcentaje } from './actualizacion.ts';
 import { ajustes, asegurarAjustes } from './ajustes.svelte.ts';
 import { numeroDeAjuste } from './ajustes.ts';
@@ -8,13 +8,15 @@ import { guardarAjuste, leerAjuste } from './datos.ts';
 import { cerrarReproductor } from './reproductor.svelte.ts';
 import { nav } from './navegacion.svelte.ts';
 import { notasSeguras } from './notasActualizacion.ts';
+import { funciones } from './sistema.ts';
 
 /**
  * - `inactivo`: nada que ofrecer.
  * - `comprobando`: preguntando si hay versión nueva.
  * - `disponible`: hay una versión nueva y se espera a que el usuario pulse «Actualizar».
  * - `descargando`: bajando el instalador; `porcentaje` lleva el avance si se conoce el tamaño.
- * - `descargada`: el instalador está bajado pero había un episodio en marcha: se instala al volver a una pantalla normal.
+ * - `descargada`: el instalador está bajado pero había un episodio en marcha: se instala al volver a una pantalla normal. En
+ *   Android también mientras el sistema pregunta: si se cancela, el botón sigue ahí.
  * - `fallo`: la descarga o la instalación fallaron; `mensaje` lo explica y se puede reintentar.
  */
 export type EstadoActualizacion = 'inactivo' | 'comprobando' | 'disponible' | 'descargando' | 'descargada' | 'fallo';
@@ -33,7 +35,7 @@ export const actualizacion = $state<{
 }>({ estado: 'inactivo', version: '', porcentaje: null, descartado: false, mensaje: '', notas: null });
 
 /** La versión nueva que ofreció la última comprobación, y si su instalador ya está descargado. */
-let pendiente: Update | null = null;
+let pendiente: VersionNueva | null = null;
 let descargado = false;
 
 /** Un episodio en marcha: el instalador cierra la app, así que ni se instala ni se avisa en ese momento. */
@@ -56,7 +58,7 @@ export async function buscarActualizacion(manual: boolean): Promise<void> {
   actualizacion.estado = 'comprobando';
   actualizacion.mensaje = '';
   try {
-    const nueva = await check();
+    const nueva = await buscarVersion();
     anotarComprobacion();
     if (nueva) {
       pendiente = nueva;
@@ -116,10 +118,17 @@ export async function instalarActualizacion(reproduciendo: () => boolean = repro
     // El instalador cierra la app: antes se guarda lo pendiente (progreso, volumen), como al cerrar la ventana.
     await ejecutarAlCerrar();
     await cerrarReproductor(); // el instalador cierra la app sin pasar por la X
+    if (funciones.instalaElSistema) {
+      actualizacion.estado = 'descargada';
+      await nueva.install();
+      return;
+    }
     await nueva.install();
     // En Windows no se llega aquí: el instalador ya ha cerrado la app. En Linux sigue abierta la versión anterior.
     await invoke('reiniciar');
   } catch (e) {
+    // El APK está en la caché, que Android puede vaciar: reintentar lo descarga otra vez.
+    if (funciones.instalaElSistema) descargado = false;
     actualizacion.estado = 'fallo';
     actualizacion.mensaje = 'No se pudo instalar la versión nueva. Inténtalo de nuevo.';
     console.warn('instalación de la versión fallida:', claseDeError(e));

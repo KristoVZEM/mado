@@ -101,12 +101,10 @@
       void montarAvisosDescargas().catch((e) => console.error('avisos de descargas:', e));
     }
     void dormir(15_000).then(iniciarRespaldoAutomatico);
-    if (funciones.actualizar) {
-      // Versión nueva: se mira poco después de abrir y se repite cada media hora por si el primer intento se aplazó
-      // por un episodio en marcha. `comprobarSiToca` respeta el ajuste y no pasa de una comprobación al día.
-      void dormir(20_000).then(() => comprobarSiToca());
-      setInterval(() => void comprobarSiToca(), 30 * 60_000);
-    }
+    // Versión nueva: se mira poco después de abrir y se repite cada media hora por si el primer intento se aplazó
+    // por un episodio en marcha. `comprobarSiToca` respeta el ajuste y no pasa de una comprobación al día.
+    void dormir(20_000).then(() => comprobarSiToca());
+    setInterval(() => void comprobarSiToca(), 30 * 60_000);
     // La sincronización con la cuenta de AniList corre aparte del emparejador y comparte su limitador.
     // El repaso por malId va antes de sincronizar: así la sincronización ya usa los vínculos corregidos.
     void dormir(8000).then(repasarVinculosAlAbrir).then(repasarPorMalAlAbrir).then(sincronizarAlAbrir).then(() => {

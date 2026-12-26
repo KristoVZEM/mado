@@ -79,9 +79,7 @@ describe('Mado en Android', () => {
     ]);
     expect(queryByText('Decodificación por hardware')).toBeNull();
     await fireEvent.click(categorias.getByRole('button', { name: 'Datos y red' }));
-    for (const t of ['Actualizaciones', 'Carpeta de las copias automáticas']) {
-      expect(queryByText(t), t).toBeNull();
-    }
+    expect(queryByText('Carpeta de las copias automáticas')).toBeNull();
     expect(queryByText('Copia automática')).not.toBeNull();
   });
 });
