@@ -310,7 +310,7 @@
     <p class="error" role="alert">{error}</p>
   {:else if entradas && cuentas}
     {#if entradas.length > 0}
-      <div class="pestanas deslizable" role="tablist" aria-label="Estado" use:elegidoALaVista={vista.pestana}>
+      <div class="pestanas deslizable" role="tablist" aria-label="Estado" {@attach elegidoALaVista(vista.pestana)}>
         {#each PESTANAS as p (p.id)}
           <button
             role="tab"
@@ -388,7 +388,7 @@
 
     <div role={entradas.length > 0 ? 'tabpanel' : undefined} id="panel-biblioteca" aria-labelledby={entradas.length > 0 ? `pestana-${vista.pestana}` : undefined} bind:this={panel}>
       {#if lista.length === 0}
-        {@const vacio = estadoVacioVista(vista.pestana, filtros, entradas.length, enPestana.length)}
+        {const vacio = $derived(estadoVacioVista(vista.pestana, filtros, entradas.length, enPestana.length))}
         <Vacio titulo={vacio.titulo} texto={vacio.texto}>
           {#each vacio.acciones as accion (accion)}
             {#if accion === 'catalogo'}

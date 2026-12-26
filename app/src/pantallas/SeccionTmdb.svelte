@@ -100,7 +100,7 @@
   </FilaAjuste>
 {/if}
 {#if mensaje}
-  <p class="mensaje" role={fallo ? 'alert' : 'status'} class:error={fallo}>{mensaje}</p>
+  <p class={['mensaje', { error: fallo }]} role={fallo ? 'alert' : 'status'}>{mensaje}</p>
 {/if}
 <!-- Las condiciones de su API piden el logotipo y este aviso, y que el logotipo destaque menos que el de Mado. -->
 <div class="atribucion">

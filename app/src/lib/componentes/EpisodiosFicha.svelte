@@ -98,12 +98,12 @@
 <ul class="lista-episodios" aria-label="Episodios">
   <!-- La fuente puede traer números repetidos: la clave lleva la posición para no chocar (each_key_duplicate). -->
   {#each visibles as n, i (`${n}:${i}`)}
-    {@const p = progresoPorNumero.get(n)}
-    {@const fr = p ? fraccionVista(p.posicionS, p.duracionS) : null}
-    {@const quedan = p ? textoQuedan(p.posicionS, p.duracionS) : null}
-    {@const descarga = descargaDe(n)}
-    {@const conProblema = descarga?.estado === 'error'}
-    <li class="episodio" class:visto={vistos.has(n)} class:actual={principalNumero === n}>
+    {const p = $derived(progresoPorNumero.get(n))}
+    {const fr = $derived(p ? fraccionVista(p.posicionS, p.duracionS) : null)}
+    {const quedan = $derived(p ? textoQuedan(p.posicionS, p.duracionS) : null)}
+    {const descarga = $derived(descargaDe(n))}
+    {const conProblema = $derived(descarga?.estado === 'error')}
+    <li class={['episodio', { visto: vistos.has(n), actual: principalNumero === n }]}>
       <button class="fila" onclick={() => alReproducir(n)}>
         <span class="miniatura" data-difuminada={difuminar && !vistos.has(n) && !p && principalNumero !== n ? '' : undefined}>
           <Portada {aid} {titulo} numero={n} />

@@ -204,7 +204,7 @@
   {/if}
 
   <div class="barra">
-    <div class="filtros dias deslizable" role="group" aria-label="Día" use:elegidoALaVista={diaSel}>
+    <div class="filtros dias deslizable" role="group" aria-label="Día" {@attach elegidoALaVista(diaSel)}>
       {#each dias as d, i (d.desdeS)}
         <button aria-pressed={diaSel === i} onclick={() => (diaSel = i)}>{d.etiqueta}</button>
       {/each}

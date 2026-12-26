@@ -43,8 +43,7 @@
       <nav class="lateral" aria-label="Categorías de ajustes">
         {#each CATEGORIAS as c (c.id)}
           <button
-            class="categoria"
-            class:activa={categoria === c.id}
+            class={['categoria', { activa: categoria === c.id }]}
             aria-current={categoria === c.id ? 'page' : undefined}
             onclick={() => (categoria = c.id)}
           >

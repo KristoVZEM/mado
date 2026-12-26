@@ -72,8 +72,7 @@
 </script>
 
 <div
-  class="progreso"
-  class:tactil
+  class={['progreso', { tactil }]}
   bind:this={pista}
   role="slider"
   tabindex="0"

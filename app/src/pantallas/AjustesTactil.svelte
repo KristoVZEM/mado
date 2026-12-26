@@ -131,7 +131,7 @@
 </script>
 
 <!-- En una tablet, Ajustes está en la barra de secciones: solo hace falta volver desde las páginas de dentro. -->
-<div class="cabecera" class:con-volver={conVolver}>
+<div class={['cabecera', { 'con-volver': conVolver }]}>
   {#if conVolver}
     <button class="volver" aria-label="Volver" onclick={irAtras}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg></button>
   {/if}
@@ -207,7 +207,7 @@
     <FilaTactil titulo={p.nombre} activo={!parteOculta(ajustes.inicioOcultas, p.id)} alCambiar={(visible) => mostrarParte(p.id, visible)} />
   {/each}
 {:else if pagina === 'copias'}
-  {@const bloqueada = tareas.ocupado || tareas.porRestaurar !== null}
+  {const bloqueada = $derived(tareas.ocupado || tareas.porRestaurar !== null)}
   <p class="intro">Si desinstalas Mado, se borran tus datos y las copias automáticas. Exporta una copia para no perderlos.</p>
   <FilaTactil titulo="Exportar una copia" valor="Guarda tus datos en un archivo" deshabilitada={tareas.ocupado} alPulsar={() => void tareas.exportar()} />
   <OpcionTactil
@@ -229,7 +229,7 @@
     />
   {/if}
   {#if tareas.porRestaurar !== null}
-    <div class="confirmar" role="alertdialog" aria-label="Confirmar la restauración" use:aLaVista>
+    <div class="confirmar" role="alertdialog" aria-label="Confirmar la restauración" {@attach aLaVista}>
       <p>
         Vas a sustituir <strong>todos tus datos actuales</strong> (historial, favoritos, progreso, ajustes) por los de la copia
         <code>{tareas.porRestaurar.nombre}</code>. Los de ahora se guardan antes: quedarán en «Copias guardadas en la app».
@@ -243,13 +243,13 @@
   <FilaTactil titulo="Importar de Ukiku" abre alPulsar={() => ir('ukiku')} />
 {:else}
   <!-- `formulario` es para los párrafos y botones sueltos; las cuentas ya vienen en filas. -->
-  <div class="seccion" class:formulario={pagina === 'ukiku'}>
+  <div class={['seccion', { formulario: pagina === 'ukiku' }]}>
     {#if pagina === 'anilist'}<SeccionAnilist />{:else if pagina === 'tmdb'}<SeccionTmdb />{:else}<SeccionImportar />{/if}
   </div>
 {/if}
 
 {#if tareas.mensaje}
-  <p class="mensaje" role={tareas.falloMensaje ? 'alert' : 'status'} class:error={tareas.falloMensaje} use:aLaVista>{tareas.mensaje}</p>
+  <p class={['mensaje', { error: tareas.falloMensaje }]} role={tareas.falloMensaje ? 'alert' : 'status'} {@attach aLaVista}>{tareas.mensaje}</p>
 {/if}
 
 <style>

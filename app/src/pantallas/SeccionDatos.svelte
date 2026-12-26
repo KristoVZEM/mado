@@ -48,7 +48,7 @@
 </FilaAjuste>
 
 {#if tareas.porRestaurar !== null}
-  <div class="confirmar" role="alertdialog" aria-label="Confirmar la restauración" use:aLaVista>
+  <div class="confirmar" role="alertdialog" aria-label="Confirmar la restauración" {@attach aLaVista}>
     <p>
       Vas a sustituir <strong>todos tus datos actuales</strong> (historial, favoritos, progreso, ajustes) por los de la copia
       <code>{tareas.porRestaurar.nombre}</code>.
@@ -94,7 +94,7 @@
 </FilaAjuste>
 
 {#if tareas.mensaje}
-  <p class="mensaje" role={tareas.falloMensaje ? 'alert' : 'status'} class:error={tareas.falloMensaje} use:aLaVista>{tareas.mensaje}</p>
+  <p class={['mensaje', { error: tareas.falloMensaje }]} role={tareas.falloMensaje ? 'alert' : 'status'} {@attach aLaVista}>{tareas.mensaje}</p>
 {/if}
 
 <style>

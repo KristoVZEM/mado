@@ -80,7 +80,7 @@
           <button
             role="menuitemradio"
             aria-checked={s === servidor}
-            class:activo={s === servidor}
+            class={{ activo: s === servidor }}
             onclick={() => elegir(s)}>{s === servidor ? '✓ ' : ''}{s}</button
           >
         {/each}

@@ -96,7 +96,7 @@
       <button class="opcion" aria-pressed={modo === 'todo'} onclick={() => (modo = 'todo')}>
         <span>Todo</span><span class="detalle">{etiqueta(todo.length)}</span>
       </button>
-      <div class="opcion desde" class:activa={modo === 'desde'}>
+      <div class={['opcion desde', { activa: modo === 'desde' }]}>
         <button class="elegir" aria-pressed={modo === 'desde'} onclick={() => (modo = 'desde')}>Desde</button>
         <input
           type="number"

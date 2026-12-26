@@ -19,9 +19,9 @@
   const src = $derived([principal, respaldo].find((s) => s !== null && !fallidas.includes(s)) ?? null);
 </script>
 
-<div class="portada" class:captura class:apaisada>
+<div class={['portada', { captura, apaisada }]}>
   {#if src}
-    <img {src} class:respaldo={src === respaldo} alt="" loading="lazy" onerror={() => (fallidas = [...fallidas, src])} />
+    <img {src} class={{ respaldo: src === respaldo }} alt="" loading="lazy" onerror={() => (fallidas = [...fallidas, src])} />
   {:else}
     <span class="inicial" aria-hidden="true">{inicialDe(titulo)}</span>
   {/if}
