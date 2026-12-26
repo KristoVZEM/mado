@@ -2,6 +2,8 @@
 //! llavero de Linux o Keystore de Android). Nunca va a SQLite ni a archivos, y ningún mensaje de error lo incluye.
 
 use crate::credenciales;
+use crate::datos::comandos::Datos;
+use tauri::State;
 
 const USUARIO: &str = "anilist-token";
 const USUARIO_TMDB: &str = "tmdb-clave";
@@ -49,10 +51,8 @@ pub fn borrar_clave_tmdb() -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn guardar_token_anilist(
-    #[cfg(desktop)] datos: tauri::State<'_, crate::datos::comandos::Datos>,
-    token: String,
-) -> Result<(), String> {
+#[cfg_attr(mobile, allow(unused_variables))]
+pub fn guardar_token_anilist(datos: State<'_, Datos>, token: String) -> Result<(), String> {
     #[cfg(desktop)]
     crate::enlace::olvidar_espera(&datos);
     guardar_anilist(&token)
