@@ -27,8 +27,6 @@ mod token;
 #[cfg(target_os = "android")]
 mod video;
 
-use std::sync::Mutex;
-use tauri::Manager;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -62,25 +60,11 @@ pub fn run() {
                 .timezone_strategy(TimezoneStrategy::UseLocal)
                 .build(),
         )
+        .plugin(datos::complemento())
         .plugin(tauri_plugin_http::init())
         .setup(|app| {
             #[cfg(desktop)]
             escritorio::preparar_ventana(app.handle());
-            // La base vive en el directorio de datos locales de la app (no Roaming). Si no se puede
-            // abrir (p. ej. es de una versión más nueva), la app arranca igual y cada comando de
-            // datos devuelve ese motivo: los datos nunca impiden ver un episodio.
-            let conexion = app
-                .path()
-                .app_local_data_dir()
-                .map_err(|e| e.to_string())
-                .and_then(|dir| {
-                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-                    datos::abrir(&dir.join(datos::NOMBRE_BASE)).map_err(|e| e.to_string())
-                });
-            if let Err(motivo) = &conexion {
-                log::error!("[datos] no disponible: {motivo}");
-            }
-            app.manage(datos::comandos::Datos(Mutex::new(conexion)));
             #[cfg(desktop)]
             escritorio::arrancar(app);
             #[cfg(target_os = "android")]

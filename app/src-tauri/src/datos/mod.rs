@@ -22,7 +22,31 @@ pub mod tmdb;
 use rusqlite::Connection;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
+use tauri::plugin::{Builder, TauriPlugin};
+use tauri::{Manager, Wry};
+
+/// Abre la base al preparar los complementos, que es antes de crear la ventana. En `setup` ya es tarde: la página carga a la vez y,
+/// si la base tarda (la primera vez hay que crearla), sus peticiones llegan antes.
+///
+/// La base vive en el directorio de datos locales de la app (no Roaming). Si no se puede abrir (p. ej. es de una versión más nueva),
+/// la app arranca igual y cada comando de datos devuelve ese motivo: los datos nunca impiden ver un episodio.
+pub fn complemento() -> TauriPlugin<Wry> {
+    Builder::new("datos")
+        .setup(|app, _| {
+            let conexion = app.path().app_local_data_dir().map_err(|e| e.to_string()).and_then(|dir| {
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                abrir(&dir.join(NOMBRE_BASE)).map_err(|e| e.to_string())
+            });
+            if let Err(motivo) = &conexion {
+                log::error!("[datos] no disponible: {motivo}");
+            }
+            app.manage(comandos::Datos(Mutex::new(conexion)));
+            Ok(())
+        })
+        .build()
+}
 
 #[derive(Debug)]
 pub enum Error {
