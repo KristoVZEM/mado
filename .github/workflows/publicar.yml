@@ -158,7 +158,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ETIQUETA: ${{ github.ref_name }}
         run: |
-          gh release download "$ETIQUETA" --pattern latest.json
+          # tauri-action deja el suyo en esta misma carpeta: se sustituye por el que subió.
+          gh release download "$ETIQUETA" --pattern latest.json --clobber
           anadir() {
             gh release upload "$ETIQUETA" "$2" "$2.sig"
             # La dirección de la API, como la que pone tauri-action para Windows: no cambia al publicar el borrador.
