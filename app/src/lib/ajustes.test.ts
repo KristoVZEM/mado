@@ -67,3 +67,10 @@ test('ordenarEpisodios ordena una copia y no toca la lista original', () => {
   assert.deepEqual(ordenarEpisodios(original, true), [10.5, 3, 2, 1]);
   assert.deepEqual(original, [3, 1, 2, 10.5]);
 });
+
+test('la lista de saltos va de 5 en 5 y añade el actual si no está', async () => {
+  const { opcionesDeSalto } = await import('./ajustes.ts');
+  assert.deepEqual(opcionesDeSalto(10, 5, 25), [5, 10, 15, 20, 25]);
+  assert.deepEqual(opcionesDeSalto(12, 5, 25), [5, 10, 12, 15, 20, 25]);
+  assert.ok(opcionesDeSalto(85, ...LIMITES.saltoLargo).includes(180));
+});

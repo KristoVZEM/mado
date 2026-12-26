@@ -360,7 +360,7 @@
     {/if}
 
     {#if ajustes.inicioOcultas === 31}
-      <Vacio titulo="Inicio está vacío" texto="Ocultaste todas sus partes. Puedes volver a mostrarlas en Ajustes → Apariencia.">
+      <Vacio titulo="Inicio está vacío" texto="Ocultaste todas sus partes. Puedes volver a mostrarlas en Ajustes, en «Partes de Inicio».">
         <button onclick={() => irASeccion('ajustes')}>Ir a Ajustes</button>
       </Vacio>
     {:else if !cargando && !avisoDatos && !error && pendientes.length === 0 && viendo.length === 0 && considerando.length === 0}

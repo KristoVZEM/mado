@@ -1,10 +1,19 @@
 <script lang="ts">
   import FilaAjuste from '../lib/componentes/FilaAjuste.svelte';
-  import { ajustes, guardarAjusteSilencioso } from '../lib/ajustes.svelte.ts';
+  import { ajustes } from '../lib/ajustes.svelte.ts';
   import { LIMITES } from '../lib/ajustes.ts';
+  import {
+    cambiarAniskip,
+    cambiarHwdec,
+    cambiarIdiomaDefecto,
+    cambiarRecordarServidor,
+    cambiarRedimension,
+    cambiarSaltoCorto,
+    cambiarSaltoLargo,
+    cambiarSiguienteAuto,
+  } from '../lib/cambiosAjustes.ts';
   import { validarSalto } from '../lib/continuar.ts';
   import { funciones } from '../lib/sistema.ts';
-  import { aplicarHwdec, aplicarRedimension } from '../lib/reproductor.svelte.ts';
   import { HWDECS, REDIMENSIONES } from '../lib/reproduccion.ts';
   import { SALTO_CORTO_S, SALTO_LARGO_S } from '../lib/saltos.ts';
 
@@ -16,15 +25,11 @@
 
   // Se guarda al instante, pero solo cuando el valor es válido.
   function cambiarCorto() {
-    if (cortoOk === null) return;
-    ajustes.saltoCorto = cortoOk;
-    guardarAjusteSilencioso('salto_corto', String(cortoOk));
+    if (cortoOk !== null) cambiarSaltoCorto(cortoOk);
   }
 
   function cambiarLargo() {
-    if (largoOk === null) return;
-    ajustes.saltoLargo = largoOk;
-    guardarAjusteSilencioso('salto_largo', String(largoOk));
+    if (largoOk !== null) cambiarSaltoLargo(largoOk);
   }
 
   // Al salir del campo con un valor inválido, vuelve el último guardado.
@@ -39,42 +44,8 @@
   function restablecer() {
     corto = String(SALTO_CORTO_S);
     largo = String(SALTO_LARGO_S);
-    ajustes.saltoCorto = SALTO_CORTO_S;
-    ajustes.saltoLargo = SALTO_LARGO_S;
-    guardarAjusteSilencioso('salto_corto', String(SALTO_CORTO_S));
-    guardarAjusteSilencioso('salto_largo', String(SALTO_LARGO_S));
-  }
-
-  function elegirIdiomaDefecto(v: string) {
-    ajustes.idiomaDefecto = v === 'DUB' ? 'DUB' : 'SUB';
-    guardarAjusteSilencioso('idioma_defecto', ajustes.idiomaDefecto === 'DUB' ? '1' : '0');
-  }
-
-  function elegirRedimension(v: string) {
-    ajustes.redimension = Number(v);
-    guardarAjusteSilencioso('redimension', v);
-    void aplicarRedimension();
-  }
-
-  function elegirHwdec(v: string) {
-    ajustes.hwdec = Number(v);
-    guardarAjusteSilencioso('hwdec', v);
-    void aplicarHwdec();
-  }
-
-  function cambiarSiguienteAuto(activo: boolean) {
-    ajustes.siguienteAuto = activo;
-    guardarAjusteSilencioso('siguiente_auto', activo ? '1' : '0');
-  }
-
-  function cambiarAniskip(activo: boolean) {
-    ajustes.aniskipActivo = activo;
-    guardarAjusteSilencioso('aniskip_activo', activo ? '1' : '0');
-  }
-
-  function cambiarRecordarServidor(activo: boolean) {
-    ajustes.recordarServidor = activo;
-    guardarAjusteSilencioso('recordar_servidor', activo ? '1' : '0');
+    cambiarSaltoCorto(SALTO_CORTO_S);
+    cambiarSaltoLargo(SALTO_LARGO_S);
   }
 </script>
 
@@ -117,7 +88,7 @@
   titulo="Idioma por defecto"
   ayuda="Solo para las series en las que todavía no elegiste uno; lo que elegiste por serie manda."
 >
-  <select id="idioma-defecto" value={ajustes.idiomaDefecto} onchange={(e) => elegirIdiomaDefecto(e.currentTarget.value)}>
+  <select id="idioma-defecto" value={ajustes.idiomaDefecto} onchange={(e) => cambiarIdiomaDefecto(e.currentTarget.value === 'DUB' ? 'DUB' : 'SUB')}>
     <option value="SUB">SUB</option>
     <option value="DUB">DUB</option>
   </select>
@@ -136,7 +107,7 @@
 </FilaAjuste>
 
 <FilaAjuste id="redimension" titulo="Tamaño del vídeo" ayuda="Cómo encaja el vídeo cuando la ventana no tiene su misma proporción.">
-  <select id="redimension" value={String(ajustes.redimension)} onchange={(e) => elegirRedimension(e.currentTarget.value)}>
+  <select id="redimension" value={String(ajustes.redimension)} onchange={(e) => cambiarRedimension(Number(e.currentTarget.value))}>
     {#each REDIMENSIONES as r, i (r.nombre)}<option value={String(i)}>{r.nombre}</option>{/each}
   </select>
 </FilaAjuste>
@@ -151,7 +122,7 @@
 
 {#if funciones.hwdec}
   <FilaAjuste id="hwdec" titulo="Decodificación por hardware" ayuda="Usa la tarjeta gráfica para el vídeo. Si ves cortes o colores raros, prueba el modo compatible o usa el procesador. Vale desde el siguiente episodio.">
-    <select id="hwdec" value={String(ajustes.hwdec)} onchange={(e) => elegirHwdec(e.currentTarget.value)}>
+    <select id="hwdec" value={String(ajustes.hwdec)} onchange={(e) => cambiarHwdec(Number(e.currentTarget.value))}>
       {#each HWDECS as h, i (h.valor)}<option value={String(i)}>{h.nombre}</option>{/each}
     </select>
   </FilaAjuste>

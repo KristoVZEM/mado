@@ -41,6 +41,12 @@ export function numeroDeAjuste(
   return Number.isFinite(n) && n >= min && n <= max ? n : defecto;
 }
 
+/** Los segundos que se ofrecen en una lista: de 5 en 5, más el actual si no cae en ninguno (en escritorio se escribe a mano). */
+export function opcionesDeSalto(actual: number, min: number, max: number): number[] {
+  const lista = Array.from({ length: Math.floor((max - min) / 5) + 1 }, (_, i) => min + i * 5);
+  return lista.includes(actual) ? lista : [...lista, actual].sort((a, b) => a - b);
+}
+
 /**
  * Volumen con el que arrancar: el de la base si es válido; si no, el que quedó en `localStorage` de
  * antes de existir la base (`migrar: true` pide guardarlo en la base una sola vez); si no, 100.
