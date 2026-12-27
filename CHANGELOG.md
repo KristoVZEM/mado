@@ -10,6 +10,27 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.25.0 — 2026-12-27
+
+Mado sincroniza bien con AniList las series que juntan dos partes en una página, y las que quitas de tu lista ya no vuelven.
+
+### Nuevo
+
+- **Cada parte se sincroniza con su propia ficha de AniList.** Algunas series, como Spy x Family, están en una sola página,
+  pero AniList las separa en dos. Mado solo actualizaba la primera y daba la serie por completada a la mitad. Ahora reconoce
+  las partes, apunta cada episodio en la que le toca y completa la serie al terminar la última.
+
+### Cambia
+
+- **La Biblioteca y los avisos cuentan los episodios de todas las partes,** no solo los de la primera.
+- **Al actualizar, Mado repasa una vez las series que ya tenías.** Si conectaste AniList, las segundas partes que ya viste se
+  añaden a tu lista de allí, y las que tenías vistas allí se marcan en Mado.
+
+### Arreglado
+
+- **Las series que quitas ya no vuelven solas.** Si seguían en tu lista de AniList, la sincronización las ponía otra vez.
+  Quitar una serie solo afecta al equipo en el que lo haces: en AniList y en los demás no cambia nada.
+
 ## 0.24.1 — 2026-12-27
 
 Un arreglo al abrir Mado en Android. En Windows y Linux no hay novedades.
