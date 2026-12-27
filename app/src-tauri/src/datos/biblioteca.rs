@@ -72,7 +72,7 @@ pub fn alternar_favorito(conn: &Connection, serie: &Serie) -> Resultado<bool> {
 /// actividad real (en ms): el progreso guardado o un episodio con marca de tiempo propia. Los episodios marcados de golpe
 /// («Visto» hasta aquí, importaciones) quedan a menos de un minuto unos de otros y no cuentan; una serie solo con esas
 /// marcas queda en `None`. `total`, los episodios de AniList o, si la obra sigue en emisión
-/// sin total, los ya emitidos. `puntuacion` y `generos` son los de AniList (vacíos sin vínculo).
+/// sin total, los ya emitidos; si animeav1 junta varias obras, los de la página entera. `puntuacion` y `generos` son los de AniList (vacíos sin vínculo).
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntradaBiblioteca {
@@ -110,7 +110,10 @@ fn columnas() -> String {
                    SELECT 1 FROM historial h2 WHERE h2.aid = h.aid AND ABS(h2.visto_en - h.visto_en) < {VENTANA_MARCADO_MS} AND h2.numero <> h.numero)), 0),
                COALESCE((SELECT MAX(p.actualizado) FROM progreso p WHERE p.aid = a.aid), 0)), 0),
     (SELECT COUNT(*) FROM historial h WHERE h.aid = a.aid),
-    m.episodios, m.siguiente_ep, m.puntuacion, m.generos"
+    m.episodios, m.siguiente_ep, m.puntuacion, m.generos,
+    (SELECT CASE WHEN COUNT(*) > 0 THEN
+                MAX(COALESCE(p.hasta, p.desde + pm.siguiente_ep - 2, p.desde - 1)) - MIN(p.desde) + 1 END
+       FROM anilist_parte p JOIN anilist_media pm ON pm.anilist_id = p.anilist_id WHERE p.aid = a.aid)"
     )
 }
 
@@ -135,7 +138,7 @@ fn entradas(conn: &Connection, sql: &str) -> Resultado<Vec<EntradaBiblioteca>> {
             ultimo_episodio: f.get(4)?,
             visto_en: f.get(5)?,
             vistos: f.get(6)?,
-            total: total_de(f.get(7)?, f.get(8)?),
+            total: f.get::<_, Option<i64>>(11)?.or(total_de(f.get(7)?, f.get(8)?)),
             puntuacion: f.get(9)?,
             // Un JSON roto en la caché no tumba la biblioteca: se queda sin géneros.
             generos: generos.and_then(|g| serde_json::from_str(&g).ok()).unwrap_or_default(),
@@ -514,5 +517,21 @@ mod pruebas {
         guardar_progreso(&conn, 1, &ONE_PIECE, 1.0, 10.0, 100.0).unwrap();
         fijar_estado(&conn, &ONE_PIECE, 0).unwrap();
         assert_eq!(contar(&conn, "siguiendo_quitada"), 0);
+    }
+
+    #[test]
+    fn el_total_de_una_serie_con_partes_es_el_de_la_pagina() {
+        use crate::datos::partes::{self, pruebas::{spy, spy_partes, SPY}, Parte};
+        let conn = abrir_en_memoria().unwrap();
+        spy(&conn);
+        fijar_estado(&conn, &SPY, 1).unwrap();
+        let total = |c: &Connection| listar_biblioteca(c).unwrap().siguiendo[0].total;
+        assert_eq!(total(&conn), Some(12));
+        partes::guardar(&conn, 1, 100, &spy_partes()).unwrap();
+        assert_eq!(total(&conn), Some(25));
+        // La segunda se emite, no se sabe cuántos tendrá y han salido 4.
+        partes::guardar(&conn, 1, 100, &[spy_partes()[0].clone(), Parte { anilist_id: 200, desde: 13, hasta: None }]).unwrap();
+        conn.execute("UPDATE anilist_media SET siguiente_ep = 5 WHERE anilist_id = 200", []).unwrap();
+        assert_eq!(total(&conn), Some(16));
     }
 }
