@@ -158,11 +158,12 @@ export function planificar(locales: readonly LocalSync[], remotos: readonly Remo
  * Completada y queda otra detrás, la serie sigue en Viendo. `null` si no hay ninguna en la lista.
  */
 function estadoCombinado(rs: readonly (RemotoSync | null)[]): EstadoLocal | null {
-  const empezada = rs.findLastIndex((r) => r !== null && !sinEmpezar(r));
-  const i = empezada >= 0 ? empezada : rs.findIndex((r) => r !== null);
-  if (i < 0) return null;
-  const e = rs[i]!.estado;
-  return e === 3 && i < rs.length - 1 ? 1 : e;
+  let elegida = rs.findIndex((r) => r !== null);
+  rs.forEach((r, i) => {
+    if (r !== null && !sinEmpezar(r)) elegida = i;
+  });
+  const e = rs[elegida]?.estado ?? null;
+  return e === 3 && elegida < rs.length - 1 ? 1 : e;
 }
 
 /**
