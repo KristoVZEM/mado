@@ -13,6 +13,11 @@
 
 <sub>🇬🇧 Anime library client for Windows, Linux (beta) and Android (beta): local history, AniList sync, built-in playback and offline downloads on desktop. Built with Tauri 2, Svelte 5, Rust and Kotlin. Docs are in Spanish.</sub>
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/capturas/inicio.webp">
+  <img src="docs/capturas/video.webp" alt="Animación de presentación: se abre una ventana japonesa, aparece el nombre Mado, se busca una serie en el catálogo y su ficha ofrece continuar por el episodio 4">
+</picture>
+
 Cliente para Windows, Linux y Android que reúne tu biblioteca de anime, el historial de episodios y tu lista de
 [AniList](https://anilist.co), con reproductor propio.
 
