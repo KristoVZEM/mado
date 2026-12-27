@@ -9,8 +9,11 @@ export type { CandidatoAnilist, Decision, Propuesta, SerieABuscar } from './empa
 export { normalizar, parecido } from './titulos.ts';
 export type { MediaAnilist, RecomendacionAnilist, RelacionAnilist } from './tipos.ts';
 export { aEstadoLocal, MAX_PROGRESO, planificar, STATUS } from './sync.ts';
-export type { Bajada, EstadoLocal, LocalSync, Plan, RemotoSync, Subida } from './sync.ts';
+export type { Bajada, EstadoLocal, LocalSync, ParteLocal, Plan, RemotoSync, Subida, Tramo } from './sync.ts';
 export { entradaDe, guardarEntradas, listaUsuario, obtenerUsuario } from './lista.ts';
 export type { ResultadoSubida } from './lista.ts';
 export { planearRepaso } from './repaso.ts';
 export type { Rebaja, VinculoAutoRepaso } from './repaso.ts';
+
+export { detectarPartes, MAX_PARTES, sobranEpisodios } from './partes.ts';
+export type { ObraParte, Parte, Reparto } from './partes.ts';

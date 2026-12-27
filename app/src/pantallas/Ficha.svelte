@@ -38,6 +38,7 @@
   import { filtrarRecomendaciones } from '../lib/recomendaciones.ts';
   import { recomendacionesDe } from '../lib/recomendacionesApp.ts';
   import { nombreRelacion } from '../lib/relaciones.ts';
+  import { revisarPartesDe } from '../lib/partesApp.ts';
   import Menu from '../lib/componentes/Menu.svelte';
   import { ajustes, asegurarAjustes } from '../lib/ajustes.svelte.ts';
   import { avisarFalloDeFuente, fuenteRecuperada, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
@@ -97,6 +98,12 @@
     }
   }
 
+  /** Si animeav1 junta aquí varias obras de AniList, guarda el reparto y sincroniza la serie con todas. */
+  async function mirarPartes(f: Ficha) {
+    if (!vinculo?.media || dudoso) return;
+    if (await revisarPartesDe(anime.aid, vinculo.media, f)) avisarCambio(anime.aid);
+  }
+
   /** Fondo y logo de TMDB: opcionales, llegan cuando llegan y no bloquean nada. */
   async function cargarTmdb(m: MediaAnilist) {
     tmdb = await imagenesTmdb(m);
@@ -110,6 +117,7 @@
       candidatos = [];
       tmdb = null;
       if (vinculo?.media) void cargarTmdb(vinculo.media);
+      if (ficha) void mirarPartes(ficha);
     } catch (e) {
       console.error(e);
     }
@@ -287,15 +295,12 @@
   async function cargarEpisodios() {
     cargando = true;
     error = '';
-    let aniListIniciado = false;
+    let aniList: Promise<void> | null = null;
     const r = await cargarEpisodiosDeApp(anime.slug, (f, origen) => {
       ficha = f;
       // Con la lista a la vista ya no hay nada que esperar; AniList (portada, notas) empieza sin esperar a la fuente.
       cargando = false;
-      if (origen === 'cache' && !aniListIniciado) {
-        aniListIniciado = true;
-        void cargarAniList();
-      }
+      if (origen === 'cache' && !aniList) aniList = cargarAniList();
     });
     if (r.error === null) {
       fuenteRecuperada();
@@ -305,7 +310,10 @@
       avisarFalloDeFuente(r.error, anime.slug);
     }
     cargando = false;
-    if (!aniListIniciado && (ficha || vinculo === null)) void cargarAniList();
+    if (!aniList && (ficha || vinculo === null)) aniList = cargarAniList();
+    // Solo con la lista recién pedida: la guardada puede no tener los últimos episodios.
+    const fresca = r.error === null ? r.ficha : null;
+    if (fresca) void aniList?.then(() => mirarPartes(fresca));
   }
 
   /** Quita un episodio de los vistos; si falla, vuelve a ponerlo y avisa. */

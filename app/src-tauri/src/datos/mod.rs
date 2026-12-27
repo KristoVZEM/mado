@@ -11,6 +11,7 @@ pub mod biblioteca;
 pub mod comandos;
 pub mod copia;
 pub mod descargas;
+pub mod partes;
 pub mod progreso;
 pub mod respaldo;
 pub mod sync;
@@ -346,9 +347,22 @@ CREATE TABLE siguiendo_quitada (
 );
 ";
 
+/// Esquema de la versión 15: series que animeav1 junta y AniList parte en varias obras. Solo agrega. `desde` y `hasta` son
+/// números de episodio de la página de animeav1; `orden` 0 es la obra de `anilist_vinculo`.
+const V15: &str = "
+CREATE TABLE anilist_parte (
+    aid        INTEGER NOT NULL REFERENCES anime(aid) ON DELETE CASCADE,
+    anilist_id INTEGER NOT NULL REFERENCES anilist_media(anilist_id),
+    orden      INTEGER NOT NULL,
+    desde      INTEGER NOT NULL CHECK (desde >= 0),
+    hasta      INTEGER CHECK (hasta IS NULL OR hasta >= desde),
+    PRIMARY KEY (aid, anilist_id)
+);
+";
+
 // Ojo: una migración que reconstruya tablas (patrón de 12 pasos de SQLite) debe desactivar `PRAGMA foreign_keys` FUERA de la transacción; con ON DELETE CASCADE, un DROP TABLE anime borraría progreso e historial.
 /// Migraciones en orden: la posición `i` lleva la base de la versión `i` a la `i + 1`.
-const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
+const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
 
 /// Versión de esquema que conoce esta app.
 pub const VERSION: u32 = MIGRACIONES.len() as u32;
@@ -453,6 +467,7 @@ mod pruebas {
                 "anilist_cuenta",
                 "anilist_emision",
                 "anilist_media",
+                "anilist_parte",
                 "anilist_vinculo",
                 "anime",
                 "avisos",

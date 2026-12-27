@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { crearCola } from './cola.ts';
 import type { ProgresoEp } from './episodiosFicha.ts';
-import type { Bajada, LocalSync } from '../../../core/src/index.ts';
+import type { Bajada, LocalSync, Parte } from '../../../core/src/index.ts';
 
 /** Identifica una serie para guardar su progreso; `aid` y `slug` son los de animeav1. */
 export interface SerieRef {
@@ -370,6 +370,11 @@ export interface VinculoAuto {
 }
 
 export const vinculosAuto = () => invoke<VinculoAuto[]>('vinculos_auto');
+/** Los vínculos que se sincronizan: los manuales y los automáticos seguros. */
+export const vinculosFirmes = () => invoke<VinculoAuto[]>('vinculos_firmes');
+/** Qué episodios de la página son de cada obra (vacío = una sola obra). Devuelve si cambió algo. */
+export const guardarPartes = (aid: number, primera: number, partes: Parte[]) =>
+  invoke<boolean>('guardar_partes', { aid, primera, partes });
 
 /** Serie en Viendo con vínculo firme y obra en emisión: hay que mirar si salió un episodio nuevo. */
 export interface CandidataAviso {

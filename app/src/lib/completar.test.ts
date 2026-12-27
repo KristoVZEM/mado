@@ -56,3 +56,8 @@ test('completarSiTermino no lanza si algo falla', async () => {
     false,
   );
 });
+
+test('una serie con partes no se completa al acabar la primera', () => {
+  assert.equal(debeCompletar(l(1, 12, 25)), false);
+  assert.equal(debeCompletar(l(1, 25, 25)), true);
+});

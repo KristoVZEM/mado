@@ -22,6 +22,7 @@
   import { crearEmparejador } from './lib/emparejado.ts';
   import { malIdDeSerie } from './lib/malIdApp.ts';
   import { repasarPorMalAlAbrir } from './lib/repasoMalApp.ts';
+  import { repasarPartesAlAbrir } from './lib/partesApp.ts';
   import { reintentarSiCambiaronLasReglas } from './lib/reglasEmparejado.ts';
   import { abrir, cerrarSuperior, nav, irABusqueda } from './lib/navegacion.svelte.ts';
   import { iniciarAvisos } from './lib/avisosApp.ts';
@@ -109,7 +110,8 @@
     void atenderAutorizacion();
     // La sincronización con la cuenta de AniList corre aparte del emparejador y comparte su limitador.
     // El repaso por malId va antes de sincronizar: así la sincronización ya usa los vínculos corregidos.
-    void dormir(8000).then(repasarVinculosAlAbrir).then(repasarPorMalAlAbrir).then(sincronizarAlAbrir).then(() => {
+    // El de las partes, después: necesita saber a qué obra va cada serie.
+    void dormir(8000).then(repasarVinculosAlAbrir).then(repasarPorMalAlAbrir).then(repasarPartesAlAbrir).then(sincronizarAlAbrir).then(() => {
       if (funciones.avisos) return iniciarAvisos();
     });
     void (async () => {

@@ -2,7 +2,7 @@ import type { EntradaBiblioteca, EntradaContinuar, EntradaEmision, EntradaHistor
 import { responder } from './tauriFalso.ts';
 
 const LISTAS = ['continuar_viendo', 'listar_historial', 'episodios_vistos', 'progreso_de_serie', 'emision_entre',
-  'avisos_candidatas', 'pendientes_emparejar', 'series_para_sync', 'resumenes_vinculados', 'vinculos_auto',
+  'avisos_candidatas', 'pendientes_emparejar', 'series_para_sync', 'resumenes_vinculados', 'vinculos_auto', 'vinculos_firmes',
   'descargas_listar', 'listar_respaldos'];
 const NULOS = ['elegir_carpeta_descargas', 'estado_datos', 'leer_ajuste', 'leer_cuenta', 'leer_clave_tmdb', 'leer_token_anilist', 'leer_media',
   'tmdb_leer', 'episodios_leer', 'vinculo_con_media', 'estado_serie', 'progreso_de', 'fuente_obra_leer', 'pantalla_bordes',
@@ -10,7 +10,7 @@ const NULOS = ['elegir_carpeta_descargas', 'estado_datos', 'leer_ajuste', 'leer_
 const ESCRITURAS = ['alternar_favorito', 'aplicar_bajadas', 'avisos_guardar', 'bandeja_visible', 'borrar_clave_tmdb',
   'borrar_cuenta', 'borrar_token_anilist', 'crear_respaldo', 'descartar_progreso', 'desmarcar_visto', 'exportar_copia',
   'fijar_estado', 'fijar_vinculo', 'fuente_obra_guardar', 'guardar_ajuste', 'guardar_clave_tmdb', 'guardar_cuenta', 'guardar_emision',
-  'guardar_media', 'guardar_progreso', 'guardar_token_anilist', 'importar_copia', 'limpiar_cache_tmdb',
+  'guardar_media', 'guardar_partes', 'guardar_progreso', 'guardar_token_anilist', 'importar_copia', 'limpiar_cache_tmdb',
   'marcar_sincronizada', 'marcar_visto', 'previsualizar_copia', 'reintentar_ningunos', 'restaurar_copia',
   'tmdb_guardar', 'episodios_guardar', 'abrir_registros', 'reiniciar', 'resolve_webview', 'mpv_iniciar', 'mpv_fijar', 'mpv_cargar',
   'mpv_saltar', 'mpv_detener', 'mpv_cerrar', 'pantalla_video', 'pantalla_iconos', 'archivos_soltar', 'cargar_descarga',

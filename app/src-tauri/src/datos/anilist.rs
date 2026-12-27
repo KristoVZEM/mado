@@ -238,10 +238,12 @@ pub fn fijar_vinculo(
         return Err(Error::Invalido("la confianza debe estar entre 0 y 1".into()));
     }
     let tx = conn.unchecked_transaction()?;
-    let actual: Option<String> = tx
-        .query_row("SELECT origen FROM anilist_vinculo WHERE aid = ?1", params![serie.aid], |f| f.get(0))
+    let actual: Option<(String, Option<i64>)> = tx
+        .query_row("SELECT origen, anilist_id FROM anilist_vinculo WHERE aid = ?1", params![serie.aid], |f| {
+            Ok((f.get(0)?, f.get(1)?))
+        })
         .optional()?;
-    if actual.as_deref() == Some("manual") && origen != "manual" {
+    if actual.as_ref().is_some_and(|(o, _)| o == "manual") && origen != "manual" {
         return Ok(false);
     }
     registrar_anime_sin_pisar(&tx, serie)?;
@@ -252,6 +254,10 @@ pub fn fijar_vinculo(
              origen = excluded.origen, actualizado = excluded.actualizado",
         params![serie.aid, anilist_id, confianza, origen, ahora],
     )?;
+    // El reparto en partes parte de la obra vinculada: con otra, ya no vale.
+    if actual.is_some_and(|(_, id)| id != anilist_id) {
+        tx.execute("DELETE FROM anilist_parte WHERE aid = ?1", params![serie.aid])?;
+    }
     tx.commit()?;
     Ok(true)
 }
@@ -288,14 +294,13 @@ pub struct VinculoAuto {
     pub media: MediaAnilist,
 }
 
-/// Todos los vínculos `auto` (los `manual` y `ninguno` quedan fuera), ordenados por `aid`.
-pub fn vinculos_auto(conn: &Connection) -> Resultado<Vec<VinculoAuto>> {
+fn vinculos_donde(conn: &Connection, condicion: &str) -> Resultado<Vec<VinculoAuto>> {
     let sql = format!(
         "SELECT v.aid, a.slug, a.titulo, v.confianza, {COLS_MEDIA}
          FROM anilist_vinculo v
          JOIN anime a ON a.aid = v.aid
          JOIN anilist_media m ON m.anilist_id = v.anilist_id
-         WHERE v.origen = 'auto'
+         WHERE {condicion}
          ORDER BY v.aid"
     );
     let mut st = conn.prepare(&sql)?;
@@ -303,6 +308,16 @@ pub fn vinculos_auto(conn: &Connection) -> Resultado<Vec<VinculoAuto>> {
         Ok(VinculoAuto { aid: f.get(0)?, slug: f.get(1)?, titulo: f.get(2)?, confianza: f.get(3)?, media: fila_media(f, 4)? })
     })?;
     Ok(filas.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// Todos los vínculos `auto` (los `manual` y `ninguno` quedan fuera), ordenados por `aid`.
+pub fn vinculos_auto(conn: &Connection) -> Resultado<Vec<VinculoAuto>> {
+    vinculos_donde(conn, "v.origen = 'auto'")
+}
+
+/// Los vínculos que se sincronizan: `manual`, o `auto` con confianza >= 0,85.
+pub fn vinculos_firmes(conn: &Connection) -> Resultado<Vec<VinculoAuto>> {
+    vinculos_donde(conn, "v.origen = 'manual' OR (v.origen = 'auto' AND v.confianza >= 0.85)")
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -913,5 +928,17 @@ mod pruebas {
         let claves: Vec<(i64, &str, f64, i64)> =
             v.iter().map(|x| (x.aid, x.titulo.as_str(), x.confianza, x.media.anilist_id)).collect();
         assert_eq!(claves, vec![(1, "uno", 0.95, 10), (2, "dos", 0.9, 11)], "ordenados por aid; sin manual ni ninguno");
+    }
+
+    #[test]
+    fn vinculos_firmes_trae_los_manuales_y_los_auto_seguros() {
+        let conn = abrir_en_memoria().unwrap();
+        con_obra(&conn, 10);
+        let s = |aid: i64, slug: &'static str| Serie { aid, slug, titulo: slug };
+        fijar_vinculo(&conn, 1, &s(1, "uno"), Some(10), 0.85, "auto").unwrap();
+        fijar_vinculo(&conn, 1, &s(2, "dos"), Some(10), 0.84, "auto").unwrap();
+        fijar_vinculo(&conn, 1, &s(3, "tres"), Some(10), 1.0, "manual").unwrap();
+        let aids: Vec<i64> = vinculos_firmes(&conn).unwrap().iter().map(|v| v.aid).collect();
+        assert_eq!(aids, vec![1, 3]);
     }
 }

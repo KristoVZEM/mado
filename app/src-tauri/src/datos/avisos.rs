@@ -25,7 +25,7 @@ pub struct Avisado {
 }
 
 /// Series en Viendo con vínculo firme (`manual`, o `auto` con confianza >= 0,85) cuya obra sigue en
-/// emisión en AniList. Con `incluir_favoritas` entran también las favoritas que no están en Dropeado.
+/// emisión en AniList (con partes, la última). Con `incluir_favoritas` entran también las favoritas que no están en Dropeado.
 pub fn candidatas(conn: &Connection, incluir_favoritas: bool) -> Resultado<Vec<Candidata>> {
     let mut st = conn.prepare(
         "SELECT a.aid, a.slug, a.titulo, av.ultimo_episodio,
@@ -35,7 +35,8 @@ pub fn candidatas(conn: &Connection, incluir_favoritas: bool) -> Resultado<Vec<C
          LEFT JOIN favoritos f ON f.aid = a.aid
          JOIN anilist_vinculo v ON v.aid = a.aid AND v.anilist_id IS NOT NULL
               AND (v.origen = 'manual' OR (v.origen = 'auto' AND v.confianza >= 0.85))
-         JOIN anilist_media m ON m.anilist_id = v.anilist_id AND m.estado = 'RELEASING'
+         JOIN anilist_media m ON m.estado = 'RELEASING' AND m.anilist_id = COALESCE(
+              (SELECT p.anilist_id FROM anilist_parte p WHERE p.aid = a.aid ORDER BY p.orden DESC LIMIT 1), v.anilist_id)
          LEFT JOIN avisos av ON av.aid = a.aid
          WHERE s.estado = 1 OR (?1 AND f.aid IS NOT NULL AND COALESCE(s.estado, 0) <> 4)
          ORDER BY a.aid",
@@ -161,5 +162,19 @@ mod pruebas {
         conn.execute("DELETE FROM anime WHERE aid = 1", []).unwrap();
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM avisos", [], |f| f.get(0)).unwrap();
         assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn con_partes_cuenta_si_la_ultima_se_emite() {
+        let conn = abrir_en_memoria().unwrap();
+        serie(&conn, 1, 1, "manual", 1.0, "FINISHED");
+        conn.execute_batch(
+            "INSERT INTO anilist_media (anilist_id, titulo_romaji, estado, actualizado) VALUES (99, 'x', 'RELEASING', 0);
+             INSERT INTO anilist_parte (aid, anilist_id, orden, desde, hasta) VALUES (1, 10, 0, 1, 12), (1, 99, 1, 13, NULL);",
+        )
+        .unwrap();
+        assert_eq!(candidatas(&conn, false).unwrap().len(), 1);
+        conn.execute("UPDATE anilist_media SET estado = 'FINISHED' WHERE anilist_id = 99", []).unwrap();
+        assert!(candidatas(&conn, false).unwrap().is_empty());
     }
 }
