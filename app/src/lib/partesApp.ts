@@ -1,13 +1,13 @@
-import { obraPorId, type Ficha, type MediaAnilist } from '../../../core/src/index.ts';
-import { clienteAnilist } from './anilistCliente.ts';
+import type { Ficha, MediaAnilist } from '../../../core/src/index.ts';
 import { episodiosLeer, estadoDatos, guardarAjuste, guardarMedia, guardarPartes, leerAjuste, vinculosFirmes } from './datos.ts';
 import { fichaDeCache } from './fichaCache.ts';
+import { obraDeAnilist } from './obraAnilistApp.ts';
 import { revisarPartes, type DepsPartes } from './partes.ts';
 
 /** Sube cuando cambian las reglas de `detectarPartes`: obliga a repasar otra vez. */
 const VERSION_REPASO_PARTES = 1;
 
-const deps: DepsPartes = { obra: (id) => obraPorId(clienteAnilist, id), guardarMedia, guardarPartes };
+const deps: DepsPartes = { obra: obraDeAnilist, guardarMedia, guardarPartes };
 
 /** Con la ficha recién leída de la fuente. Devuelve si cambió el reparto. Nunca lanza. */
 export async function revisarPartesDe(aid: number, media: MediaAnilist, ficha: Ficha): Promise<boolean> {
