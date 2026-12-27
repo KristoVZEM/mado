@@ -57,6 +57,7 @@ pub(super) fn aplicar_en(conn: &Connection, l: &Lista<EntradaSiguiendo>, reempla
              ON CONFLICT(aid) DO UPDATE SET estado = excluded.estado, actualizado = excluded.actualizado",
             params![e.aid, e.estado],
         )?;
+        conn.execute("DELETE FROM siguiendo_quitada WHERE aid = ?1", params![e.aid])?;
     }
     Ok(Aplicado { nuevos, actualizados, invalidos: l.invalidos })
 }
@@ -147,5 +148,25 @@ mod pruebas {
         let l = Lista { registros: vec![e(1, 3), e(2, 4), e(3, 1)], invalidos: 0 };
         let r = aplicar_en(&conn, &l, false).unwrap();
         assert_eq!((r.nuevos, r.actualizados), (1, 1));
+    }
+
+    #[test]
+    fn importar_una_serie_quitada_borra_la_anotacion() {
+        let conn = crate::datos::abrir_en_memoria().unwrap();
+        conn.execute_batch(
+            "INSERT INTO anime VALUES (1, 's1', 'S1'), (2, 's2', 'S2');
+             INSERT INTO siguiendo_quitada VALUES (1, 5), (2, 5);",
+        )
+        .unwrap();
+        let e = EntradaSiguiendo { aid: 1, nombre: "S1".into(), slug: "s1".into(), estado: 1 };
+        aplicar_en(&conn, &Lista { registros: vec![e], invalidos: 0 }, false).unwrap();
+        let quedan: Vec<i64> = conn
+            .prepare("SELECT aid FROM siguiendo_quitada")
+            .unwrap()
+            .query_map([], |f| f.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(quedan, vec![2], "solo la importada");
     }
 }
