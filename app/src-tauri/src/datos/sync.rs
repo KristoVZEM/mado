@@ -9,6 +9,18 @@ pub const MAX_PROGRESO: i64 = 5000;
 const MAX_BAJADAS: usize = 5000;
 const MAX_NOMBRE: usize = 100;
 
+/// Una parte de una serie que animeav1 junta. `episodios = None`: en emisión y sin total conocido.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParteLocal {
+    pub anilist_id: i64,
+    pub desde: i64,
+    pub progreso: i64,
+    pub episodios: Option<i64>,
+    /// Si se vio el último episodio de la parte, aunque haya huecos.
+    pub ultimo_visto: bool,
+}
+
 /// Una serie vinculada con lo que hace falta para sincronizarla. `progreso` es el episodio entero más
 /// alto del historial (AniList no guarda decimales).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -21,22 +33,29 @@ pub struct SerieLocalSync {
     pub actualizado: i64,
     pub progreso: i64,
     pub episodios: Option<i64>,
+    /// Vacío si la serie es una sola obra. Con partes, `progreso` y `episodios` son los de la página entera.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub partes: Vec<ParteLocal>,
 }
 
-/// Cuántos episodios vistos hay seguidos desde el 1 (1, 2, 3, ...). Un hueco corta la cuenta, los
-/// decimales (especiales) se ignoran y una numeración que no arranca en 1 da 0. Es la regla de Mihon
-/// («solo cuenta la lectura continua»): ver el episodio 12 sin el resto no son 12 episodios vistos.
-/// Los números llegan ordenados de menor a mayor.
-fn racha_continua(numeros: impl Iterator<Item = f64>) -> i64 {
-    let mut siguiente = 1i64;
-    for n in numeros {
+/// Cuántos episodios vistos hay seguidos a partir de `desde`. Un hueco corta la cuenta y los decimales (especiales) se
+/// ignoran. Es la regla de Mihon («solo cuenta la lectura continua»): ver el 12 sin el resto no son 12 episodios vistos. Si
+/// se empieza a contar en el 0, haber visto el 1 lo da por visto: es un prólogo que muchos se saltan. `numeros` va en orden.
+fn racha_desde(numeros: &[f64], desde: i64) -> i64 {
+    let mut siguiente = desde;
+    for &n in numeros {
+        if n < siguiente as f64 || n.fract() != 0.0 {
+            continue;
+        }
         if n == siguiente as f64 {
             siguiente += 1;
-        } else if n > siguiente as f64 {
+        } else if desde == 0 && siguiente == 0 && n == 1.0 {
+            siguiente = 2;
+        } else {
             break;
         }
     }
-    siguiente - 1
+    siguiente - desde
 }
 
 /// Series con vínculo `manual`, o `auto` con confianza >= 0,85 (las dudosas no se sincronizan).
@@ -64,14 +83,42 @@ pub fn series_para_sync(conn: &Connection, solo_aid: Option<i64>) -> Resultado<V
             actualizado: f.get(3)?,
             progreso: f.get(4)?,
             episodios: f.get(5)?,
+            partes: Vec::new(),
         })
     })?;
     let mut series = filas.collect::<Result<Vec<_>, _>>()?;
     for s in &mut series {
-        let numeros = vistos.query_map(params![s.aid], |f| f.get::<_, f64>(0))?;
-        s.progreso = racha_continua(numeros.collect::<Result<Vec<_>, _>>()?.into_iter());
+        let numeros = vistos.query_map(params![s.aid], |f| f.get::<_, f64>(0))?.collect::<Result<Vec<_>, _>>()?;
+        let partes = super::partes::leer(conn, s.aid)?;
+        let (Some(primera), Some(ultima)) = (partes.first(), partes.last()) else {
+            s.progreso = racha_desde(&numeros, 1);
+            continue;
+        };
+        s.progreso = racha_desde(&numeros, primera.desde);
+        s.episodios = ultima.hasta.map(|h| h - primera.desde + 1);
+        s.partes = partes
+            .iter()
+            .map(|p| {
+                let episodios = p.hasta.map(|h| h - p.desde + 1);
+                let racha = racha_desde(&numeros, p.desde);
+                ParteLocal {
+                    anilist_id: p.anilist_id,
+                    desde: p.desde,
+                    progreso: episodios.map_or(racha, |n| racha.min(n)),
+                    episodios,
+                    ultimo_visto: p.hasta.is_some_and(|h| numeros.contains(&(h as f64))),
+                }
+            })
+            .collect();
     }
     Ok(series)
+}
+
+/// Marca vistos `progreso` episodios de la página a partir de `desde`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Tramo {
+    pub desde: i64,
+    pub progreso: i64,
 }
 
 /// Lo que AniList manda a local para una serie. `estado_en` (ms) es la hora remota del estado.
@@ -82,6 +129,9 @@ pub struct Bajada {
     pub estado: Option<u8>,
     pub estado_en: Option<i64>,
     pub progreso: Option<i64>,
+    /// En lugar de `progreso`, para una serie con partes.
+    #[serde(default)]
+    pub tramos: Vec<Tramo>,
 }
 
 fn validar_bajada(b: &Bajada) -> Resultado<()> {
@@ -102,6 +152,24 @@ fn validar_bajada(b: &Bajada) -> Resultado<()> {
         && !(1..=MAX_PROGRESO).contains(&p)
     {
         return Err(Error::Invalido(format!("progreso inválido: {p} (se espera de 1 a {MAX_PROGRESO})")));
+    }
+    if let Some(t) = b.tramos.iter().find(|t| !(0..=MAX_PROGRESO).contains(&t.desde) || !(1..=MAX_PROGRESO).contains(&t.progreso)) {
+        return Err(Error::Invalido(format!("tramo inválido: {} episodios desde el {}", t.progreso, t.desde)));
+    }
+    Ok(())
+}
+
+/// Marca vistos `desde..=hasta` sin pisar los que ya lo estaban y borra lo pendiente de `limpiar_desde` a `hasta`.
+fn marcar_tramo(conn: &Connection, ahora: i64, aid: i64, desde: i64, hasta: i64, limpiar_desde: f64) -> Resultado<()> {
+    conn.execute(
+        "DELETE FROM progreso WHERE aid = ?1 AND numero >= ?2 AND numero <= ?3",
+        params![aid, limpiar_desde, hasta as f64],
+    )?;
+    for numero in desde..=hasta {
+        conn.execute(
+            "INSERT INTO historial (aid, numero, visto_en) VALUES (?1, ?2, ?3) ON CONFLICT(aid, numero) DO NOTHING",
+            params![aid, numero as f64, ahora],
+        )?;
     }
     Ok(())
 }
@@ -130,14 +198,11 @@ pub fn aplicar_bajadas(conn: &Connection, ahora: i64, bajadas: &[Bajada]) -> Res
             )?;
         }
         if let Some(n) = b.progreso {
-            tx.execute("DELETE FROM progreso WHERE aid = ?1 AND numero <= ?2", params![b.aid, n as f64])?;
-            for numero in 1..=n {
-                tx.execute(
-                    "INSERT INTO historial (aid, numero, visto_en) VALUES (?1, ?2, ?3)
-                     ON CONFLICT(aid, numero) DO NOTHING",
-                    params![b.aid, numero as f64, ahora],
-                )?;
-            }
+            // Desde el principio: se limpia también lo pendiente de un episodio 0 o un especial anterior al 1.
+            marcar_tramo(&tx, ahora, b.aid, 1, n, 0.0)?;
+        }
+        for t in &b.tramos {
+            marcar_tramo(&tx, ahora, b.aid, t.desde, t.desde + t.progreso - 1, t.desde as f64)?;
         }
     }
     tx.commit()?;
@@ -272,7 +337,7 @@ mod pruebas {
     }
 
     fn bajada(aid: i64) -> Bajada {
-        Bajada { aid, estado: None, estado_en: None, progreso: None }
+        Bajada { aid, estado: None, estado_en: None, progreso: None, tramos: Vec::new() }
     }
 
     #[test]
@@ -383,5 +448,50 @@ mod pruebas {
         let n: i64 = conn.query_row("SELECT COUNT(*) FROM historial WHERE aid = 1", [], |f| f.get(0)).unwrap();
         let siguiendo: i64 = conn.query_row("SELECT aid FROM siguiendo", [], |f| f.get(0)).unwrap();
         assert_eq!((n, siguiendo), (0, 2));
+    }
+
+    fn ver(conn: &Connection, aid: i64, numeros: impl IntoIterator<Item = i64>) {
+        for n in numeros {
+            conn.execute("INSERT INTO historial (aid, numero, visto_en) VALUES (?1, ?2, 1)", params![aid, n as f64]).unwrap();
+        }
+    }
+
+    #[test]
+    fn una_serie_con_partes_trae_el_progreso_de_cada_una_y_el_total_de_la_pagina() {
+        use crate::datos::partes::{self, pruebas::{spy, spy_partes}};
+        let conn = abrir_en_memoria().unwrap();
+        spy(&conn);
+        partes::guardar(&conn, 1, 100, &spy_partes()).unwrap();
+        ver(&conn, 1, (1..=18).chain([25]));
+        let s = &series_para_sync(&conn, None).unwrap()[0];
+        assert_eq!((s.anilist_id, s.progreso, s.episodios), (100, 18, Some(25)));
+        assert_eq!(s.partes, vec![
+            ParteLocal { anilist_id: 100, desde: 1, progreso: 12, episodios: Some(12), ultimo_visto: true },
+            ParteLocal { anilist_id: 200, desde: 13, progreso: 6, episodios: Some(13), ultimo_visto: true },
+        ]);
+    }
+
+    #[test]
+    fn con_episodio_0_sin_ver_la_cuenta_no_se_corta() {
+        assert_eq!(racha_desde(&[1.0, 2.0, 3.0], 0), 4, "ver el 1 da por visto el 0");
+        assert_eq!(racha_desde(&[0.0, 1.0, 2.0], 0), 3);
+        assert_eq!(racha_desde(&[2.0, 3.0], 0), 0);
+        assert_eq!(racha_desde(&[1.0, 13.0, 13.5, 14.0, 16.0], 13), 2);
+    }
+
+    #[test]
+    fn un_tramo_marca_solo_sus_episodios() {
+        let conn = abrir_en_memoria().unwrap();
+        vincular(&conn, 1, 100, 0.95, "auto", None);
+        conn.execute("INSERT INTO progreso VALUES (1, 5.0, 50.0, 1400.0, 1), (1, 14.0, 50.0, 1400.0, 1)", []).unwrap();
+        let b = Bajada { tramos: vec![Tramo { desde: 13, progreso: 3 }], ..bajada(1) };
+        aplicar_bajadas(&conn, 7, &[b]).unwrap();
+        let lista = |sql: &str| -> Vec<f64> {
+            conn.prepare(sql).unwrap().query_map([], |f| f.get(0)).unwrap().map(|r| r.unwrap()).collect()
+        };
+        assert_eq!(lista("SELECT numero FROM historial ORDER BY numero"), vec![13.0, 14.0, 15.0]);
+        assert_eq!(lista("SELECT numero FROM progreso"), vec![5.0], "lo de la primera parte no se toca");
+        let mala = Bajada { tramos: vec![Tramo { desde: -1, progreso: 3 }], ..bajada(1) };
+        assert!(aplicar_bajadas(&conn, 7, &[mala]).is_err());
     }
 }

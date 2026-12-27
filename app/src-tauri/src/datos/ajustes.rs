@@ -19,6 +19,8 @@ const NUMERICOS: &[(&str, f64, f64)] = &[
     ("anilist_reglas_emparejado", 0.0, 1000.0),
     // Versión del repaso de vínculos automáticos por id de MyAnimeList (0 = nunca).
     ("anilist_repaso_mal", 0.0, 1000.0),
+    // Versión del repaso que busca las series que animeav1 junta (0 = nunca).
+    ("anilist_repaso_partes", 0.0, 1000.0),
     // Avisos de episodios nuevos: 1 o ausente = activos; 0 = desactivados.
     ("avisos_activos", 0.0, 1.0),
     // Cada cuánto se miran los avisos: posición en la lista de la app (15 min, 30 min, 1 h, 2 h, 6 h); ausente = 30 min.

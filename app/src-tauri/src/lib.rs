@@ -104,6 +104,8 @@ pub fn run() {
             datos::comandos::pendientes_emparejar,
             datos::comandos::reintentar_ningunos,
             datos::comandos::vinculos_auto,
+            datos::comandos::vinculos_firmes,
+            datos::comandos::guardar_partes,
             datos::comandos::guardar_emision,
             datos::comandos::emision_entre,
             datos::comandos::fuente_obra_leer,

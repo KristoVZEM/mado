@@ -6,6 +6,7 @@ use super::avisos;
 use super::episodios;
 use super::fuente_obra;
 use super::intro;
+use super::partes;
 use super::tmdb;
 use super::copia::{self, AplicadoCopia, Modo, ResumenCopia};
 use super::progreso::{self, EntradaContinuar, EntradaHistorial, Serie};
@@ -143,6 +144,17 @@ pub fn vinculo_con_media(datos: State<'_, Datos>, aid: i64) -> Result<Option<ani
 #[tauri::command(async)]
 pub fn vinculos_auto(datos: State<'_, Datos>) -> Result<Vec<anilist::VinculoAuto>, String> {
     con(&datos, anilist::vinculos_auto)
+}
+
+#[tauri::command(async)]
+pub fn vinculos_firmes(datos: State<'_, Datos>) -> Result<Vec<anilist::VinculoAuto>, String> {
+    con(&datos, anilist::vinculos_firmes)
+}
+
+/// Guarda qué episodios de la página son de cada obra (vacío = una sola obra). Devuelve si cambió.
+#[tauri::command(async)]
+pub fn guardar_partes(datos: State<'_, Datos>, aid: i64, primera: i64, partes: Vec<partes::Parte>) -> Result<bool, String> {
+    con(&datos, |c| partes::guardar(c, aid, primera, &partes))
 }
 
 /// El límite se acota a 1–100.
