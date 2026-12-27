@@ -14,3 +14,6 @@ export { entradaDe, guardarEntradas, listaUsuario, obtenerUsuario } from './list
 export type { ResultadoSubida } from './lista.ts';
 export { planearRepaso } from './repaso.ts';
 export type { Rebaja, VinculoAutoRepaso } from './repaso.ts';
+
+export { detectarPartes, MAX_PARTES, sobranEpisodios } from './partes.ts';
+export type { ObraParte, Parte, Reparto } from './partes.ts';
