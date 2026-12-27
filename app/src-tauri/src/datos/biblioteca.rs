@@ -12,7 +12,8 @@ pub fn estado_serie(conn: &Connection, aid: i64) -> Resultado<Option<u8>> {
         .optional()?)
 }
 
-/// Fija el estado de una serie: `0` deja de seguirla (borra la fila); `1..=5` crea o cambia la fila.
+/// Fija el estado de una serie: `0` deja de seguirla (borra la fila y la anota en `siguiendo_quitada`, para que la
+/// sincronización con AniList no la devuelva); `1..=5` crea o cambia la fila y borra esa anotación.
 pub fn fijar_estado(conn: &Connection, serie: &Serie, estado: u8) -> Resultado<()> {
     match estado {
         0 => {
@@ -20,7 +21,16 @@ pub fn fijar_estado(conn: &Connection, serie: &Serie, estado: u8) -> Resultado<(
             if serie.aid <= 0 {
                 return Err(Error::Invalido("aid inválido".into()));
             }
-            conn.execute("DELETE FROM siguiendo WHERE aid = ?1", params![serie.aid])?;
+            let tx = conn.unchecked_transaction()?;
+            if tx.execute("DELETE FROM siguiendo WHERE aid = ?1", params![serie.aid])? > 0 {
+                tx.execute(
+                    "INSERT INTO siguiendo_quitada (aid, quitada_en)
+                     VALUES (?1, CAST(strftime('%s', 'now') AS INTEGER) * 1000)
+                     ON CONFLICT(aid) DO UPDATE SET quitada_en = excluded.quitada_en",
+                    params![serie.aid],
+                )?;
+            }
+            tx.commit()?;
         }
         1..=5 => {
             validar_serie(serie)?;
@@ -32,6 +42,7 @@ pub fn fijar_estado(conn: &Connection, serie: &Serie, estado: u8) -> Resultado<(
                  ON CONFLICT(aid) DO UPDATE SET estado = excluded.estado, actualizado = excluded.actualizado",
                 params![serie.aid, estado],
             )?;
+            tx.execute("DELETE FROM siguiendo_quitada WHERE aid = ?1", params![serie.aid])?;
             tx.commit()?;
         }
         otro => return Err(Error::Invalido(format!("estado inválido: {otro} (se espera de 0 a 5)"))),
@@ -482,5 +493,26 @@ mod pruebas {
         for clave in ["vistoEn", "vistos", "total", "puntuacion", "generos"] {
             assert!(v.get(clave).is_some(), "falta la clave {clave}");
         }
+    }
+
+    #[test]
+    fn quitar_una_serie_la_anota_y_volver_a_ponerla_borra_la_anotacion() {
+        let conn = abrir_en_memoria().unwrap();
+        fijar_estado(&conn, &ONE_PIECE, 1).unwrap();
+        assert_eq!(contar(&conn, "siguiendo_quitada"), 0);
+        fijar_estado(&conn, &ONE_PIECE, 0).unwrap();
+        assert_eq!(contar(&conn, "siguiendo_quitada"), 1);
+        fijar_estado(&conn, &ONE_PIECE, 0).unwrap();
+        assert_eq!(contar(&conn, "siguiendo_quitada"), 1, "quitarla dos veces no falla ni duplica");
+        fijar_estado(&conn, &ONE_PIECE, 2).unwrap();
+        assert_eq!(contar(&conn, "siguiendo_quitada"), 0);
+    }
+
+    #[test]
+    fn quitar_una_serie_que_no_se_seguia_no_anota_nada() {
+        let conn = abrir_en_memoria().unwrap();
+        guardar_progreso(&conn, 1, &ONE_PIECE, 1.0, 10.0, 100.0).unwrap();
+        fijar_estado(&conn, &ONE_PIECE, 0).unwrap();
+        assert_eq!(contar(&conn, "siguiendo_quitada"), 0);
     }
 }

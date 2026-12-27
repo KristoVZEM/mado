@@ -337,9 +337,18 @@ CREATE TABLE fuente_obra (
 );
 ";
 
+/// Esquema de la versión 14: series que el usuario quitó de su lista en este equipo. Solo agrega. La sincronización con
+/// AniList las omite: sin esto, volverían solas porque allí siguen. Ponerles estado otra vez borra la fila.
+const V14: &str = "
+CREATE TABLE siguiendo_quitada (
+    aid        INTEGER PRIMARY KEY REFERENCES anime(aid) ON DELETE CASCADE,
+    quitada_en INTEGER NOT NULL
+);
+";
+
 // Ojo: una migración que reconstruya tablas (patrón de 12 pasos de SQLite) debe desactivar `PRAGMA foreign_keys` FUERA de la transacción; con ON DELETE CASCADE, un DROP TABLE anime borraría progreso e historial.
 /// Migraciones en orden: la posición `i` lleva la base de la versión `i` a la `i + 1`.
-const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13];
+const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14];
 
 /// Versión de esquema que conoce esta app.
 pub const VERSION: u32 = MIGRACIONES.len() as u32;
@@ -455,6 +464,7 @@ mod pruebas {
                 "intro_tiempos",
                 "progreso",
                 "siguiendo",
+                "siguiendo_quitada",
                 "tmdb_media"
             ]);
     }
