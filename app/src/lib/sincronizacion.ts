@@ -96,8 +96,9 @@ export function crearSincronizador(deps: DepsSync) {
     const locales = await deps.locales(aid);
     const l = locales[0];
     if (!l) return null; // sin vínculo firme: no se sincroniza
-    const r = await desautorizar(() => deps.remotoDe(l.anilistId));
-    return aplicar(planificar(locales, r ? [r] : []));
+    const ids = l.partes?.length ? l.partes.map((p) => p.anilistId) : [l.anilistId];
+    const remotos = await desautorizar(() => Promise.all(ids.map((id) => deps.remotoDe(id))));
+    return aplicar(planificar(locales, remotos.filter((r) => r !== null)));
   }
 
   /**

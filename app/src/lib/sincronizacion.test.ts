@@ -376,3 +376,18 @@ test('si al volver aún no hay red, se reintenta a los 30 s', async () => {
   await s.sincronizarAlVolver();
   assert.equal(vivos(temporizadores).at(-1)!.ms, 30_000);
 });
+
+test('una serie con partes pide a AniList la entrada de cada una', async () => {
+  const parte = (anilistId: number, desde: number, progreso: number) =>
+    ({ anilistId, desde, progreso, episodios: 12, ultimoVisto: progreso === 12 });
+  const { deps, temporizadores } = entorno({ locales: [local({ estado: 1, partes: [parte(100, 1, 12), parte(200, 13, 2)] })] });
+  const pedidas: number[] = [];
+  const subidas: Subida[] = [];
+  deps.remotoDe = async (id) => (pedidas.push(id), id === 100 ? remoto({ estado: 3, progreso: 12 }) : null);
+  deps.subir = async (c) => (subidas.push(...c), { ok: c.length, fallos: [] });
+  crearSincronizador(deps).avisarCambio(1);
+  temporizadores[0]!.f();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(pedidas, [100, 200]);
+  assert.deepEqual(subidas, [{ anilistId: 200, estado: 1, progreso: 2 }]);
+});
