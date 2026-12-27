@@ -10,6 +10,15 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.24.1 — 2026-12-27
+
+Un arreglo al abrir Mado en Android. En Windows y Linux no hay novedades.
+
+### Arreglado
+
+- **En Android, Mado ya no se abre sin leer tus ajustes.** A veces los pedía antes de tiempo y usaba los valores de fábrica.
+  Lo vimos en el primer arranque después de instalar, cuando todavía no hay nada guardado. No se perdía ningún dato.
+
 ## 0.24.0 — 2026-12-26
 
 Conectar la cuenta de AniList ya es solo pulsar un botón, en Windows, Linux y Android.
