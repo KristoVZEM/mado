@@ -40,7 +40,8 @@ fn racha_continua(numeros: impl Iterator<Item = f64>) -> i64 {
 }
 
 /// Series con vínculo `manual`, o `auto` con confianza >= 0,85 (las dudosas no se sincronizan).
-/// Con `solo_aid` devuelve únicamente esa serie. `progreso` es la racha continua del historial.
+/// Omite las series que el usuario quitó en este equipo. Con `solo_aid` devuelve únicamente esa serie. `progreso` es la
+/// racha continua del historial.
 pub fn series_para_sync(conn: &Connection, solo_aid: Option<i64>) -> Resultado<Vec<SerieLocalSync>> {
     let mut vistos = conn.prepare("SELECT numero FROM historial WHERE aid = ?1 ORDER BY numero")?;
     let mut st = conn.prepare(
@@ -51,6 +52,7 @@ pub fn series_para_sync(conn: &Connection, solo_aid: Option<i64>) -> Resultado<V
          LEFT JOIN siguiendo s ON s.aid = v.aid
          WHERE v.anilist_id IS NOT NULL
            AND (v.origen = 'manual' OR (v.origen = 'auto' AND v.confianza >= 0.85))
+           AND NOT EXISTS (SELECT 1 FROM siguiendo_quitada q WHERE q.aid = v.aid)
            AND (?1 IS NULL OR v.aid = ?1)
          ORDER BY v.aid",
     )?;
@@ -105,15 +107,21 @@ fn validar_bajada(b: &Bajada) -> Resultado<()> {
 }
 
 /// Aplica las bajadas en una sola transacción (si una falla no cambia nada) y devuelve cuántas se
-/// aplicaron. El estado sin hora remota se fecha con `ahora`. El progreso `n` marca vistos los
-/// episodios `1..=n` sin pisar los que ya lo estaban y borra su progreso pendiente.
+/// aplicaron. Omite las series que el usuario quitó en este equipo. El estado sin hora remota se fecha con `ahora`. El
+/// progreso `n` marca vistos los episodios `1..=n` sin pisar los que ya lo estaban y borra su progreso pendiente.
 pub fn aplicar_bajadas(conn: &Connection, ahora: i64, bajadas: &[Bajada]) -> Resultado<u32> {
     if bajadas.len() > MAX_BAJADAS {
         return Err(Error::Invalido(format!("demasiadas bajadas (máximo {MAX_BAJADAS})")));
     }
     bajadas.iter().try_for_each(validar_bajada)?;
     let tx = conn.unchecked_transaction()?;
+    let mut aplicadas = 0u32;
     for b in bajadas {
+        // El usuario pudo quitarla mientras se bajaba la lista: su decisión manda.
+        if tx.query_row("SELECT EXISTS(SELECT 1 FROM siguiendo_quitada WHERE aid = ?1)", params![b.aid], |f| f.get(0))? {
+            continue;
+        }
+        aplicadas += 1;
         if let Some(estado) = b.estado {
             tx.execute(
                 "INSERT INTO siguiendo (aid, estado, actualizado) VALUES (?1, ?2, ?3)
@@ -133,7 +141,7 @@ pub fn aplicar_bajadas(conn: &Connection, ahora: i64, bajadas: &[Bajada]) -> Res
         }
     }
     tx.commit()?;
-    Ok(bajadas.len() as u32)
+    Ok(aplicadas)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -347,5 +355,33 @@ mod pruebas {
         assert!(guardar_cuenta(&conn, 1, "  ").is_err());
         assert!(guardar_cuenta(&conn, 1, &"a".repeat(101)).is_err());
         assert!(marcar_sincronizada(&conn, 1).is_err());
+    }
+
+    /// El fallo original: a los 5 s de quitar una serie, la sincronización la volvía a poner con el estado de AniList.
+    #[test]
+    fn una_serie_quitada_no_entra_en_la_sincronizacion_hasta_que_se_vuelve_a_poner() {
+        use crate::datos::biblioteca::fijar_estado;
+        let conn = abrir_en_memoria().unwrap();
+        vincular(&conn, 1, 100, 0.95, "auto", Some(12));
+        let s = Serie { aid: 1, slug: "serie-1", titulo: "serie-1" };
+        fijar_estado(&conn, &s, 1).unwrap();
+        fijar_estado(&conn, &s, 0).unwrap();
+        assert!(series_para_sync(&conn, None).unwrap().is_empty());
+        assert!(series_para_sync(&conn, Some(1)).unwrap().is_empty());
+        fijar_estado(&conn, &s, 5).unwrap();
+        assert_eq!(series_para_sync(&conn, Some(1)).unwrap()[0].estado, Some(5));
+    }
+
+    #[test]
+    fn una_bajada_que_ya_estaba_en_marcha_no_devuelve_una_serie_quitada() {
+        let conn = abrir_en_memoria().unwrap();
+        vincular(&conn, 1, 100, 0.95, "auto", None);
+        vincular(&conn, 2, 200, 0.95, "auto", None);
+        conn.execute("INSERT INTO siguiendo_quitada VALUES (1, 5)", []).unwrap();
+        let b = |aid| Bajada { estado: Some(1), progreso: Some(2), ..bajada(aid) };
+        assert_eq!(aplicar_bajadas(&conn, 9, &[b(1), b(2)]).unwrap(), 1, "solo cuenta la aplicada");
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM historial WHERE aid = 1", [], |f| f.get(0)).unwrap();
+        let siguiendo: i64 = conn.query_row("SELECT aid FROM siguiendo", [], |f| f.get(0)).unwrap();
+        assert_eq!((n, siguiendo), (0, 2));
     }
 }
