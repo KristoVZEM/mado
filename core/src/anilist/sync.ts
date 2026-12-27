@@ -22,6 +22,25 @@ export function aEstadoLocal(status: string): EstadoLocal | null {
   return par ? (Number(par[0]) as EstadoLocal) : null;
 }
 
+/** Una parte de una serie que animeav1 junta en una página y AniList cuenta como obra aparte. */
+export interface ParteLocal {
+  anilistId: number;
+  /** Primer episodio de la página que es de esta parte. */
+  desde: number;
+  /** Episodios vistos seguidos a partir de `desde`. */
+  progreso: number;
+  /** `null`: se emite y no se sabe cuántos tendrá. */
+  episodios: number | null;
+  /** Si se vio el último, aunque haya huecos. */
+  ultimoVisto: boolean;
+}
+
+/** Marca vistos `progreso` episodios de la página a partir de `desde`. */
+export interface Tramo {
+  desde: number;
+  progreso: number;
+}
+
 export interface LocalSync {
   aid: number;
   anilistId: number;
@@ -33,6 +52,8 @@ export interface LocalSync {
   progreso: number;
   /** Total de episodios de la obra, si se conoce. */
   episodios: number | null;
+  /** Solo si animeav1 junta varias obras: entonces `progreso` y `episodios` son los de la página entera. */
+  partes?: ParteLocal[];
 }
 
 export interface RemotoSync {
@@ -55,6 +76,8 @@ export interface Bajada {
   /** Hora remota del estado (ms), para que local no parezca más nuevo de lo que es. */
   estadoEn?: number;
   progreso?: number;
+  /** En lugar de `progreso`, para una serie con partes. */
+  tramos?: Tramo[];
 }
 
 export interface Plan {
@@ -68,7 +91,7 @@ export interface Plan {
  * Reglas: el estado difiere -> gana el cambio más reciente (empate: AniList); el progreso -> gana el
  * mayor (nunca retrocede). Una serie Completada con progreso menor al total se completa. Solo existen
  * las series locales vinculadas: una entrada remota sin serie local se ignora. Si varias series locales
- * apuntan a la misma obra, cuenta la de menor `aid`.
+ * apuntan a la misma obra, cuenta la de menor `aid`. Una serie con partes sigue `planificarConPartes`.
  */
 export function planificar(locales: readonly LocalSync[], remotos: readonly RemotoSync[]): Plan {
   const remoto = new Map(remotos.map((r) => [r.anilistId, r]));
@@ -77,6 +100,11 @@ export function planificar(locales: readonly LocalSync[], remotos: readonly Remo
 
   for (const l of [...locales].sort((a, b) => a.aid - b.aid)) {
     if (vistas.has(l.anilistId)) continue;
+    if (l.partes && l.partes.length > 1) {
+      for (const p of l.partes) vistas.add(p.anilistId);
+      planificarConPartes(l, l.partes, remoto, plan);
+      continue;
+    }
     vistas.add(l.anilistId);
     const r = remoto.get(l.anilistId);
 
@@ -123,4 +151,88 @@ export function planificar(locales: readonly LocalSync[], remotos: readonly Remo
     if (subir.estado !== undefined || subir.progreso !== undefined) plan.subir.push(subir);
   }
   return plan;
+}
+
+/**
+ * El estado de la serie según las entradas de sus partes: el de la última empezada, o el de la primera. Si esa está
+ * Completada y queda otra detrás, la serie sigue en Viendo. `null` si no hay ninguna en la lista.
+ */
+function estadoCombinado(rs: readonly (RemotoSync | null)[]): EstadoLocal | null {
+  const empezada = rs.findLastIndex((r) => r !== null && !sinEmpezar(r));
+  const i = empezada >= 0 ? empezada : rs.findIndex((r) => r !== null);
+  if (i < 0) return null;
+  const e = rs[i]!.estado;
+  return e === 3 && i < rs.length - 1 ? 1 : e;
+}
+
+/**
+ * Qué estado le toca en AniList a cada parte; `null` = no se toca ni se crea. Con la serie en Completado, una parte que
+ * no es la primera solo cuenta si se vio de verdad: Mado llegó a completar series al acabar la primera parte.
+ */
+function estadosDePartes(estado: number, partes: readonly ParteLocal[], progresos: readonly number[]): (EstadoLocal | null)[] {
+  return partes.map((p, i) => {
+    const entera = p.episodios !== null && progresos[i]! >= p.episodios;
+    if (estado === 3) return i === 0 || entera || p.ultimoVisto ? 3 : null;
+    if (entera && i < partes.length - 1) return 3;
+    return i === 0 || progresos[i]! > 0 ? (estado as EstadoLocal) : null;
+  });
+}
+
+/** Una entrada de AniList sin nada visto: apuntada para después, o con otro estado pero en el episodio 0. */
+const sinEmpezar = (r: RemotoSync) => r.estado === 2 || (r.progreso === 0 && r.estado !== 3);
+
+/** Una serie que animeav1 junta: un solo estado local y una entrada de AniList por parte. */
+function planificarConPartes(l: LocalSync, partes: readonly ParteLocal[], remoto: ReadonlyMap<number, RemotoSync>, plan: Plan): void {
+  const rs = partes.map((p) => remoto.get(p.anilistId) ?? null);
+  const tope = (p: ParteLocal) => Math.min(p.episodios ?? MAX_PROGRESO, MAX_PROGRESO);
+  const progresos = partes.map((p, i) =>
+    rs[i]?.estado === 3 && p.episodios !== null ? tope(p) : Math.min(Math.max(p.progreso, rs[i]?.progreso ?? 0), tope(p)),
+  );
+  const hora = Math.max(0, ...rs.map((r) => r?.actualizado ?? 0));
+  const combinado = estadoCombinado(rs);
+
+  let estado = l.estado;
+  let ganaLocal = false;
+  if (estado === null) {
+    if (combinado === null) return; // sin estado en ningún lado no se crea nada
+    estado = combinado;
+  } else if (combinado !== null && combinado !== estado) {
+    // Que falte una parte, o que esté sin empezar, no es un cambio hecho en AniList.
+    const esperados = estadosDePartes(estado, partes, progresos);
+    const compatible = rs.every((r, i) => r === null || r.estado === esperados[i] || (esperados[i] === null && sinEmpezar(r)));
+    if (!compatible) {
+      plan.conflictos++;
+      if (l.actualizado > hora) ganaLocal = true;
+      else estado = combinado;
+    }
+  }
+
+  // Completado aquí después de lo último que dice AniList: una parte que allí está empezada también se acabó.
+  const estados = estadosDePartes(estado, partes, progresos).map((e, i) =>
+    ganaLocal && estado === 3 && (rs[i]?.progreso ?? 0) > 0 ? 3 : e,
+  );
+  partes.forEach((p, i) => {
+    if (estados[i] === 3 && p.episodios !== null) progresos[i] = tope(p);
+  });
+
+  const bajar: Bajada = { aid: l.aid };
+  if (estado !== l.estado) {
+    bajar.estado = estado as EstadoLocal;
+    bajar.estadoEn = hora;
+  }
+  const tramos = partes.flatMap((p, i) => (progresos[i]! > p.progreso ? [{ desde: p.desde, progreso: progresos[i]! }] : []));
+  if (tramos.length > 0) bajar.tramos = tramos;
+  if (bajar.estado !== undefined || bajar.tramos !== undefined) plan.bajar.push(bajar);
+
+  partes.forEach((p, i) => {
+    const r = rs[i] ?? null;
+    const e = estados[i] ?? null;
+    if (e === null) return;
+    const subir: Subida = { anilistId: p.anilistId };
+    // Al avanzar, una parte pasa de sin empezar a empezada y de Viendo a Completada; lo demás solo si ganó lo local.
+    const avanza = r !== null && ((r.estado === 2 && e !== 2) || (r.estado === 1 && e === 3) || (i > 0 && sinEmpezar(r)));
+    if (e !== r?.estado && (r === null || avanza || ganaLocal)) subir.estado = e;
+    if (progresos[i]! > (r?.progreso ?? 0)) subir.progreso = progresos[i]!;
+    if (subir.estado !== undefined || subir.progreso !== undefined) plan.subir.push(subir);
+  });
 }

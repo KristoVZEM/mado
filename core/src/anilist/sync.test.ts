@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aEstadoLocal, MAX_PROGRESO, planificar, STATUS, type LocalSync, type RemotoSync } from './sync.ts';
+import { aEstadoLocal, MAX_PROGRESO, planificar, STATUS, type LocalSync, type Plan, type RemotoSync } from './sync.ts';
 
 const local = (o: Partial<LocalSync> = {}): LocalSync => ({
   aid: 1, anilistId: 100, estado: null, actualizado: 0, progreso: 0, episodios: null, ...o,
@@ -132,4 +132,114 @@ test('un progreso local mayor que el total de episodios (numeración corrida) se
 test('con el total desconocido el progreso local no se acota', () => {
   const p = planificar([local({ estado: 1, progreso: 25, episodios: null })], []);
   assert.deepEqual(p.subir, [{ anilistId: 100, estado: 1, progreso: 25 }]);
+});
+
+/** Spy x Family: 1-12 y 13-25. `p` son los vistos de cada parte. */
+const conPartes = (p: [number, number], o: Partial<LocalSync> = {}): LocalSync =>
+  local({
+    progreso: p[0] === 12 ? 12 + p[1] : p[0],
+    episodios: 25,
+    partes: [
+      { anilistId: 100, desde: 1, progreso: p[0], episodios: 12, ultimoVisto: p[0] === 12 },
+      { anilistId: 200, desde: 13, progreso: p[1], episodios: 13, ultimoVisto: p[1] === 13 },
+    ],
+    ...o,
+  });
+const r1 = (o: Partial<RemotoSync> = {}) => remoto({ anilistId: 100, ...o });
+const r2 = (o: Partial<RemotoSync> = {}) => remoto({ anilistId: 200, ...o });
+
+test('partes: hasta el 18 de 25, la primera queda completada y la segunda en el 6', () => {
+  const p = planificar([conPartes([12, 6], { estado: 1 })], [r1({ estado: 1, progreso: 12 })]);
+  assert.deepEqual(p, {
+    subir: [{ anilistId: 100, estado: 3 }, { anilistId: 200, estado: 1, progreso: 6 }], bajar: [], conflictos: 0,
+  });
+});
+
+test('partes: una segunda parte sin empezar no se crea', () => {
+  const p = planificar([conPartes([5, 0], { estado: 1 })], []);
+  assert.deepEqual(p.subir, [{ anilistId: 100, estado: 1, progreso: 5 }]);
+});
+
+test('partes: bajar solo la segunda marca sus episodios de la página', () => {
+  const p = planificar([conPartes([12, 0], { estado: 1 })], [r1({ estado: 3, progreso: 12 }), r2({ estado: 1, progreso: 6 })]);
+  assert.deepEqual(p, { subir: [], bajar: [{ aid: 1, tramos: [{ desde: 13, progreso: 6 }] }], conflictos: 0 });
+});
+
+test('partes: sin estado local, la primera completada y la segunda ausente es Viendo', () => {
+  const p = planificar([conPartes([0, 0])], [r1({ estado: 3, progreso: 12, actualizado: 7 })]);
+  assert.deepEqual(p, { subir: [], bajar: [{ aid: 1, estado: 1, estadoEn: 7, tramos: [{ desde: 1, progreso: 12 }] }], conflictos: 0 });
+});
+
+test('partes: Completado con la segunda vista entera la sube', () => {
+  const p = planificar([conPartes([12, 13], { estado: 3 })], [r1({ estado: 3, progreso: 12, actualizado: 99 })]);
+  assert.deepEqual(p, { subir: [{ anilistId: 200, estado: 3, progreso: 13 }], bajar: [], conflictos: 0 });
+});
+
+test('partes: Completado con huecos, pero con el último visto, completa la segunda', () => {
+  const l = conPartes([12, 9], { estado: 3 });
+  l.partes![1]!.ultimoVisto = true;
+  const p = planificar([l], [r1({ estado: 3, progreso: 12 })]);
+  assert.deepEqual(p.subir, [{ anilistId: 200, estado: 3, progreso: 13 }]);
+  assert.deepEqual(p.bajar, [{ aid: 1, tramos: [{ desde: 13, progreso: 13 }] }]);
+});
+
+test('partes: Completado sin haber visto la segunda no la inventa ni baja la serie a Viendo', () => {
+  for (const vistos of [0, 1]) {
+    const p = planificar([conPartes([12, vistos], { estado: 3 })], [r1({ estado: 3, progreso: 12, actualizado: 99 })]);
+    assert.deepEqual(p, vacio, `${vistos} vistos`);
+  }
+});
+
+test('partes: todas completadas en AniList completan la serie', () => {
+  const p = planificar(
+    [conPartes([12, 3], { estado: 1, actualizado: 1 })],
+    [r1({ estado: 3, progreso: 12 }), r2({ estado: 3, progreso: 13, actualizado: 5 })],
+  );
+  assert.deepEqual(p.bajar, [{ aid: 1, estado: 3, estadoEn: 5, tramos: [{ desde: 13, progreso: 13 }] }]);
+  assert.deepEqual(p.subir, []);
+});
+
+test('partes: la segunda en Considerando no cambia el estado de lo que se está viendo', () => {
+  const p = planificar([conPartes([5, 0], { estado: 1 })], [r1({ progreso: 5 }), r2({ estado: 2, actualizado: 99 })]);
+  assert.deepEqual(p, vacio);
+});
+
+test('partes: con estados distintos gana el cambio más reciente', () => {
+  const remotos = [r1({ estado: 3, progreso: 12, actualizado: 10 }), r2({ estado: 4, progreso: 3, actualizado: 50 })];
+  const gana_remoto = planificar([conPartes([12, 3], { estado: 1, actualizado: 20 })], remotos);
+  assert.deepEqual(gana_remoto, { subir: [], bajar: [{ aid: 1, estado: 4, estadoEn: 50 }], conflictos: 1 });
+  const gana_local = planificar([conPartes([12, 3], { estado: 1, actualizado: 60 })], remotos);
+  assert.deepEqual(gana_local, { subir: [{ anilistId: 200, estado: 1 }], bajar: [], conflictos: 1 });
+});
+
+/** Aplica un plan a los dos lados, como hacen Rust y AniList. */
+function aplicado(l: LocalSync, rs: RemotoSync[], plan: Plan): [LocalSync, RemotoSync[]] {
+  const nuevo = structuredClone(l);
+  const b = plan.bajar[0];
+  if (b?.estado !== undefined) [nuevo.estado, nuevo.actualizado] = [b.estado, b.estadoEn ?? 1000];
+  for (const t of b?.tramos ?? []) {
+    const p = nuevo.partes!.find((x) => x.desde === t.desde)!;
+    p.progreso = t.progreso;
+    p.ultimoVisto = p.progreso === p.episodios;
+  }
+  const remotos = new Map(rs.map((r) => [r.anilistId, { ...r }]));
+  for (const s of plan.subir) {
+    const r = remotos.get(s.anilistId) ?? remoto({ anilistId: s.anilistId });
+    remotos.set(s.anilistId, { ...r, estado: s.estado ?? r.estado, progreso: s.progreso ?? r.progreso, actualizado: 1000 });
+  }
+  return [nuevo, [...remotos.values()]];
+}
+
+test('partes: sincronizar otra vez no cambia nada, en ninguna combinación', () => {
+  const estados = [null, 1, 2, 3, 4, 5] as const;
+  const vistos: [number, number][] = [[0, 0], [5, 0], [12, 0], [12, 6], [12, 13], [0, 4]];
+  const primeras = [null, ...([1, 2, 3, 4, 5] as const).flatMap((e) => [0, 5, 12].map((n) => r1({ estado: e, progreso: n })))];
+  const segundas = [null, ...([1, 2, 3, 4, 5] as const).flatMap((e) => [0, 6, 13].map((n) => r2({ estado: e, progreso: n })))];
+  for (const estado of estados) for (const v of vistos) for (const a of primeras) for (const b of segundas) for (const actualizado of [0, 9]) {
+    const rs = [a, b].filter((r) => r !== null).map((r) => ({ ...r, actualizado: 5 }));
+    const l = conPartes(v, { estado, actualizado });
+    const [l2, rs2] = aplicado(l, rs, planificar([l], rs));
+    const segundo = planificar([l2], rs2);
+    assert.deepEqual([segundo.subir, segundo.bajar], [[], []], JSON.stringify({ estado, v, a, b, actualizado }));
+  }
 });
