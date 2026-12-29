@@ -109,6 +109,8 @@ jobs:
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           uploadUpdaterJson: true
+          # La firma va dentro de latest.json, que es lo único que lee el actualizador: los .sig no se publican.
+          uploadUpdaterSignatures: false
           args: --bundles nsis --config src-tauri/tauri.release.conf.json
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -161,7 +163,7 @@ jobs:
           # tauri-action deja el suyo en esta misma carpeta: se sustituye por el que subió.
           gh release download "$ETIQUETA" --pattern latest.json --clobber
           anadir() {
-            gh release upload "$ETIQUETA" "$2" "$2.sig"
+            gh release upload "$ETIQUETA" "$2"
             # La dirección de la API, como la que pone tauri-action para Windows: no cambia al publicar el borrador.
             NOMBRE=$(basename "$2")
             export NOMBRE
@@ -183,7 +185,7 @@ jobs:
 
       - name: Comprobar que la subida llegó intacta
         # GitHub calcula la suma SHA-256 de cada archivo que recibe y la enseña en la página de la release, así que no se
-        # publica un SHA256SUMS aparte. Aquí se compara con la suma calculada en esta máquina: si un instalador, su firma o
+        # publica un SHA256SUMS aparte. Aquí se compara con la suma calculada en esta máquina: si un instalador o
         # latest.json se dañaron al subir, el flujo falla y no hay nada que publicar. La etiqueta llega por una variable de entorno.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -193,7 +195,7 @@ jobs:
             --jq '.[] | select(.tag_name == env.ETIQUETA) | .assets[] | "\(.name) \(.digest)"')
           fallos=0
           nsis=app/src-tauri/target/release/bundle/nsis
-          for ruta in "$nsis"/*-setup.exe "$nsis"/*-setup.exe.sig appimage/*.AppImage appimage/*.AppImage.sig apk/*.apk apk/*.apk.sig latest.json; do
+          for ruta in "$nsis"/*-setup.exe appimage/*.AppImage apk/*.apk latest.json; do
             f=$(basename "$ruta")
             local_="sha256:$(sha256sum "$ruta" | cut -d' ' -f1)"
             remota=$(printf '%s\n' "$remotas" | awk -v n="$f" '$1 == n { print $2 }')
