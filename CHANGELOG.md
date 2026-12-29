@@ -10,6 +10,16 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.25.1 — 2026-12-29
+
+El escritorio ya no se ve a través de la ventana de Mado.
+
+### Arreglado
+
+- **Al agrandar la ventana ya no se transparentan los bordes.** Pasaba en Windows y en Linux: por un instante se veía
+  el escritorio, o lo que hubiera detrás, por los bordes derecho e inferior.
+- **En Linux, la ventana ya no aparece transparente al abrir Mado.** Por un instante se veía así la ventana entera.
+
 ## 0.25.0 — 2026-12-27
 
 Mado sincroniza bien con AniList las series que juntan dos partes en una página, y las que quitas de tu lista ya no vuelven.
