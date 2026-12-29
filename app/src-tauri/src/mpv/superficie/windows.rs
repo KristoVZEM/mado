@@ -1,18 +1,37 @@
 //! Windows: mpv crea su propia ventana, hija de la de Mado (`wid`), y pinta solo.
 
+use super::FONDO;
 use crate::mpv::ffi::{Libmpv, MpvHandle};
 use crate::mpv::reglas::EventoMpv;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+use windows_sys::Win32::Graphics::Dwm::{DWM_BB_ENABLE, DWM_BLURBEHIND, DwmEnableBlurBehindWindow};
 
 pub struct Superficie {
     wid: isize,
 }
 
-/// En Windows no hay nada que preparar en la ventana.
-pub fn montar<R: Runtime>(_app: &AppHandle<R>) -> Result<(), String> {
-    Ok(())
+/// Deja transparente solo el WebView, que es lo que mpv necesita. Tauri hace transparente también la ventana, y al
+/// agrandarla se veía el escritorio por los bordes hasta que el WebView pintaba la zona nueva.
+pub fn montar<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let ventana = app.get_webview_window("main").ok_or("no está la ventana principal")?;
+    let sin_transparencia =
+        DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE, fEnable: 0, hRgnBlur: std::ptr::null_mut(), fTransitionOnMaximized: 0 };
+    // SAFETY: la ventana existe y la estructura vive hasta que vuelve la llamada.
+    let r = unsafe { DwmEnableBlurBehindWindow(mango(&ventana)? as _, &sin_transparencia) };
+    if r < 0 {
+        return Err(format!("la ventana sigue transparente (código {r:#x})"));
+    }
+    // La ventana ignora el alfa y queda opaca; en el WebView, alfa 0 es transparente.
+    ventana.set_background_color(Some(FONDO)).map_err(|e| e.to_string())
+}
+
+fn mango<R: Runtime>(ventana: &WebviewWindow<R>) -> Result<isize, String> {
+    match ventana.window_handle().map_err(|_| "la ventana no tiene identificador")?.as_raw() {
+        RawWindowHandle::Win32(w) => Ok(w.hwnd.get()),
+        _ => Err("la ventana no es de Win32".into()),
+    }
 }
 
 /// La carpeta del exe: el instalador deja la DLL en su `lib`.
@@ -23,11 +42,7 @@ pub fn carpeta_biblioteca<R: Runtime>(_app: &AppHandle<R>) -> Option<PathBuf> {
 impl Superficie {
     pub fn crear<R: Runtime>(app: &AppHandle<R>) -> Result<Superficie, String> {
         let ventana = app.get_webview_window("main").ok_or("no está la ventana principal")?;
-        let mango = ventana.window_handle().map_err(|_| "la ventana no tiene identificador")?;
-        match mango.as_raw() {
-            RawWindowHandle::Win32(w) => Ok(Superficie { wid: w.hwnd.get() }),
-            _ => Err("la ventana no es de Win32".into()),
-        }
+        Ok(Superficie { wid: mango(&ventana)? })
     }
 
     pub fn opciones(&self) -> Vec<(&'static str, String)> {

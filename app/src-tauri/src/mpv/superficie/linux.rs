@@ -4,6 +4,7 @@
 //! GTK y el contexto de OpenGL son del hilo principal. Los comandos llegan por otros hilos y le pasan el trabajo con
 //! `en_gtk`; mpv avisa de cada fotograma desde los suyos y aquí solo se encola.
 
+use super::FONDO;
 use crate::mpv::ffi::render::{self, Contexto, FboOpengl, InicioOpengl, Param};
 use crate::mpv::ffi::{Libmpv, MpvHandle};
 use crate::mpv::reglas::EventoMpv;
@@ -16,6 +17,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
+use tauri::window::Color;
 use tauri::{AppHandle, Manager, Runtime};
 
 /// Lo que se espera a que el hilo de GTK atienda un encargo.
@@ -76,8 +78,19 @@ pub fn montar<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     capa.add(&area);
     capa.add_overlay(&web);
     caja.pack_start(&capa, true, true, 0);
+    poner_fondo(&caja)?;
     capa.show();
     CAPA.set(Some(Capa { area, render: None }));
+    Ok(())
+}
+
+/// Fondo opaco detrás del vídeo y del WebView. Tauri hace transparente también la ventana, y se veía el escritorio al abrir
+/// Mado y, al agrandarla, por los bordes hasta que el WebView pintaba la zona nueva.
+fn poner_fondo(caja: &gtk::Box) -> Result<(), String> {
+    let Color(r, g, b, _) = FONDO;
+    let estilo = gtk::CssProvider::new();
+    estilo.load_from_data(format!("box {{ background-color: rgb({r}, {g}, {b}); }}").as_bytes()).map_err(|e| e.to_string())?;
+    caja.style_context().add_provider(&estilo, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     Ok(())
 }
 
