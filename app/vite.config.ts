@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { execSync } from 'node:child_process';
 import process from 'node:process';
+import { quitarWoff } from './quitarWoff.ts';
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -16,7 +17,7 @@ function commitActual(): string {
 }
 
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [quitarWoff(), svelte()],
   define: { __COMMIT__: JSON.stringify(commitActual()) },
   // Para que Vite no oculte los errores de Rust.
   clearScreen: false,

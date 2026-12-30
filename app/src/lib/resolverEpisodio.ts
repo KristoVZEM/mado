@@ -1,6 +1,7 @@
 import type { Idioma, Playable } from '../../../core/src/index.ts';
 import { ajustes, asegurarAjustes, guardarAjusteSilencioso } from './ajustes.svelte.ts';
 import { fuentes } from './fuentes.ts';
+import { preparado } from './preparadoApp.ts';
 import { servidorGuardable, servidorPreferido } from './reproduccion.ts';
 
 /**
@@ -16,13 +17,13 @@ export async function resolverEpisodio(
   elegido?: string,
 ): Promise<Playable> {
   await asegurarAjustes();
-  return fuentes.resolver(
-    slug,
-    numero,
-    idioma,
-    elegido ?? servidorPreferido(ajustes.recordarServidor, ajustes.servidorUltimo),
-    excluidos,
-  );
+  const preferido = elegido ?? servidorPreferido(ajustes.recordarServidor, ajustes.servidorUltimo);
+  // Al pasar al episodio siguiente suele estar ya resuelto. Otro intento o un servidor elegido van a la fuente.
+  if (excluidos.length === 0 && elegido === undefined) {
+    const listo = await preparado.tomar(slug, numero, idioma, preferido);
+    if (listo) return listo;
+  }
+  return fuentes.resolver(slug, numero, idioma, preferido, excluidos);
 }
 
 /**
