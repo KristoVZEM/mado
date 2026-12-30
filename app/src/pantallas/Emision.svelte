@@ -1,25 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { agendaSemana } from '../../../core/src/index.ts';
-  import { clienteAnilist } from '../lib/anilistCliente.ts';
-  import {
-    emisionEntre,
-    estadoDatos,
-    fuenteObraGuardar,
-    guardarAjuste,
-    guardarEmision,
-    leerAjuste,
-    listarBiblioteca,
-    type EntradaEmision,
-  } from '../lib/datos.ts';
+  import { agenda, dejarDeVer, prepararAgenda, verDia } from '../lib/agenda.svelte.ts';
+  import type { EntradaEmision } from '../lib/datos.ts';
   import {
     agruparAgenda,
-    debeRefrescarAgenda,
     etiquetaSalida,
     proximoEnSalir,
     proximoQueSigues,
     diasDeSemana,
-    conResolucion,
     filtrarSigues,
     horaLocal,
     inicioDeSemana,
@@ -28,27 +16,14 @@
     necesitaComprobar,
     visibleEnAgenda,
   } from '../lib/emision.ts';
-  import { catalogoDeEmision, comprobarAgenda } from '../lib/comprobarAgenda.ts';
-  import { entradasDe } from '../lib/biblioteca.ts';
   import { elegidoALaVista, pantalla } from '../lib/pantalla.svelte.ts';
   import Esqueleto from '../lib/componentes/Esqueleto.svelte';
   import Vacio from '../lib/componentes/Vacio.svelte';
-  import { textoDeError } from '../lib/errores.ts';
-  import { fuentesFondo } from '../lib/fuentes.ts';
   import { inicialDe, portadaGrande } from '../lib/imagenes.ts';
-  import { conLimite } from '../lib/limite.ts';
   import { abrir } from '../lib/navegacion.svelte.ts';
-  import { depsResolver } from '../lib/resolverObraApp.ts';
-
-  /** Páginas de 50 que se piden como máximo a AniList para una semana (600 emisiones). */
-  const MAX_PAGINAS = 12;
-  const CLAVE_CARGA = 'anilist_agenda_cargada';
-  /** AniList puede esperar minutos tras un 429, y hasta que responda lo no comprobado sigue oculto. */
-  const LIMITE_AGENDA_MS = 60_000;
 
   const inicioS = inicioDeSemana(Date.now());
   const dias = diasDeSemana(inicioS);
-  const finS = dias[6]!.hastaS;
   const ahoraInicialS = Date.now() / 1000;
   /** Se refresca cada minuto para que «Sale en 25 min» y las marcas de «sin ver» no se queden viejos. */
   let ahoraS = $state(ahoraInicialS);
@@ -57,39 +32,25 @@
     return () => clearInterval(t);
   });
 
-  let entradas = $state<EntradaEmision[]>([]);
-  let cargando = $state(true);
-  /** Aún no se sabe si toca actualizar la agenda: un día sin nada visible no se da todavía por vacío. */
-  let preparando = $state(true);
-  let actualizando = $state(false);
-  let avisoDatos = $state('');
-  let avisoRed = $state('');
-  let comprobando = $state(false);
-  /** La última comprobación dejó obras sin mirar (sin red, desafío o algún fallo). */
-  let incompleta = $state(false);
-  let cancelado = false;
-  onDestroy(() => (cancelado = true));
   let soloSigues = $state(false);
   const indiceHoy = Math.max(0, dias.findIndex((d) => ahoraInicialS >= d.desdeS && ahoraInicialS < d.hastaS));
   let diaSel = $state(indiceHoy);
-  /** Último episodio visto de cada serie de tu biblioteca, para marcar lo que ya salió y no has visto. */
-  let ultimos = $state(new Map<number, number | null>());
-  /** Cómo sigues cada una, para las que se encuentran en animeav1 durante la sesión. */
-  let estados = new Map<number, number | null>();
-  /** La lectura de la biblioteca que rellena los dos mapas; si falla, se resuelve igual. */
-  let bibliotecaLeida: Promise<void> = Promise.resolve();
+  verDia(dias[indiceHoy]!);
+  onDestroy(dejarDeVer);
+  onMount(() => void prepararAgenda());
+
   /** Pósteres que no cargaron: solo entonces se ve la letra de respaldo (si no, se transparentaría al pasar el ratón). */
   let fallidas = $state<number[]>([]);
 
   /** Solo lo que se puede abrir en animeav1. */
-  const visibles = $derived(entradas.filter(visibleEnAgenda));
+  const visibles = $derived(agenda.entradas.filter(visibleEnAgenda));
   const porDia = $derived(agruparAgenda(visibles, inicioS));
   const lista = $derived(filtrarSigues(porDia[diaSel] ?? [], soloSigues));
   /** Lo próximo de lo que sigues en la semana o, si no sigues nada que se emita, lo próximo en salir. */
   const proximo = $derived(proximoQueSigues(visibles, ahoraS) ?? proximoEnSalir(visibles, ahoraS));
   /** Con el día vacío no se afirma que no se emita nada, ni que no esté en animeav1 sin haberlo comprobado. */
   const vacio = $derived.by(() => {
-    const delDia = agruparAgenda(entradas, inicioS)[diaSel] ?? [];
+    const delDia = agruparAgenda(agenda.entradas, inicioS)[diaSel] ?? [];
     if (delDia.length === 0) {
       return { titulo: 'Sin emisiones guardadas este día', texto: 'La agenda se actualiza al abrir esta sección con conexión.' };
     }
@@ -99,74 +60,9 @@
     return { titulo: 'Nada de este día está en animeav1', texto: 'Prueba otro día.' };
   });
 
-  onMount(async () => {
-    try {
-      avisoDatos = (await estadoDatos()) ?? '';
-    } catch (e) {
-      avisoDatos = textoDeError(e);
-    }
-    if (avisoDatos) {
-      cargando = false;
-      return;
-    }
-    bibliotecaLeida = listarBiblioteca()
-      .then((b) => {
-        const mias = entradasDe(b, 'todos');
-        ultimos = new Map(mias.map((x) => [x.aid, x.ultimoEpisodio]));
-        estados = new Map(mias.map((x) => [x.aid, x.estado]));
-      })
-      .catch((e) => console.error(e));
-    // Primero lo que ya hay guardado, para no esperar a la red.
-    entradas = await emisionEntre(inicioS, finS).catch((e) => {
-      console.error(e);
-      return [];
-    });
-    cargando = false;
-
-    const ultima = Number(await leerAjuste(CLAVE_CARGA).catch(() => null));
-    if (!debeRefrescarAgenda(Number.isFinite(ultima) && ultima > 0 ? ultima : null, Date.now())) {
-      preparando = false;
-      void comprobar();
-      return;
-    }
-    actualizando = true;
-    preparando = false;
-    try {
-      // El límite envuelve solo la petición: una respuesta tardía se descarta y no llega a guardarse.
-      const { medias, items } = await conLimite(agendaSemana(clienteAnilist, inicioS, finS, MAX_PAGINAS), LIMITE_AGENDA_MS);
-      await guardarEmision(inicioS, finS, medias, items);
-      // Primero se muestra lo guardado; anotar la hora de la carga es secundario y no debe dejar la lista vacía.
-      entradas = await emisionEntre(inicioS, finS);
-      await guardarAjuste(CLAVE_CARGA, String(Date.now())).catch((e) => console.error(e));
-    } catch (e) {
-      console.error(e);
-      avisoRed = 'No se pudo actualizar la agenda; se muestra la última guardada.';
-    } finally {
-      actualizando = false;
-      void comprobar();
-    }
-  });
-
-  /** Busca en animeav1 lo que falta por comprobar; cada serie aparece en cuanto se encuentra. */
-  async function comprobar() {
-    if (comprobando) return;
-    comprobando = true;
-    try {
-      // Sin los estados, una serie que sigues y se resuelve ahora saldría sin «Sigues» hasta volver a abrir.
-      await bibliotecaLeida;
-      const fin = await comprobarAgenda(entradas, dias[diaSel]!, {
-        catalogoEmision: () => catalogoDeEmision((n) => fuentesFondo.catalogo({ estado: 'emision', pagina: n })),
-        resolver: (previos) => depsResolver('baja', previos),
-        guardar: fuenteObraGuardar,
-        alResolver: (id, serie) =>
-          (entradas = conResolucion(entradas, id, serie, Date.now(), serie ? (estados.get(serie.aid) ?? null) : null)),
-        cancelado: () => cancelado,
-        ahoraMs: () => Date.now(),
-      });
-      incompleta = fin === 'incompleta';
-    } finally {
-      comprobando = false;
-    }
+  function elegirDia(i: number) {
+    diaSel = i;
+    verDia(dias[i]!); // sus series se comprueban antes
   }
 
   function titulo(e: EntradaEmision): string {
@@ -183,9 +79,9 @@
 <main class="pantalla">
   <h1>Emisión</h1>
 
-  {#if avisoDatos}<p class="error" role="alert">Datos locales no disponibles: {avisoDatos}</p>{/if}
-  {#if avisoRed}<p class="aviso">{avisoRed}</p>{/if}
-  {#if incompleta}<p class="aviso">No se pudo comprobar toda la agenda en animeav1; puede faltar alguna serie.</p>{/if}
+  {#if agenda.avisoDatos}<p class="error" role="alert">Datos locales no disponibles: {agenda.avisoDatos}</p>{/if}
+  {#if agenda.avisoRed}<p class="aviso">{agenda.avisoRed}</p>{/if}
+  {#if agenda.incompleta}<p class="aviso">No se pudo comprobar toda la agenda en animeav1; puede faltar alguna serie.</p>{/if}
 
   {#if proximo}
     <section class="hoy zona-oscura" aria-label={proximo.estado === 1 ? 'Lo próximo de lo que sigues' : 'Lo próximo en salir'}>
@@ -206,7 +102,7 @@
   <div class="barra">
     <div class="filtros dias deslizable" role="group" aria-label="Día" {@attach elegidoALaVista(diaSel)}>
       {#each dias as d, i (d.desdeS)}
-        <button aria-pressed={diaSel === i} onclick={() => (diaSel = i)}>{d.etiqueta}</button>
+        <button aria-pressed={diaSel === i} onclick={() => elegirDia(i)}>{d.etiqueta}</button>
       {/each}
     </div>
     <label class="interruptor">
@@ -214,17 +110,17 @@
     </label>
   </div>
 
-  {#if cargando}<Esqueleto variante={pantalla.movil ? 'cuadricula' : 'fila'} cantidad={6} />{/if}
-  {#if actualizando}<p class="aviso">Actualizando la agenda…</p>{/if}
-  {#if comprobando}<p class="aviso">Comprobando qué series están en animeav1…</p>{/if}
+  {#if agenda.cargando}<Esqueleto variante={pantalla.movil ? 'cuadricula' : 'fila'} cantidad={6} />{/if}
+  {#if agenda.actualizando}<p class="aviso">Actualizando la agenda…</p>{/if}
+  {#if agenda.comprobando}<p class="aviso">Comprobando qué series están en animeav1…</p>{/if}
 
-  {#if !cargando && !avisoDatos}
+  {#if !agenda.cargando && !agenda.avisoDatos}
     {#if lista.length === 0}
       {#if soloSigues}
         <Vacio titulo="Nada de lo que sigues sale este día" texto="Prueba otro día o mira toda la agenda.">
           <button onclick={() => (soloSigues = false)}>Ver toda la agenda</button>
         </Vacio>
-      {:else if preparando || actualizando || comprobando}
+      {:else if agenda.preparando || agenda.actualizando || agenda.comprobando}
         <Esqueleto variante={pantalla.movil ? 'cuadricula' : 'fila'} cantidad={6} />
       {:else}
         <Vacio titulo={vacio.titulo} texto={vacio.texto} />
@@ -247,8 +143,8 @@
                   />
                 {/if}
                 <span class="hora">{horaLocal(e.emiteEn)}</span>
-                {#if e.estado === 1 && !(pantalla.movil && e.aid !== null && sinVer(e, ahoraS, ultimos.get(e.aid)))}<span class="sigues">Sigues</span>{/if}
-                {#if e.aid !== null && sinVer(e, ahoraS, ultimos.get(e.aid))}<span class="sin-ver">Sin ver</span>{/if}
+                {#if e.estado === 1 && !(pantalla.movil && e.aid !== null && sinVer(e, ahoraS, agenda.ultimos.get(e.aid)))}<span class="sigues">Sigues</span>{/if}
+                {#if e.aid !== null && sinVer(e, ahoraS, agenda.ultimos.get(e.aid))}<span class="sin-ver">Sin ver</span>{/if}
                 <span class="contorno"></span>
               </span>
               <span class="texto">

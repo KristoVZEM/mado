@@ -1,4 +1,5 @@
 import { confianza, UMBRAL_AUTO, UMBRAL_MINIMO, type MediaAnilist, type ResultadoBusqueda } from '../../../core/src/index.ts';
+import type { SerieFuente } from './datos.ts';
 import { titulosParaBuscar } from './emision.ts';
 
 export interface RelacionAResolver {
@@ -56,6 +57,26 @@ export function aObraAResolver(
   };
 }
 
+const aCandidato = (obra: ObraAResolver) => ({
+  anilistId: obra.anilistId,
+  tituloRomaji: obra.tituloRomaji,
+  tituloIngles: obra.tituloIngles,
+  tituloNativo: null,
+  sinonimos: obra.sinonimos,
+  anio: null,
+  episodios: null,
+});
+
+/** La serie de `lista` con el título de la obra, si está: el mismo resultado que `resolverObra`, pero sin pedir nada. */
+export function porTituloExacto(obra: ObraAResolver, lista: readonly ResultadoBusqueda[]): SerieFuente | null {
+  const candidato = aCandidato(obra);
+  const mejor = lista
+    .map((res) => ({ res, c: confianza({ titulo: res.title }, candidato) }))
+    .filter((p) => p.c >= EXACTO)
+    .sort((a, b) => b.c - a.c || a.res.aid - b.res.aid)[0];
+  return mejor ? { aid: mejor.res.aid, slug: mejor.res.slug, titulo: mejor.res.title } : null;
+}
+
 /**
  * En qué serie de animeav1 está una obra de AniList. Título exacto → esa. Si no, se leen las fichas de los mejores
  * candidatos: mismo malId → esa; malId de una PREQUEL/SEQUEL y la ficha tiene más episodios que esa parte → esa
@@ -63,15 +84,7 @@ export function aObraAResolver(
  * Lanza si falla la red: eso no significa que animeav1 no la tenga.
  */
 export async function resolverObra(obra: ObraAResolver, deps: DepsResolver): Promise<Resolucion> {
-  const candidato = {
-    anilistId: obra.anilistId,
-    tituloRomaji: obra.tituloRomaji,
-    tituloIngles: obra.tituloIngles,
-    tituloNativo: null,
-    sinonimos: obra.sinonimos,
-    anio: null,
-    episodios: null,
-  };
+  const candidato = aCandidato(obra);
   const vistos = new Map<string, Puntuado>();
   const anadir = (lista: readonly ResultadoBusqueda[]) => {
     for (const res of lista) {

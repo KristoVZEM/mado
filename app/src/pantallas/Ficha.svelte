@@ -90,9 +90,13 @@
         episodios: numeros.length || null,
         malId: ficha?.malId ?? null,
       });
-      vinculo = await refrescarSiHaceFalta(estadoV.actual, serie.titulo);
+      // Lo guardado se enseña ya; si está caducado, lo nuevo lo sustituye al llegar.
+      vinculo = estadoV.actual;
       candidatos = estadoV.candidatos;
       if (vinculo?.media) void cargarTmdb(vinculo.media);
+      const fresco = await refrescarSiHaceFalta(estadoV.actual, serie.titulo);
+      // Si mientras tanto se eligió otra obra, manda la elegida.
+      if (fresco !== estadoV.actual && fresco?.vinculo.anilistId === vinculo?.vinculo.anilistId) vinculo = fresco;
     } catch (e) {
       console.error(e);
     }
@@ -129,9 +133,12 @@
   );
   /** «Si te gustó esta…»: lo que recomienda la comunidad de AniList, sin la propia obra ni las relacionadas. */
   let recomendadas = $state<ObraTarjeta[]>([]);
+  let obraRecomendada: number | null = null;
   $effect(() => {
     const m = media;
-    recomendadas = [];
+    // Los mismos datos más nuevos no vacían la sección: parpadearía.
+    if (m?.anilistId !== obraRecomendada) recomendadas = [];
+    obraRecomendada = m?.anilistId ?? null;
     if (!m) return;
     let vigente = true;
     recomendacionesDe(m.anilistId).then(

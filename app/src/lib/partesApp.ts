@@ -1,4 +1,5 @@
-import type { Ficha, MediaAnilist } from '../../../core/src/index.ts';
+import { obraPorId, type Ficha, type MediaAnilist } from '../../../core/src/index.ts';
+import { clienteAnilistFondo } from './anilistCliente.ts';
 import { episodiosLeer, estadoDatos, guardarAjuste, guardarMedia, guardarPartes, leerAjuste, vinculosFirmes } from './datos.ts';
 import { fichaDeCache } from './fichaCache.ts';
 import { obraDeAnilist } from './obraAnilistApp.ts';
@@ -8,6 +9,7 @@ import { revisarPartes, type DepsPartes } from './partes.ts';
 const VERSION_REPASO_PARTES = 1;
 
 const deps: DepsPartes = { obra: obraDeAnilist, guardarMedia, guardarPartes };
+const depsFondo: DepsPartes = { ...deps, obra: (id) => obraPorId(clienteAnilistFondo, id) };
 
 /** Con la ficha recién leída de la fuente. Devuelve si cambió el reparto. Nunca lanza. */
 export async function revisarPartesDe(aid: number, media: MediaAnilist, ficha: Ficha): Promise<boolean> {
@@ -31,7 +33,7 @@ export async function repasarPartesAlAbrir(): Promise<void> {
     for (const v of await vinculosFirmes()) {
       try {
         const ficha = fichaDeCache((await episodiosLeer(v.slug))?.datos ?? null);
-        if (ficha) await revisarPartes(v.aid, v.media, ficha, deps);
+        if (ficha) await revisarPartes(v.aid, v.media, ficha, depsFondo);
       } catch (e) {
         fallos++;
         console.error('repaso de partes:', e instanceof Error ? e.name : e);

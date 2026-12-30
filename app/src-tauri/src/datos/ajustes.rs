@@ -111,8 +111,13 @@ const CLAVE_POPULARES: &str = "inicio_populares";
 /// Ocupa unos 25 KB; el tope deja margen para lo recordado sin dejar que crezca sin límite.
 const MAX_POPULARES: usize = 256 * 1024;
 
-fn populares_valido(valor: &str) -> bool {
-    valor.len() <= MAX_POPULARES && serde_json::from_str::<serde_json::Value>(valor).is_ok_and(|v| v.is_object())
+/// Primera página de cada fila del Catálogo, para enseñarla antes de que conteste la fuente: un objeto JSON que escribe la app.
+const CLAVE_FILAS_CATALOGO: &str = "catalogo_filas";
+/// Son 40 series con su título y su slug (de hasta 300 bytes cada uno).
+const MAX_FILAS_CATALOGO: usize = 64 * 1024;
+
+fn objeto_json_de_hasta(valor: &str, tope: usize) -> bool {
+    valor.len() <= tope && serde_json::from_str::<serde_json::Value>(valor).is_ok_and(|v| v.is_object())
 }
 
 const PREFIJO_IDIOMA: &str = "idioma:";
@@ -155,10 +160,17 @@ pub fn validar(clave: &str, valor: &str) -> Resultado<()> {
         };
     }
     if clave == CLAVE_POPULARES {
-        return if populares_valido(valor) {
+        return if objeto_json_de_hasta(valor, MAX_POPULARES) {
             Ok(())
         } else {
             invalido(format!("inicio_populares: debe ser un objeto JSON de hasta {MAX_POPULARES} bytes"))
+        };
+    }
+    if clave == CLAVE_FILAS_CATALOGO {
+        return if objeto_json_de_hasta(valor, MAX_FILAS_CATALOGO) {
+            Ok(())
+        } else {
+            invalido(format!("catalogo_filas: debe ser un objeto JSON de hasta {MAX_FILAS_CATALOGO} bytes"))
         };
     }
     if aid_de_idioma(clave).is_some() {
@@ -176,6 +188,7 @@ fn validar_clave(clave: &str) -> Resultado<()> {
     if NUMERICOS.iter().any(|(c, _, _)| *c == clave) || clave == CLAVE_SERVIDOR
         || clave == CLAVE_CARPETA_RESPALDOS
         || clave == CLAVE_POPULARES
+        || clave == CLAVE_FILAS_CATALOGO
         || RESERVADAS.contains(&clave)
         || aid_de_idioma(clave).is_some()
     {
@@ -288,6 +301,18 @@ mod pruebas {
         assert_eq!(leer(&conn, "anilist_client_id").unwrap(), Some("12345".to_string()));
         assert!(guardar(&conn, "anilist_client_id", "0").is_err());
         assert!(guardar(&conn, "anilist_client_id", "abc").is_err());
+    }
+
+    #[test]
+    fn las_filas_del_catalogo_son_un_objeto_json_con_tope() {
+        let conn = abrir_en_memoria().unwrap();
+        assert_eq!(leer(&conn, "catalogo_filas").unwrap(), None);
+        guardar(&conn, "catalogo_filas", r#"{"populares":[]}"#).unwrap();
+        assert_eq!(leer(&conn, "catalogo_filas").unwrap().as_deref(), Some(r#"{"populares":[]}"#));
+        let enorme = format!(r#"{{"x":"{}"}}"#, "a".repeat(MAX_FILAS_CATALOGO));
+        for malo in ["", "[]", "{roto", enorme.as_str()] {
+            assert!(guardar(&conn, "catalogo_filas", malo).is_err());
+        }
     }
 
     #[test]

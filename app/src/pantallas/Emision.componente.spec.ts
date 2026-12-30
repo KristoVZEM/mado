@@ -5,6 +5,7 @@ import Emision from './Emision.svelte';
 import { SinRed } from '../../../core/src/errors.ts';
 import type { ResultadoBusqueda } from '../../../core/src/index.ts';
 import type { EntradaEmision } from '../lib/datos.ts';
+import { prepararAgenda, reiniciarAgenda } from '../lib/agenda.svelte.ts';
 import { fuentes, fuentesFondo } from '../lib/fuentes.ts';
 import { nav } from '../lib/navegacion.svelte.ts';
 import { backendVacio } from '../pruebas/datos.ts';
@@ -47,6 +48,7 @@ describe('Emisión: solo lo que está en animeav1', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: AHORA });
     reiniciarTauri();
     reiniciarNavegacion();
+    reiniciarAgenda();
     backendVacio();
     // La agenda está recién cargada: no se vuelve a pedir a AniList.
     responder('leer_ajuste', (args: unknown) =>
@@ -183,24 +185,57 @@ describe('Emisión: solo lo que está en animeav1', () => {
     expect(screen.getByRole('status', { name: 'Cargando' })).toBeTruthy();
     expect(document.querySelector('.vacio')).toBeNull();
     sinComprobar.unmount();
+    reiniciarAgenda();
 
     responder('emision_entre', [e(1, 'Mi serie', { aid: 7, slug: 'mi-serie', vinculada: true })]);
     await montado();
     expect(titulos()).toEqual(['Mi serie']);
   });
 
-  it('al salir de la pantalla a media comprobación no pide ni guarda nada más', async () => {
+  it('al salir de la pantalla la comprobación sigue, y al volver no empieza otra vez', async () => {
     const primera = pendiente<ResultadoBusqueda[]>();
     vi.mocked(fuentesFondo.buscar).mockReturnValueOnce(primera.promesa);
     responder('emision_entre', [e(3, 'Primera'), e(4, 'Segunda', { emiteEn: ahoraS + 700 })]);
     const { unmount } = await montado();
     expect(fuentesFondo.buscar).toHaveBeenCalledTimes(1);
     unmount();
+    await montado();
+    expect(fuentesFondo.catalogo).toHaveBeenCalledTimes(1);
+    expect(fuentesFondo.buscar).toHaveBeenCalledTimes(1);
     primera.resolver([]);
     await asentar();
-    expect(fuentesFondo.buscar).toHaveBeenCalledTimes(1);
-    // Lo que ya estaba en marcha sí se recuerda; lo siguiente ni se pide ni se guarda.
-    expect(llamadasA('fuente_obra_guardar')).toEqual([{ anilistId: 3, serie: null }]);
+    expect(llamadasA('fuente_obra_guardar')).toEqual([{ anilistId: 3, serie: null }, { anilistId: 4, serie: null }]);
+  });
+
+  it('preparada al abrir Mado, sale entera nada más entrar', async () => {
+    responder('emision_entre', [e(2, 'Sousou no Frieren')]);
+    await prepararAgenda();
+    // La base falsa no guarda lo resuelto: lo encontrado en la sesión no se pierde al volver a leerla.
+    vi.mocked(fuentesFondo.catalogo).mockReturnValue(new Promise(() => {}));
+    await montado();
+    expect(titulos()).toEqual(['Sousou no Frieren']);
+  });
+
+  it('al volver a la pantalla se ve lo que cambió en la biblioteca, aunque siga comprobando', async () => {
+    vi.mocked(fuentesFondo.buscar).mockReturnValue(new Promise(() => {}));
+    const mia = { aid: 7, slug: 'mi-serie', tituloSerie: 'Mi serie', vinculada: true };
+    responder('emision_entre', [e(1, 'Mi serie', mia), e(3, 'Otra')]);
+    const { unmount } = await montado();
+    expect(document.querySelector('.sigues')).toBeNull();
+    unmount();
+    responder('emision_entre', [e(1, 'Mi serie', { ...mia, estado: 1 }), e(3, 'Otra')]);
+    await montado();
+    expect(document.querySelector('.sigues')?.textContent).toBe('Sigues');
+  });
+
+  it('con otra semana empieza de cero', async () => {
+    responder('emision_entre', [e(2, 'Sousou no Frieren')]);
+    await prepararAgenda();
+    vi.setSystemTime(new Date(2026, 11, 30, 12, 0, 0));
+    responder('emision_entre', []);
+    await montado();
+    expect(titulos()).toEqual([]);
+    expect(llamadasA('emision_entre').at(-1)).toEqual({ desde: new Date(2026, 11, 28).getTime() / 1000, hasta: new Date(2027, 0, 4).getTime() / 1000 });
   });
 
   it('una serie que sigues, encontrada en esta sesión, sale con «Sigues» sin recargar', async () => {

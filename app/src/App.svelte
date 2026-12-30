@@ -17,6 +17,8 @@
   import { ejecutarAlCerrar } from './lib/cierre.ts';
   import { cerrarReproductor } from './lib/reproductor.svelte.ts';
   import { pantallaDeVideo } from './lib/mpv.ts';
+  import { prepararAgenda } from './lib/agenda.svelte.ts';
+  import { clienteAnilistFondo } from './lib/anilistCliente.ts';
   import { asegurarVinculo } from './lib/anilistServicio.ts';
   import { estadoDatos, guardarAjuste, leerAjuste, pendientesEmparejar, reintentarNingunos } from './lib/datos.ts';
   import { crearEmparejador } from './lib/emparejado.ts';
@@ -101,6 +103,8 @@
       void montarColaDescargas().catch((e) => console.error('cola de descargas:', e));
       void montarAvisosDescargas().catch((e) => console.error('avisos de descargas:', e));
     }
+    // Para que Emisión esté lista al entrar. Sus peticiones a animeav1 van con prioridad baja.
+    void dormir(3000).then(prepararAgenda);
     void dormir(15_000).then(iniciarRespaldoAutomatico);
     // Versión nueva: se mira poco después de abrir y se repite cada media hora por si el primer intento se aplazó
     // por un episodio en marcha. `comprobarSiToca` respeta el ajuste y no pasa de una comprobación al día.
@@ -129,7 +133,7 @@
           emparejar: async (p) => {
             // El malId sale de la caché de episodios o de la fuente con prioridad baja; sin él, solo por título.
             const malId = await malIdDeSerie(p.slug);
-            const r = await asegurarVinculo({ aid: p.aid, slug: p.slug, titulo: p.titulo }, { malId: malId ?? null });
+            const r = await asegurarVinculo({ aid: p.aid, slug: p.slug, titulo: p.titulo }, { malId: malId ?? null }, clienteAnilistFondo);
             return r.actual ? 'ok' : 'error';
           },
           pausa: dormir,
