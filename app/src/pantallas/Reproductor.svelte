@@ -27,6 +27,8 @@
   import { crearGuardado } from '../lib/guardado.ts';
   import { VELOCIDADES, etiquetaVelocidad } from '../lib/velocidad.ts';
   import { estadoSiguiente } from '../lib/siguiente.ts';
+  import { tocaPreparar } from '../lib/preparado.ts';
+  import { preparado } from '../lib/preparadoApp.ts';
   import { funciones } from '../lib/sistema.ts';
   import { recordarServidor, resolverEpisodio } from '../lib/resolverEpisodio.ts';
   import { estaEsperandoDatos, fraccionAlmacenada } from '../lib/buffer.ts';
@@ -154,6 +156,14 @@
 
   $effect(() => {
     if (proximo?.saltar && ajustes.siguienteAuto) irAlSiguiente();
+  });
+
+  // Cerca del final se busca ya el vídeo del siguiente, para que el cambio no espere a la fuente.
+  const preparando = $derived(video.fase === 'listo' && tocaPreparar(reproductor.posicion, reproductor.duracion));
+  $effect(() => {
+    if (!preparando || siguiente === undefined) return;
+    if (decidirOrigen(filaDe(anime.aid, siguiente), idioma, undefined).tipo === 'local') return;
+    preparado.preparar(anime.slug, siguiente, idioma);
   });
 
   // Guarda mientras se reproduce (con límite) y marca visto al cruzar el umbral o al terminar.

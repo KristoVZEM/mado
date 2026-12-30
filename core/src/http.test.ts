@@ -411,3 +411,22 @@ test('alFallarIntento no avisa de un desafío, y si lanza no rompe la petición'
   });
   assert.equal((await conOyenteRoto.get('https://x.test/')).status, 200);
 });
+
+test('la pausa es por servidor: pedir a otro no espera, repetir en el mismo sí', async () => {
+  const reloj = relojFalso();
+  const pedidas: [string, number][] = [];
+  const http = createHttp({
+    ...reloj,
+    gapMs: 1500,
+    fetch: async (url) => {
+      pedidas.push([new URL(String(url)).host, reloj.now()]);
+      return new Response('ok');
+    },
+  });
+  await http.get('https://a.test/1');
+  await http.get('https://b.test/1');
+  assert.deepEqual(reloj.esperas, []);
+  await http.get('https://a.test/2');
+  assert.deepEqual(reloj.esperas, [1500]);
+  assert.deepEqual(pedidas, [['a.test', 10_000], ['b.test', 10_000], ['a.test', 11_500]]);
+});

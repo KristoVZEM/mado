@@ -181,3 +181,52 @@ test('resolver no inventa malId si el JSON no lo trae', async () => {
   const f = crearFuentes({ http: httpFalso({ '/media/one-piece/1/__data.json': episodioPayload }) });
   assert.equal('malId' in (await f.resolver('one-piece', 1, 'SUB')), false);
 });
+
+/** Cuenta las lecturas de la página del episodio; `embeds` da los de cada lectura. */
+function httpContando(embeds: (lectura: number) => { server: string; url: string }[]) {
+  const cuenta = { paginas: 0 };
+  const http: Http = {
+    userAgent: 'UA-test',
+    get: async (url) => {
+      if (url.includes('/m3u8/')) return url.endsWith('/abc') ? new Response('#EXTM3U\n') : new Response('no', { status: 404 });
+      return new Response(JSON.stringify(payloadEpisodio(embeds(++cuenta.paginas))));
+    },
+  };
+  return { http, cuenta };
+}
+
+test('los servidores y otro intento salen de lo ya leído del episodio, y caduca a los 10 minutos', async () => {
+  const { http, cuenta } = httpContando(() => [ZILLA, MP4]);
+  let t = 0;
+  const f = crearFuentes({ http, ahora: () => t, capturarStream: async () => 'https://mp4.test/v.mp4' });
+  await f.resolver('one-piece', 1);
+  assert.deepEqual(await f.servidores('one-piece', 1), ['HLS', 'MP4Upload']);
+  assert.equal((await f.resolver('one-piece', 1, 'SUB', undefined, ['HLS'])).servidor, 'MP4Upload');
+  assert.equal(cuenta.paginas, 1);
+  await f.servidores('one-piece', 2);
+  assert.equal(cuenta.paginas, 2);
+  t = 10 * 60_000;
+  await f.servidores('one-piece', 1);
+  assert.equal(cuenta.paginas, 3);
+});
+
+test('si lo guardado ya no sirve, se vuelve a leer una vez antes de rendirse', async () => {
+  const VIEJA = { server: 'HLS', url: 'https://player.zilla-networks.com/play/def' };
+  const { http, cuenta } = httpContando((n) => [n === 1 ? VIEJA : ZILLA]);
+  const f = crearFuentes({ http });
+  await f.servidores('one-piece', 1);
+  assert.equal((await f.resolver('one-piece', 1)).url, 'https://player.zilla-networks.com/m3u8/abc');
+  assert.equal(cuenta.paginas, 2);
+  await assert.rejects(f.resolver('one-piece', 9, 'DUB'), SinServidor);
+  assert.equal(cuenta.paginas, 3, 'recién leído no se repite');
+});
+
+test('una lectura fallida del episodio no se recuerda', async () => {
+  const { http, cuenta } = httpContando(() => [ZILLA]);
+  let roto = true;
+  const f = crearFuentes({ http: { userAgent: 'UA', get: async (u) => (roto ? new Response('no', { status: 404 }) : http.get(u)) } });
+  await assert.rejects(f.servidores('one-piece', 1));
+  roto = false;
+  assert.deepEqual(await f.servidores('one-piece', 1), ['HLS']);
+  assert.equal(cuenta.paginas, 1);
+});

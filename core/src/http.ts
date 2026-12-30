@@ -14,7 +14,7 @@ export interface HttpOptions {
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
-  /** Pausa mínima entre el inicio de dos peticiones. */
+  /** Pausa mínima entre el inicio de dos peticiones al mismo servidor. */
   gapMs?: number;
   /** Espera máxima de una petición. Con una función se consulta en cada petición (para poder cambiarla en marcha). */
   timeoutMs?: number | (() => number);
@@ -27,6 +27,15 @@ export interface HttpOptions {
    * conexión. No debe lanzar; si lanza, se ignora.
    */
   alFallarIntento?: (e: SinRed, prioridad: Prioridad) => void;
+}
+
+/** El servidor de una URL, para llevar una cola por cada uno. */
+function servidorDe(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
 }
 
 /** Quita el query y el fragmento: una URL de vídeo puede llevar un token en el query que no debe llegar a los mensajes. */
@@ -83,39 +92,51 @@ export function createHttp(opts: HttpOptions = {}): HttpConPrioridad {
   const retries = opts.retries ?? 2;
   const backoffMs = opts.backoffMs ?? 500;
 
-  // Cola de turnos con dos prioridades: aunque lleguen peticiones a la vez, cada una espera su turno y arranca al menos
+  // Una cola de turnos por servidor (la pausa es cortesía con cada uno: pedir el vídeo a otro no tiene por qué esperar a la
+  // web), con dos prioridades: aunque lleguen peticiones a la vez, cada una espera su turno y arranca al menos
   // gapMs después de la anterior. El siguiente se elige DESPUÉS de esperar la pausa: una petición `alta` (lo que hace el
   // usuario) que llega mientras se espera por una `baja` (tareas de fondo) pasa por delante, y espera como mucho el resto
   // de la pausa, no toda la cola.
-  let ultimo = -Infinity;
-  const pendientes: Record<Prioridad, Array<() => void>> = { alta: [], baja: [] };
-  let bombeando = false;
-  async function bombear(): Promise<void> {
-    if (bombeando) return;
-    bombeando = true;
+  interface Cola {
+    ultimo: number;
+    pendientes: Record<Prioridad, Array<() => void>>;
+    bombeando: boolean;
+  }
+  const colas = new Map<string, Cola>();
+  async function bombear(cola: Cola): Promise<void> {
+    if (cola.bombeando) return;
+    cola.bombeando = true;
+    const { pendientes } = cola;
     try {
       while (pendientes.alta.length + pendientes.baja.length > 0) {
-        const espera = ultimo + gapMs - now();
+        const espera = cola.ultimo + gapMs - now();
         if (espera > 0) await sleep(espera);
         const siguiente = pendientes.alta.shift() ?? pendientes.baja.shift();
         if (!siguiente) continue;
-        ultimo = now();
+        cola.ultimo = now();
         siguiente();
       }
     } finally {
-      bombeando = false;
+      cola.bombeando = false;
     }
   }
-  function turno(prioridad: Prioridad): Promise<void> {
+  function turno(url: string, prioridad: Prioridad): Promise<void> {
+    const servidor = servidorDe(url);
+    let cola = colas.get(servidor);
+    if (!cola) {
+      cola = { ultimo: -Infinity, pendientes: { alta: [], baja: [] }, bombeando: false };
+      colas.set(servidor, cola);
+    }
+    const suya = cola;
     return new Promise<void>((resolver) => {
-      pendientes[prioridad].push(resolver);
-      void bombear();
+      suya.pendientes[prioridad].push(resolver);
+      void bombear(suya);
     });
   }
 
   async function pedir(url: string, init: RequestInit, prioridad: Prioridad): Promise<Response> {
     for (let intento = 0; ; intento++) {
-      await turno(prioridad);
+      await turno(url, prioridad);
       try {
         const res = await doFetch(url, {
           ...init,

@@ -38,5 +38,6 @@ vi.mock('../lib/fuentes.ts', () => ({
     buscar: vi.fn(async () => []),
     catalogo: vi.fn(async () => []),
     episodios: vi.fn(async () => ({ title: '', episodes: [], synopsis: '', genres: [], status: '', anio: null })),
+    resolver: vi.fn(async () => Promise.reject(new Error('sin preparar'))),
   },
 }));

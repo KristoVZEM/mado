@@ -6,8 +6,8 @@ import { conTopeDeConexion } from './conexion.ts';
 import { esperaMs } from './datosAjustes.ts';
 
 /**
- * Las peticiones a la fuente salen por Rust (plugin-http), sin CORS, y comparten UNA cola con pausa mínima entre ellas
- * (cortesía con la fuente). MP4Upload se resuelve cargando el embed en un WebView oculto (comando `resolve_webview`).
+ * Las peticiones a la fuente salen por Rust (plugin-http), sin CORS, y comparten UN cliente, con pausa mínima entre
+ * las que van al mismo servidor (cortesía con la fuente). MP4Upload se resuelve cargando el embed en un WebView oculto (comando `resolve_webview`).
  */
 export const http = createHttp({
   // Con tope de conexión: si el proveedor bloquea la fuente, cada intento falla en segundos (ver `conexion.ts`).
@@ -35,7 +35,7 @@ export const fuentes = crearFuentes({
 });
 
 /**
- * Tareas de fondo (las populares de Inicio, los avisos de episodios nuevos): misma cola y misma pausa, pero prioridad baja,
- * para que nunca hagan esperar a lo que el usuario acaba de abrir. Solo para buscar y listar episodios.
+ * Tareas de fondo (las populares de Inicio, los avisos de episodios nuevos, preparar el episodio siguiente): misma cola y misma pausa, pero prioridad baja,
+ * para que nunca hagan esperar a lo que el usuario acaba de abrir. Sin MP4Upload: no se abre un WebView de fondo.
  */
 export const fuentesFondo = crearFuentes({ http: http.conPrioridad('baja') });

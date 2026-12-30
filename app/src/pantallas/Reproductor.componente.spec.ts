@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { SinServidor, type Playable } from '../../../core/src/index.ts';
 import type { EventoMpv, PropiedadObservada } from '../lib/eventosMpv.ts';
-import { fuentes } from '../lib/fuentes.ts';
+import { fuentes, fuentesFondo } from '../lib/fuentes.ts';
+import { preparado } from '../lib/preparadoApp.ts';
 import { backendVacio, SERIE_FALSA } from '../pruebas/datos.ts';
 import { llamadasA, reiniciarTauri, responder } from '../pruebas/tauriFalso.ts';
 import { asentar, reiniciarNavegacion, vigilarConsola } from '../pruebas/vigilar.ts';
@@ -36,11 +37,14 @@ async function abrirEpisodio() {
 
 describe('Reproductor', () => {
   let consola: ReturnType<typeof vigilarConsola>;
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Vive fuera de la pantalla: se vacía lo que dejara preparado la prueba anterior.
+    await preparado.tomar(SERIE_FALSA.slug, 3, 'SUB', undefined);
     reiniciarTauri();
     reiniciarNavegacion();
     backendVacio();
     vi.mocked(fuentes.resolver).mockReset().mockResolvedValue(de('HLS'));
+    vi.mocked(fuentesFondo.resolver).mockReset().mockResolvedValue(de('Listo'));
     consola = vigilarConsola();
   });
   afterEach(() => {
@@ -82,6 +86,30 @@ describe('Reproductor', () => {
     expect(vi.mocked(fuentes.resolver).mock.lastCall?.[4]).toEqual(['HLS']);
     expect(cargas().at(-1)).toMatchObject({ url: 'https://mp4upload.example/v.m3u8', inicio: 120 });
     expect(container.textContent).toContain('Reproduciendo desde MP4Upload.');
+  });
+
+  it('cerca del final prepara el siguiente, y al pasar a él no lo vuelve a buscar', async () => {
+    await abrirEpisodio();
+    expect(fuentesFondo.resolver).not.toHaveBeenCalled();
+    propiedad('time-pos', 900);
+    propiedad('time-pos', 901);
+    await asentar();
+    expect(vi.mocked(fuentesFondo.resolver).mock.calls).toEqual([[SERIE_FALSA.slug, 3, 'SUB']]);
+    cleanup();
+    vi.mocked(fuentes.resolver).mockClear();
+    render(Reproductor, { anime: SERIE_FALSA, numeros: [1, 2, 3], numero: 3, idioma: 'SUB' });
+    await asentar();
+    expect(fuentes.resolver).not.toHaveBeenCalled();
+    expect(cargas().at(-1)).toMatchObject({ url: 'https://listo.example/v.m3u8' });
+  });
+
+  it('en el último episodio no prepara nada', async () => {
+    render(Reproductor, { anime: SERIE_FALSA, numeros: [1, 2, 3], numero: 3, idioma: 'SUB' });
+    await asentar();
+    propiedad('duration', 1000);
+    propiedad('time-pos', 900);
+    await asentar();
+    expect(fuentesFondo.resolver).not.toHaveBeenCalled();
   });
 
   it('si no queda ningún servidor, lo dice', async () => {
