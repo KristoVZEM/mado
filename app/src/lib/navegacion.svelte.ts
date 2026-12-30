@@ -31,8 +31,8 @@ interface Estado {
     resultados: ResultadoBusqueda[];
     buscado: boolean;
     pendiente: boolean;
-    /** Filas ya cargadas del Catálogo; `pagina` es la última pedida y `fin` que no quedan más. */
-    listados: Partial<Record<ListadoId, { resultados: ResultadoBusqueda[]; pagina: number; fin: boolean }>>;
+    /** Filas ya cargadas del Catálogo; `pagina` es la última pedida, `fin` que no quedan más y `guardada` que es la de otra vez. */
+    listados: Partial<Record<ListadoId, { resultados: ResultadoBusqueda[]; pagina: number; fin: boolean; guardada?: boolean }>>;
     /** El listado que se está viendo entero, o `null` para ver las filas. */
     abierto: ListadoId | null;
     /** Sube cada vez que se pide la búsqueda (Ctrl+K): el Catálogo pone el cursor en su campo. */

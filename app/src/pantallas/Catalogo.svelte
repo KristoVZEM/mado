@@ -7,14 +7,17 @@
   import Vacio from '../lib/componentes/Vacio.svelte';
   import { entradasDe, nombreEstado } from '../lib/biblioteca.ts';
   import { MIN_BUSQUEDA, seriesDeBiblioteca } from '../lib/busquedaLocal.ts';
-  import { listarBiblioteca, type EntradaBiblioteca } from '../lib/datos.ts';
+  import { leerFilas, textoDeFilas } from '../lib/catalogoGuardado.ts';
+  import { guardarAjuste, leerAjuste, listarBiblioteca, type EntradaBiblioteca } from '../lib/datos.ts';
   import { avisarFalloDeFuente, fuenteRecuperada, mensajeDeFalloDeFuente } from '../lib/fuente.svelte.ts';
   import { fuentes } from '../lib/fuentes.ts';
-  import { LISTADOS, sinRepetidos, tituloDe } from '../lib/listados.ts';
+  import { LISTADOS, sinRepetidos, tituloDe, type ListadoId } from '../lib/listados.ts';
   import { abrir, nav } from '../lib/navegacion.svelte.ts';
+  import type { ResultadoBusqueda } from '../../../core/src/index.ts';
 
   /** Cada página de la fuente trae 20 series. */
   const POR_PAGINA = 20;
+  const CLAVE_FILAS = 'catalogo_filas';
 
   let cargando = $state(false);
   let error = $state('');
@@ -114,22 +117,46 @@
     void ejecutarBusqueda();
   }
 
-  /** Carga las filas que falten, todas a la vez; una que falle no tapa a las demás. */
+  /** Las filas de la última vez, para no esperar a la fuente. Son una ayuda: si no se pueden leer, no pasa nada. */
+  async function mostrarGuardadas() {
+    const filas = leerFilas(await leerAjuste(CLAVE_FILAS).catch(() => null));
+    for (const { id } of LISTADOS) {
+      const resultados = filas[id];
+      if (resultados && !nav.catalogo.listados[id]) {
+        nav.catalogo.listados[id] = { resultados, pagina: 1, fin: resultados.length < POR_PAGINA, guardada: true };
+      }
+    }
+  }
+
+  /** Pone la primera página recién llegada. Si ya se había ampliado la guardada, lo ampliado se conserva detrás. */
+  function ponerFila(id: ListadoId, r: ResultadoBusqueda[]) {
+    const previa = nav.catalogo.listados[id];
+    const nuevas = sinRepetidos([], r);
+    nav.catalogo.listados[id] =
+      previa && previa.pagina > 1
+        ? { resultados: sinRepetidos(nuevas, previa.resultados), pagina: previa.pagina, fin: previa.fin }
+        : { resultados: nuevas, pagina: 1, fin: r.length < POR_PAGINA };
+    const filas = Object.fromEntries(LISTADOS.map((l) => [l.id, nav.catalogo.listados[l.id]?.resultados ?? []]));
+    guardarAjuste(CLAVE_FILAS, textoDeFilas(filas)).catch((e) => console.error('filas del Catálogo:', e));
+  }
+
+  /** Carga las filas que falten; cada una se enseña en cuanto llega y una que falle no tapa a las demás. */
   async function cargarFilas() {
-    const faltan = LISTADOS.filter((l) => !nav.catalogo.listados[l.id]);
-    if (faltan.length === 0) return;
+    if (cargandoFilas) return;
+    const sinPedir = () => LISTADOS.filter((l) => nav.catalogo.listados[l.id]?.guardada ?? !nav.catalogo.listados[l.id]);
+    if (sinPedir().length === 0) return;
     cargandoFilas = true;
     errorListado = '';
-    const respuestas = await Promise.allSettled(faltan.map((l) => fuentes.catalogo(l.opciones)));
+    await mostrarGuardadas();
     let fallo: unknown;
-    respuestas.forEach((r, i) => {
-      if (r.status === 'fulfilled') {
-        const resultados = sinRepetidos([], r.value);
-        nav.catalogo.listados[faltan[i].id] = { resultados, pagina: 1, fin: r.value.length < POR_PAGINA };
-      } else {
-        fallo = r.reason;
-      }
-    });
+    await Promise.all(
+      sinPedir().map((l) =>
+        fuentes.catalogo(l.opciones).then(
+          (r) => ponerFila(l.id, r),
+          (e) => (fallo = e),
+        ),
+      ),
+    );
     if (fallo !== undefined) {
       console.error(fallo);
       errorListado = mensajeDeFalloDeFuente(fallo);
@@ -156,6 +183,7 @@
         resultados: unidos,
         pagina,
         fin: mas.length < POR_PAGINA || unidos.length === actual.resultados.length,
+        guardada: actual.guardada,
       };
       fuenteRecuperada();
     } catch (e) {

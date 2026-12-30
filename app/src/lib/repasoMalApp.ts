@@ -1,6 +1,6 @@
 import { info as anotarInfo } from '@tauri-apps/plugin-log';
 import { CONFIANZA_CONFIRMADA, obrasPorMal } from '../../../core/src/index.ts';
-import { clienteAnilist } from './anilistCliente.ts';
+import { clienteAnilistFondo } from './anilistCliente.ts';
 import { estadoDatos, fijarVinculo, guardarAjuste, guardarMedia, leerAjuste, vinculosAuto } from './datos.ts';
 import { malIdDeSerie } from './malIdApp.ts';
 import { accionRepasoMal, malIdsAPreguntar, VERSION_REPASO_MAL, type SerieRepasoMal } from './repasoMal.ts';
@@ -22,7 +22,7 @@ export async function repasarPorMalAlAbrir(): Promise<void> {
       if (malId === undefined) fallos++; // la fuente falló: esta serie queda para el próximo arranque
       series.push({ ...v, malId: malId ?? null });
     }
-    const obras = await obrasPorMal(clienteAnilist, malIdsAPreguntar(series));
+    const obras = await obrasPorMal(clienteAnilistFondo, malIdsAPreguntar(series));
     for (const s of series) {
       const a = accionRepasoMal(s, s.malId !== null ? obras.get(s.malId) : undefined);
       if (a.tipo === 'sin-cambios') continue;
