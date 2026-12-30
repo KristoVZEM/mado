@@ -25,6 +25,9 @@
   .intro.alto {
     bottom: 110px;
   }
+  :global([data-tactil]) .intro.alto {
+    bottom: calc(var(--borde-abajo) + 116px);
+  }
   .intro:hover:not(:disabled) {
     background: rgba(0, 0, 0, 0.6);
     color: #fff;
