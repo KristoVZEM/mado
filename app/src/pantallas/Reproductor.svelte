@@ -37,6 +37,7 @@
   import SelectorServidor from '../lib/componentes/SelectorServidor.svelte';
   import BarraProgreso from '../lib/componentes/BarraProgreso.svelte';
   import BotonIntro from '../lib/componentes/BotonIntro.svelte';
+  import LogoCargando from '../lib/componentes/LogoCargando.svelte';
   import ControlesTactiles from '../lib/componentes/ControlesTactiles.svelte';
   import { cambioDeCorte, introVisible, type TramoIntro } from '../lib/intro.ts';
   import { tramoDeIntro } from '../lib/aniskip.ts';
@@ -46,7 +47,17 @@
   import { encolarDescargas } from '../lib/descargas.ts';
   import { decidirOrigen, type Origen, type OrigenPedido } from '../lib/origenReproduccion.ts';
   import { malIdDeSerie } from '../lib/malIdApp.ts';
-  import { fijarEstado, guardarProgreso, marcarVisto, progresoDe, seriesParaSync, type SerieRef } from '../lib/datos.ts';
+  import {
+    episodiosVistos,
+    fijarEstado,
+    guardarProgreso,
+    marcarVisto,
+    progresoDe,
+    progresoDeSerie,
+    seriesParaSync,
+    vinculoConMedia,
+    type SerieRef,
+  } from '../lib/datos.ts';
   import { avisarCambio } from '../lib/sync.svelte.ts';
   import { alCerrar } from '../lib/cierre.ts';
   import { anterioresDe, esVisto, posicionDeRetoma } from '../lib/progreso.ts';
@@ -122,7 +133,7 @@
   /** Se está arrastrando sobre la barra de posición. */
   let arrastrando = $state(false);
   /** El panel lateral abierto, solo con los controles táctiles. */
-  let panel = $state<'velocidad' | 'servidor' | 'idioma' | null>(null);
+  let panel = $state<'velocidad' | 'episodios' | 'idioma' | null>(null);
 
   const siguiente = $derived.by<number | undefined>(() => {
     const i = numeros.indexOf(numero);
@@ -232,6 +243,23 @@
 
   function saltarIntro() {
     if (tramoIntro) void saltarAbsoluto(tramoIntro.fin);
+  }
+
+  /** El primer fotograma ya puede verse. Hasta entonces manda el logo; después, una espera es la rueda sobre el vídeo. */
+  let arrancado = $state(false);
+  $effect(() => {
+    if (video.fase === 'listo' && reproductor.duracion > 0) arrancado = true;
+  });
+  const arrancando = $derived(video.fase === 'cargando' || (video.fase === 'listo' && !arrancado));
+
+  async function pedirEpisodios() {
+    const [vistos, progresos, media] = await Promise.all([
+      episodiosVistos(anime.aid),
+      progresoDeSerie(anime.aid),
+      // Solo pone los minutos: sin AniList la lista vale igual.
+      vinculoConMedia(anime.aid).catch(() => null),
+    ]);
+    return { vistos, progresos, duracionMedia: media?.media?.duracion ?? null };
   }
 
   const esperando = $derived(
@@ -524,9 +552,14 @@
 />
 <svelte:document onvisibilitychange={alCambiarVisibilidad} />
 
-<div class={['reproductor', { transparente: video.fase === 'listo', 'sin-cursor': video.fase === 'listo' && !controlesVisibles }]}>
-  {#if video.fase === 'cargando'}
-    <div class="centro">Resolviendo el episodio…</div>
+<div class={['reproductor', { transparente: video.fase === 'listo' && !arrancando, 'sin-cursor': video.fase === 'listo' && !controlesVisibles }]}>
+  {#if arrancando}
+    <LogoCargando />
+    {#if !reproductor.flotante}
+      <button class="volver-cargando" aria-label="Volver" onclick={volver}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg>
+      </button>
+    {/if}
   {/if}
 
   {#if video.fase === 'error'}
@@ -542,18 +575,21 @@
     </div>
   {/if}
 
-  {#if video.fase === 'listo' && !reproductor.flotante}
+  {#if video.fase === 'listo' && !arrancando && !reproductor.flotante}
     {#if funciones.tactil}
       <ControlesTactiles
+        aid={anime.aid}
         titulo={anime.title}
+        {numeros}
         {numero}
-        {anterior}
         {siguiente}
         {idioma}
         servidor={video.playable?.servidor}
         calidad={video.playable?.calidad}
         clave={`${numero}:${idioma}`}
         pedirServidores={() => fuentes.servidores(anime.slug, numero, idioma)}
+        {pedirEpisodios}
+        difuminar={ajustes.difuminarMiniaturas}
         posicion={reproductor.posicion}
         duracion={reproductor.duracion}
         almacenado={fraccionDescargada}
@@ -614,10 +650,6 @@
     {/if}
 
     <BotonIntro visible={introVisible(reproductor.posicion, tramoIntro)} alto={controlesVisibles} alSaltar={saltarIntro} />
-
-    {#if aviso}
-      <div class="aviso" role="status">{aviso}</div>
-    {/if}
 
     {#if !funciones.tactil}
       <footer class={['barra abajo', { oculta: !controlesVisibles }]}>
@@ -730,6 +762,10 @@
       </footer>
     {/if}
   {/if}
+
+  {#if aviso && video.fase !== 'error' && !reproductor.flotante}
+    <div class="aviso" role="status">{aviso}</div>
+  {/if}
 </div>
 
 <style>
@@ -781,6 +817,10 @@
   .siguiente.alto {
     bottom: 110px;
   }
+  /* Los controles táctiles ocupan más por abajo: la barra y la fila de botones. */
+  :global([data-tactil]) .siguiente.alto {
+    bottom: calc(var(--borde-abajo) + 116px);
+  }
   /* Al pasar el cursor se vuelve más sólido, para que se lea bien antes de pulsarlo. */
   .siguiente:hover:not(:disabled) {
     background: rgba(0, 0, 0, 0.6);
@@ -794,6 +834,28 @@
   .texto-siguiente {
     position: relative;
     font-weight: 600;
+  }
+  /* En el mismo sitio que la flecha de los controles: al aparecer ellos no salta. */
+  .volver-cargando {
+    position: absolute;
+    top: calc(var(--borde-arriba) + 6px);
+    left: 24px;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .volver-cargando svg {
+    width: 26px;
+    height: 26px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .centro {
     position: absolute;

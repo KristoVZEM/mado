@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import type { EventoMpv, PropiedadObservada } from '../lib/eventosMpv.ts';
 import { fuentes } from '../lib/fuentes.ts';
 import { backendVacio, SERIE_FALSA } from '../pruebas/datos.ts';
-import { llamadasA, reiniciarTauri } from '../pruebas/tauriFalso.ts';
+import { llamadasA, reiniciarTauri, responder } from '../pruebas/tauriFalso.ts';
+import { nav } from '../lib/navegacion.svelte.ts';
 import { asentar, reiniciarNavegacion, vigilarConsola } from '../pruebas/vigilar.ts';
 import Reproductor from './Reproductor.svelte';
 
@@ -102,13 +103,54 @@ describe('Reproductor en Android', () => {
   it('la velocidad se elige en el panel lateral, y Atrás lo cierra antes que el Reproductor', async () => {
     await abrirEpisodio();
     const { irAtras, quedaAtras } = await import('../lib/atras.svelte.ts');
-    await fireEvent.click(screen.getByRole('button', { name: 'Velocidad de reproducción' }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Velocidad/ }));
     expect(screen.getByRole('menu', { name: 'Velocidad' })).toBeTruthy();
     expect(quedaAtras()).toBe(true);
     irAtras();
     await asentar();
     expect(screen.queryByRole('menu')).toBeNull();
     expect(consola.mensajes()).toEqual([]);
+  });
+
+  it('los botones de abajo dicen lo que hacen; «Siguiente» se apaga en el último episodio', async () => {
+    const { container } = await abrirEpisodio();
+    const textos = [...container.querySelectorAll('footer button')].map((b) => b.textContent?.trim());
+    expect(textos).toEqual(['Velocidad (1×)', 'Episodios', 'Idioma y servidor', 'Saltar 85 s', 'Siguiente']);
+    expect(screen.getByLabelText('Quedan 14:40')).toBeTruthy();
+    cleanup();
+    render(Reproductor, { anime: SERIE_FALSA, numeros: [1, 2, 3], numero: 3, idioma: 'SUB' });
+    await asentar();
+    propiedad('duration', 1000);
+    await asentar();
+    expect((screen.getByRole('button', { name: 'Siguiente' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('el panel de episodios dice cómo va cada uno, difumina lo que no se ha visto y cambia de episodio', async () => {
+    responder('episodios_vistos', [1]);
+    responder('vinculo_con_media', { media: { duracion: 24 } });
+    await abrirEpisodio();
+    await fireEvent.click(screen.getByRole('button', { name: 'Episodios' }));
+    await asentar();
+    const filas = [...screen.getByRole('menu', { name: 'Episodios' }).querySelectorAll('[role="menuitemradio"]')];
+    expect(filas.map((f) => f.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Episodio 1 Visto', 'Episodio 2 Viendo ahora', 'Episodio 3 24 min']);
+    expect(filas.map((f) => f.querySelector('[data-difuminada]') !== null)).toEqual([false, false, true]);
+    expect(filas[1].getAttribute('aria-checked')).toBe('true');
+    await fireEvent.click(filas[0]);
+    expect(nav.superior).toMatchObject({ tipo: 'reproducir', numero: 1, idioma: 'SUB' });
+    expect(consola.mensajes()).toEqual([]);
+  });
+
+  it('el idioma y el servidor se eligen en el mismo panel', async () => {
+    vi.mocked(fuentes.servidores).mockResolvedValue(['HLS', 'MP4Upload']);
+    await abrirEpisodio();
+    await fireEvent.click(screen.getByRole('button', { name: 'Idioma y servidor' }));
+    await asentar();
+    const opciones = screen.getAllByRole('menuitemradio').map((b) => [b.textContent?.trim(), b.getAttribute('aria-checked')]);
+    expect(opciones).toEqual([['Subtitulado', 'true'], ['Doblado', 'false'], ['HLS', 'true'], ['MP4Upload', 'false']]);
+    await fireEvent.click(screen.getByRole('menuitemradio', { name: 'MP4Upload' }));
+    await asentar();
+    expect(vi.mocked(fuentes.resolver).mock.lastCall?.[3]).toBe('MP4Upload');
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('al terminar, el botón del siguiente episodio sale una sola vez', async () => {

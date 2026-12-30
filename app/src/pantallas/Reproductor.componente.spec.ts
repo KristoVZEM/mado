@@ -52,6 +52,25 @@ describe('Reproductor', () => {
     consola.parar();
   });
 
+  it('mientras se prepara el vídeo se ve el logo, y se puede volver', async () => {
+    let entregar!: (p: Playable) => void;
+    vi.mocked(fuentes.resolver).mockReturnValue(new Promise((r) => (entregar = r)));
+    const { container, getByRole, queryByRole } = render(Reproductor, { anime: SERIE_FALSA, numeros: [1, 2, 3], numero: 2, idioma: 'SUB' });
+    await asentar();
+    expect(getByRole('status', { name: 'Cargando el episodio' })).toBeTruthy();
+    expect(getByRole('button', { name: 'Volver' })).toBeTruthy();
+    expect(container.textContent).not.toContain('Resolviendo');
+    // El vídeo ya está pedido, pero aún no se ve nada: sigue el logo y no los controles.
+    entregar(de('HLS'));
+    await asentar();
+    expect(getByRole('status', { name: 'Cargando el episodio' })).toBeTruthy();
+    expect(container.querySelector('footer')).toBeNull();
+    propiedad('duration', 1000);
+    await asentar();
+    expect(queryByRole('status', { name: 'Cargando el episodio' })).toBeNull();
+    expect(container.querySelector('footer')).not.toBeNull();
+  });
+
   it('retoma en el segundo guardado', async () => {
     responder('progreso_de', 300);
     await abrirEpisodio();
