@@ -10,6 +10,28 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.26.0 — 2026-12-31
+
+Mado carga antes en casi todas partes y tiene un reproductor nuevo en el móvil y la tablet.
+
+### Nuevo
+
+- **Reproductor nuevo en el móvil y la tablet.** El título va arriba, la pausa y los saltos en el centro, y abajo quedan
+  la barra, el tiempo que falta y una fila de botones que dicen lo que hacen.
+- **Panel de episodios dentro del reproductor,** en el móvil y la tablet. Enseña la imagen de cada episodio y si
+  ya lo viste, y permite cambiar de uno a otro sin salir del vídeo. Sustituye al botón de episodio anterior.
+- **Mientras carga el episodio se ve el logo de Mado,** en lugar de un texto sobre fondo negro. Sale en todos los
+  sistemas.
+
+### Cambia
+
+- **Los episodios se abren antes.** Mado encuentra el vídeo en menos tiempo y, cerca del final, deja preparado el
+  episodio siguiente.
+- **Emisión enseña las primeras series mucho antes.** Se prepara al abrir Mado, sin esperar a que entres.
+- **El Catálogo y las fichas ya visitadas enseñan enseguida lo que tenían guardado,** y se actualizan después.
+- **En el móvil y la tablet, el idioma y el servidor se eligen juntos, en un solo panel.**
+- **Mado ocupa un poco menos de espacio.**
+
 ## 0.25.1 — 2026-12-29
 
 El escritorio ya no se ve a través de la ventana de Mado.
