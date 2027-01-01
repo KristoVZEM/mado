@@ -1,7 +1,12 @@
 //! Traer a Mado las series de la lista de AniList: qué obras faltan por buscar, cuáles no se añadieron y el alta de una serie.
 
+use super::anilist::{self, MediaAnilist};
+use super::partes::{self, Parte};
+use super::progreso::Serie;
+use super::sync::{self, Bajada};
 use super::{Error, Resultado};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 const DIA_MS: i64 = 24 * 60 * 60 * 1000;
@@ -66,14 +71,113 @@ pub fn descartar(conn: &Connection, ahora: i64, anilist_id: i64, titulo: &str, m
     Ok(())
 }
 
+/// Una serie de animeav1 que corresponde a una obra de la lista. `medias` son la obra o, con partes, todas y en orden.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Importacion {
+    pub aid: i64,
+    pub slug: String,
+    pub titulo: String,
+    pub confianza: f64,
+    pub medias: Vec<MediaAnilist>,
+    pub partes: Vec<Parte>,
+    pub bajada: Bajada,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResultadoImportar {
+    Anadida,
+    /// Ya tenía estado en este equipo: solo se puso el vínculo y la sincronización decide.
+    ConEstado,
+    /// El usuario la quitó en este equipo. No se escribió nada.
+    Quitada,
+    /// La serie es de otra obra, o la obra de otra serie. No se escribió nada.
+    OtraParte,
+}
+
+fn validar(i: &Importacion) -> Resultado<()> {
+    let malo = |m: &str| Err(Error::Invalido(format!("importación: {m}")));
+    if i.medias.is_empty() {
+        return malo("falta la obra");
+    }
+    if !(0.85..=1.0).contains(&i.confianza) {
+        return malo("la confianza no llega a la de un vínculo firme");
+    }
+    if i.bajada.aid != i.aid || i.bajada.estado.is_none() {
+        return malo("el estado no es de esta serie");
+    }
+    let obras = i.medias.iter().map(|m| m.anilist_id);
+    if i.partes.is_empty() {
+        if i.medias.len() != 1 {
+            return malo("varias obras sin reparto");
+        }
+    } else if !obras.eq(i.partes.iter().map(|p| p.anilist_id)) {
+        return malo("las obras no son las del reparto");
+    }
+    Ok(())
+}
+
+/// Añade una serie de la lista de AniList: serie, obras, vínculo, reparto, estado y progreso. Todo o nada.
+pub fn importar(conn: &Connection, ahora: i64, i: &Importacion) -> Resultado<ResultadoImportar> {
+    validar(i)?;
+    let primera = i.medias[0].anilist_id;
+    let tx = conn.unchecked_transaction()?;
+    if tx.query_row("SELECT EXISTS(SELECT 1 FROM siguiendo_quitada WHERE aid = ?1)", params![i.aid], |f| f.get(0))? {
+        return Ok(ResultadoImportar::Quitada);
+    }
+    let firme: Option<i64> = tx
+        .query_row(
+            "SELECT anilist_id FROM anilist_vinculo
+             WHERE aid = ?1 AND (origen = 'manual' OR (origen = 'auto' AND confianza >= 0.85))",
+            params![i.aid],
+            |f| f.get(0),
+        )
+        .optional()?;
+    if firme.is_some_and(|id| id != primera) {
+        return Ok(ResultadoImportar::OtraParte);
+    }
+    for m in &i.medias {
+        let de_otra: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM anilist_vinculo WHERE aid <> ?1 AND anilist_id = ?2
+                           AND (origen = 'manual' OR (origen = 'auto' AND confianza >= 0.85)))
+                 OR EXISTS(SELECT 1 FROM anilist_parte WHERE aid <> ?1 AND anilist_id = ?2)",
+            params![i.aid, m.anilist_id],
+            |f| f.get(0),
+        )?;
+        if de_otra {
+            return Ok(ResultadoImportar::OtraParte);
+        }
+    }
+    for m in &i.medias {
+        anilist::guardar_media(&tx, ahora, m)?;
+    }
+    let serie = Serie { aid: i.aid, slug: &i.slug, titulo: &i.titulo };
+    anilist::fijar_vinculo_en(&tx, ahora, &serie, Some(primera), i.confianza, "auto")?;
+    if !i.partes.is_empty() {
+        partes::guardar_en(&tx, i.aid, primera, &i.partes)?;
+    }
+    let con_estado: bool =
+        tx.query_row("SELECT EXISTS(SELECT 1 FROM siguiendo WHERE aid = ?1)", params![i.aid], |f| f.get(0))?;
+    if !con_estado {
+        sync::aplicar_bajadas_en(&tx, ahora, std::slice::from_ref(&i.bajada))?;
+    }
+    for m in &i.medias {
+        tx.execute("DELETE FROM anilist_no_importada WHERE anilist_id = ?1", params![m.anilist_id])?;
+    }
+    tx.commit()?;
+    Ok(if con_estado { ResultadoImportar::ConEstado } else { ResultadoImportar::Anadida })
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use crate::datos::abrir_en_memoria;
     use crate::datos::anilist::fijar_vinculo;
+    use crate::datos::biblioteca::fijar_estado;
     use crate::datos::partes::{self, pruebas::{spy, spy_partes}};
     use crate::datos::progreso::Serie;
-    use crate::datos::sync::{borrar_cuenta, guardar_cuenta};
+    use crate::datos::sync::{borrar_cuenta, guardar_cuenta, series_para_sync, Tramo};
 
     const DIA: i64 = 24 * 60 * 60 * 1000;
 
@@ -139,5 +243,130 @@ mod pruebas {
         descartar(&conn, 0, 1, "x", "no_esta").unwrap();
         borrar_cuenta(&conn).unwrap();
         assert_eq!(descartadas(&conn), 0);
+    }
+
+    fn media(id: i64, episodios: i64) -> MediaAnilist {
+        MediaAnilist { anilist_id: id, titulo_romaji: format!("Obra {id}"), episodios: Some(episodios), ..Default::default() }
+    }
+
+    fn una() -> Importacion {
+        Importacion {
+            aid: 1,
+            slug: "spy".into(),
+            titulo: "Spy x Family".into(),
+            confianza: 1.0,
+            medias: vec![media(100, 12)],
+            partes: vec![],
+            bajada: Bajada { aid: 1, estado: Some(5), estado_en: Some(777), progreso: Some(3), tramos: vec![] },
+        }
+    }
+
+    fn con_partes() -> Importacion {
+        Importacion {
+            medias: vec![media(100, 12), media(200, 13)],
+            partes: spy_partes(),
+            bajada: Bajada {
+                aid: 1,
+                estado: Some(1),
+                estado_en: Some(777),
+                progreso: None,
+                tramos: vec![Tramo { desde: 1, progreso: 12 }, Tramo { desde: 13, progreso: 2 }],
+            },
+            ..una()
+        }
+    }
+
+    fn filas(conn: &Connection, tabla: &str) -> i64 {
+        conn.query_row(&format!("SELECT COUNT(*) FROM {tabla}"), [], |f| f.get(0)).unwrap()
+    }
+
+    const SPY: Serie<'static> = Serie { aid: 1, slug: "spy", titulo: "Spy x Family" };
+
+    #[test]
+    fn importa_una_serie_nueva_con_la_hora_de_anilist() {
+        let conn = abrir_en_memoria().unwrap();
+        descartar(&conn, 0, 100, "Spy", "no_esta").unwrap();
+        assert_eq!(importar(&conn, 9, &una()).unwrap(), ResultadoImportar::Anadida);
+        let s = &series_para_sync(&conn, None).unwrap()[0];
+        assert_eq!((s.aid, s.anilist_id, s.estado, s.actualizado, s.progreso), (1, 100, Some(5), 777, 3));
+        assert_eq!(descartadas(&conn), 0);
+    }
+
+    #[test]
+    fn importa_una_serie_con_partes() {
+        let conn = abrir_en_memoria().unwrap();
+        assert_eq!(importar(&conn, 9, &con_partes()).unwrap(), ResultadoImportar::Anadida);
+        let s = &series_para_sync(&conn, None).unwrap()[0];
+        assert_eq!(s.partes.iter().map(|p| (p.anilist_id, p.progreso)).collect::<Vec<_>>(), vec![(100, 12), (200, 2)]);
+    }
+
+    #[test]
+    fn no_escribe_nada_si_el_usuario_la_quito() {
+        let conn = abrir_en_memoria().unwrap();
+        fijar_estado(&conn, &SPY, 1).unwrap();
+        fijar_estado(&conn, &SPY, 0).unwrap();
+        assert_eq!(importar(&conn, 9, &una()).unwrap(), ResultadoImportar::Quitada);
+        assert_eq!((filas(&conn, "anilist_vinculo"), filas(&conn, "siguiendo"), filas(&conn, "anilist_media")), (0, 0, 0));
+    }
+
+    #[test]
+    fn no_cambia_un_vinculo_firme_y_si_uno_dudoso() {
+        let conn = abrir_en_memoria().unwrap();
+        spy(&conn);
+        let otra = Importacion { medias: vec![media(300, 12)], ..una() };
+        assert_eq!(importar(&conn, 9, &otra).unwrap(), ResultadoImportar::OtraParte);
+        assert_eq!((filas(&conn, "siguiendo"), filas(&conn, "anilist_media")), (0, 2));
+        fijar_vinculo(&conn, 1, &SPY, Some(100), 0.7, "auto").unwrap();
+        assert_eq!(importar(&conn, 9, &otra).unwrap(), ResultadoImportar::Anadida);
+        assert_eq!(series_para_sync(&conn, None).unwrap()[0].anilist_id, 300);
+    }
+
+    #[test]
+    fn no_reparte_una_obra_que_ya_es_de_otra_serie() {
+        let conn = abrir_en_memoria().unwrap();
+        assert_eq!(importar(&conn, 9, &con_partes()).unwrap(), ResultadoImportar::Anadida);
+        let otra = Importacion {
+            aid: 2,
+            slug: "spy-2".into(),
+            medias: vec![media(200, 13)],
+            bajada: Bajada { aid: 2, ..una().bajada },
+            ..una()
+        };
+        assert_eq!(importar(&conn, 9, &otra).unwrap(), ResultadoImportar::OtraParte);
+        assert_eq!(filas(&conn, "anime"), 1);
+    }
+
+    #[test]
+    fn con_estado_local_solo_pone_el_vinculo() {
+        let conn = abrir_en_memoria().unwrap();
+        fijar_estado(&conn, &SPY, 2).unwrap();
+        assert_eq!(importar(&conn, 9, &una()).unwrap(), ResultadoImportar::ConEstado);
+        let s = &series_para_sync(&conn, None).unwrap()[0];
+        assert_eq!((s.anilist_id, s.estado, s.progreso), (100, Some(2), 0));
+    }
+
+    #[test]
+    fn si_falla_a_mitad_no_queda_nada() {
+        let conn = abrir_en_memoria().unwrap();
+        let mut rota = con_partes();
+        rota.partes[1].desde = 14; // hueco: falla al guardar el reparto, con la serie y el vínculo ya escritos
+        assert!(importar(&conn, 9, &rota).is_err());
+        for t in ["anime", "anilist_media", "anilist_vinculo", "anilist_parte", "siguiendo", "historial"] {
+            assert_eq!(filas(&conn, t), 0, "{t}");
+        }
+    }
+
+    #[test]
+    fn rechaza_importaciones_incoherentes() {
+        let conn = abrir_en_memoria().unwrap();
+        for mala in [
+            Importacion { medias: vec![], ..una() },
+            Importacion { confianza: 0.8, ..una() },
+            Importacion { bajada: Bajada { aid: 2, ..una().bajada }, ..una() },
+            Importacion { bajada: Bajada { estado: None, ..una().bajada }, ..una() },
+            Importacion { medias: vec![media(100, 12)], ..con_partes() },
+        ] {
+            assert!(importar(&conn, 9, &mala).is_err());
+        }
     }
 }
