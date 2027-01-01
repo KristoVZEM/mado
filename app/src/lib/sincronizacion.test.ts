@@ -25,7 +25,8 @@ function entorno(o: {
   const deps: DepsSync = {
     cuenta: async () => (o.cuenta === undefined ? cuentaConSync : o.cuenta),
     locales: async (aid) => (o.locales ?? []).filter((l) => aid === undefined || l.aid === aid),
-    remotos: async () => o.remotos ?? [],
+    remotos: async () => (o.remotos ?? []).map((r) => ({ malId: null, adulto: false, titulo: null, ...r })),
+    alCompletar: (lista) => void log.push(`completa:${lista.length}`),
     remotoDe: async () => (o.remotoDe === undefined ? null : o.remotoDe),
     subir: async (c) => {
       log.push(`subir:${c.length}`);
@@ -86,7 +87,7 @@ test('sincronizar baja primero, sube después y marca la hora al final', async (
     remotos: [remoto({ anilistId: 100, estado: 3, progreso: 12 })],
   });
   const r = await crearSincronizador(deps).sincronizar();
-  assert.deepEqual(log, ['bajar:1', 'subir:1', 'marcada']);
+  assert.deepEqual(log, ['bajar:1', 'subir:1', 'marcada', 'completa:1']);
   assert.deepEqual(r, { subidas: 1, bajadas: 1, conflictos: 0, fallos: 0 });
 });
 
@@ -326,7 +327,7 @@ test('al volver, si la última bajada ya es vieja, trae lo que cambió en otro e
   log.length = 0;
   const resultados: unknown[] = [];
   await s.sincronizarAlVolver((r) => resultados.push(r));
-  assert.deepEqual(log, ['bajar:1', 'marcada']);
+  assert.deepEqual(log, ['bajar:1', 'marcada', 'completa:1']);
   assert.deepEqual(resultados, [{ subidas: 0, bajadas: 1, conflictos: 0, fallos: 0 }]);
 });
 
@@ -390,4 +391,31 @@ test('una serie con partes pide a AniList la entrada de cada una', async () => {
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(pedidas, [100, 200]);
   assert.deepEqual(subidas, [{ anilistId: 200, estado: 1, progreso: 2 }]);
+});
+
+test('al terminar bien entrega la lista que ya bajó; si algo falla o es una sola serie, no', async () => {
+  const bien = entorno({ locales: [local()], remotos: [remoto(), remoto({ anilistId: 300 })] });
+  await crearSincronizador(bien.deps).sincronizar();
+  assert.equal(bien.log.at(-1), 'completa:2');
+
+  const mal = entorno({
+    locales: [local({ estado: 1 })],
+    subir: async () => ({ ok: 0, fallos: [{ anilistId: 100, motivo: 'x' }] }),
+  });
+  await crearSincronizador(mal.deps).sincronizar();
+  assert.ok(!mal.log.some((l) => l.startsWith('completa')));
+
+  const primera = entorno({ cuenta: { ...cuentaConSync, ultimaSync: null }, remotos: [remoto()] });
+  const s = crearSincronizador(primera.deps);
+  assert.equal(await s.sincronizar(), 'primera');
+  const plan = await s.previsualizar();
+  assert.ok(!primera.log.some((l) => l.startsWith('completa')), 'nunca antes de confirmar la vista previa');
+  await s.aplicar(plan);
+  assert.equal(primera.log.at(-1), 'completa:1');
+
+  const una = entorno({ locales: [local({ estado: 1 })] });
+  crearSincronizador(una.deps).avisarCambio(1);
+  una.temporizadores[0]!.f();
+  await new Promise((r) => setImmediate(r));
+  assert.ok(una.log.includes('marcada') && !una.log.some((l) => l.startsWith('completa')));
 });

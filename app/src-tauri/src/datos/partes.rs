@@ -50,9 +50,16 @@ pub fn leer(conn: &Connection, aid: i64) -> Resultado<Vec<Parte>> {
 /// Sustituye el reparto de una serie (vacío = quitarlo) y devuelve si cambió. No hace nada si la serie ya no tiene un vínculo
 /// firme con `primera`, o si otra serie lo tiene con una de las demás partes: esa ya la sincroniza ella.
 pub fn guardar(conn: &Connection, aid: i64, primera: i64, partes: &[Parte]) -> Resultado<bool> {
-    validar(primera, partes)?;
     let tx = conn.unchecked_transaction()?;
-    let vinculada: Option<i64> = tx
+    let cambio = guardar_en(&tx, aid, primera, partes)?;
+    tx.commit()?;
+    Ok(cambio)
+}
+
+/// Lo mismo que `guardar`, dentro de la transacción de quien llama.
+pub(super) fn guardar_en(conn: &Connection, aid: i64, primera: i64, partes: &[Parte]) -> Resultado<bool> {
+    validar(primera, partes)?;
+    let vinculada: Option<i64> = conn
         .query_row(
             "SELECT anilist_id FROM anilist_vinculo
              WHERE aid = ?1 AND (origen = 'manual' OR (origen = 'auto' AND confianza >= 0.85))",
@@ -60,11 +67,11 @@ pub fn guardar(conn: &Connection, aid: i64, primera: i64, partes: &[Parte]) -> R
             |f| f.get(0),
         )
         .optional()?;
-    if vinculada != Some(primera) || leer(&tx, aid)? == partes {
+    if vinculada != Some(primera) || leer(conn, aid)? == partes {
         return Ok(false);
     }
     for p in partes {
-        let de_otra: bool = tx.query_row(
+        let de_otra: bool = conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM anilist_vinculo WHERE aid <> ?1 AND anilist_id = ?2
                            AND (origen = 'manual' OR (origen = 'auto' AND confianza >= 0.85)))",
             params![aid, p.anilist_id],
@@ -74,14 +81,13 @@ pub fn guardar(conn: &Connection, aid: i64, primera: i64, partes: &[Parte]) -> R
             return Ok(false);
         }
     }
-    tx.execute("DELETE FROM anilist_parte WHERE aid = ?1", params![aid])?;
+    conn.execute("DELETE FROM anilist_parte WHERE aid = ?1", params![aid])?;
     for (i, p) in partes.iter().enumerate() {
-        tx.execute(
+        conn.execute(
             "INSERT INTO anilist_parte (aid, anilist_id, orden, desde, hasta) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![aid, p.anilist_id, i as i64, p.desde, p.hasta],
         )?;
     }
-    tx.commit()?;
     Ok(true)
 }
 

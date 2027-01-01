@@ -5,6 +5,7 @@ use super::anilist;
 use super::avisos;
 use super::episodios;
 use super::fuente_obra;
+use super::importacion;
 use super::intro;
 use super::partes;
 use super::tmdb;
@@ -155,6 +156,25 @@ pub fn vinculos_firmes(datos: State<'_, Datos>) -> Result<Vec<anilist::VinculoAu
 #[tauri::command(async)]
 pub fn guardar_partes(datos: State<'_, Datos>, aid: i64, primera: i64, partes: Vec<partes::Parte>) -> Result<bool, String> {
     con(&datos, |c| partes::guardar(c, aid, primera, &partes))
+}
+
+/// De las obras de la lista de AniList, las que hay que buscar en animeav1.
+#[tauri::command(async)]
+pub fn importacion_pendientes(datos: State<'_, Datos>, ids: Vec<i64>) -> Result<Vec<i64>, String> {
+    con(&datos, |c| importacion::pendientes(c, ahora_ms(), &ids))
+}
+
+#[tauri::command(async)]
+pub fn importacion_descartar(datos: State<'_, Datos>, anilist_id: i64, titulo: String, motivo: String) -> Result<(), String> {
+    con(&datos, |c| importacion::descartar(c, ahora_ms(), anilist_id, &titulo, &motivo))
+}
+
+#[tauri::command(async)]
+pub fn importar_serie(
+    datos: State<'_, Datos>,
+    importacion: importacion::Importacion,
+) -> Result<importacion::ResultadoImportar, String> {
+    con(&datos, |c| importacion::importar(c, ahora_ms(), &importacion))
 }
 
 /// El límite se acota a 1–100.

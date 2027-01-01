@@ -178,20 +178,27 @@ fn marcar_tramo(conn: &Connection, ahora: i64, aid: i64, desde: i64, hasta: i64,
 /// aplicaron. Omite las series que el usuario quitó en este equipo. El estado sin hora remota se fecha con `ahora`. El
 /// progreso `n` marca vistos los episodios `1..=n` sin pisar los que ya lo estaban y borra su progreso pendiente.
 pub fn aplicar_bajadas(conn: &Connection, ahora: i64, bajadas: &[Bajada]) -> Resultado<u32> {
+    let tx = conn.unchecked_transaction()?;
+    let aplicadas = aplicar_bajadas_en(&tx, ahora, bajadas)?;
+    tx.commit()?;
+    Ok(aplicadas)
+}
+
+/// Lo mismo que `aplicar_bajadas`, dentro de la transacción de quien llama.
+pub(super) fn aplicar_bajadas_en(conn: &Connection, ahora: i64, bajadas: &[Bajada]) -> Resultado<u32> {
     if bajadas.len() > MAX_BAJADAS {
         return Err(Error::Invalido(format!("demasiadas bajadas (máximo {MAX_BAJADAS})")));
     }
     bajadas.iter().try_for_each(validar_bajada)?;
-    let tx = conn.unchecked_transaction()?;
     let mut aplicadas = 0u32;
     for b in bajadas {
         // El usuario pudo quitarla mientras se bajaba la lista: su decisión manda.
-        if tx.query_row("SELECT EXISTS(SELECT 1 FROM siguiendo_quitada WHERE aid = ?1)", params![b.aid], |f| f.get(0))? {
+        if conn.query_row("SELECT EXISTS(SELECT 1 FROM siguiendo_quitada WHERE aid = ?1)", params![b.aid], |f| f.get(0))? {
             continue;
         }
         aplicadas += 1;
         if let Some(estado) = b.estado {
-            tx.execute(
+            conn.execute(
                 "INSERT INTO siguiendo (aid, estado, actualizado) VALUES (?1, ?2, ?3)
                  ON CONFLICT(aid) DO UPDATE SET estado = excluded.estado, actualizado = excluded.actualizado",
                 params![b.aid, estado, b.estado_en.unwrap_or(ahora)],
@@ -199,13 +206,12 @@ pub fn aplicar_bajadas(conn: &Connection, ahora: i64, bajadas: &[Bajada]) -> Res
         }
         if let Some(n) = b.progreso {
             // Desde el principio: se limpia también lo pendiente de un episodio 0 o un especial anterior al 1.
-            marcar_tramo(&tx, ahora, b.aid, 1, n, 0.0)?;
+            marcar_tramo(conn, ahora, b.aid, 1, n, 0.0)?;
         }
         for t in &b.tramos {
-            marcar_tramo(&tx, ahora, b.aid, t.desde, t.desde + t.progreso - 1, t.desde as f64)?;
+            marcar_tramo(conn, ahora, b.aid, t.desde, t.desde + t.progreso - 1, t.desde as f64)?;
         }
     }
-    tx.commit()?;
     Ok(aplicadas)
 }
 
@@ -235,6 +241,11 @@ pub fn guardar_cuenta(conn: &Connection, usuario_id: i64, nombre: &str) -> Resul
     if nombre.is_empty() || nombre.chars().count() > MAX_NOMBRE {
         return Err(Error::Invalido(format!("el nombre debe tener de 1 a {MAX_NOMBRE} caracteres")));
     }
+    // Los descartes del importador son de la lista de la cuenta anterior.
+    conn.execute(
+        "DELETE FROM anilist_no_importada WHERE EXISTS (SELECT 1 FROM anilist_cuenta WHERE usuario_id <> ?1)",
+        params![usuario_id],
+    )?;
     conn.execute(
         "INSERT INTO anilist_cuenta (id, usuario_id, nombre, ultima_sync) VALUES (1, ?1, ?2, NULL)
          ON CONFLICT(id) DO UPDATE SET
@@ -247,7 +258,7 @@ pub fn guardar_cuenta(conn: &Connection, usuario_id: i64, nombre: &str) -> Resul
 }
 
 pub fn borrar_cuenta(conn: &Connection) -> Resultado<()> {
-    conn.execute("DELETE FROM anilist_cuenta", [])?;
+    conn.execute_batch("DELETE FROM anilist_cuenta; DELETE FROM anilist_no_importada;")?;
     Ok(())
 }
 

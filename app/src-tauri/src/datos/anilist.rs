@@ -227,6 +227,21 @@ pub fn fijar_vinculo(
     confianza: f64,
     origen: &str,
 ) -> Resultado<bool> {
+    let tx = conn.unchecked_transaction()?;
+    let escrito = fijar_vinculo_en(&tx, ahora, serie, anilist_id, confianza, origen)?;
+    tx.commit()?;
+    Ok(escrito)
+}
+
+/// Lo mismo que `fijar_vinculo`, dentro de la transacción de quien llama.
+pub(super) fn fijar_vinculo_en(
+    conn: &Connection,
+    ahora: i64,
+    serie: &Serie,
+    anilist_id: Option<i64>,
+    confianza: f64,
+    origen: &str,
+) -> Resultado<bool> {
     validar_serie(serie)?;
     if !matches!(origen, "auto" | "manual" | "ninguno") {
         return Err(Error::Invalido(format!("origen inválido: {origen}")));
@@ -237,8 +252,7 @@ pub fn fijar_vinculo(
     if !confianza.is_finite() || !(0.0..=1.0).contains(&confianza) {
         return Err(Error::Invalido("la confianza debe estar entre 0 y 1".into()));
     }
-    let tx = conn.unchecked_transaction()?;
-    let actual: Option<(String, Option<i64>)> = tx
+    let actual: Option<(String, Option<i64>)> = conn
         .query_row("SELECT origen, anilist_id FROM anilist_vinculo WHERE aid = ?1", params![serie.aid], |f| {
             Ok((f.get(0)?, f.get(1)?))
         })
@@ -246,8 +260,8 @@ pub fn fijar_vinculo(
     if actual.as_ref().is_some_and(|(o, _)| o == "manual") && origen != "manual" {
         return Ok(false);
     }
-    registrar_anime_sin_pisar(&tx, serie)?;
-    tx.execute(
+    registrar_anime_sin_pisar(conn, serie)?;
+    conn.execute(
         "INSERT INTO anilist_vinculo (aid, anilist_id, confianza, origen, actualizado)
          VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(aid) DO UPDATE SET anilist_id = excluded.anilist_id, confianza = excluded.confianza,
@@ -256,9 +270,8 @@ pub fn fijar_vinculo(
     )?;
     // El reparto en partes parte de la obra vinculada: con otra, ya no vale.
     if actual.is_some_and(|(_, id)| id != anilist_id) {
-        tx.execute("DELETE FROM anilist_parte WHERE aid = ?1", params![serie.aid])?;
+        conn.execute("DELETE FROM anilist_parte WHERE aid = ?1", params![serie.aid])?;
     }
-    tx.commit()?;
     Ok(true)
 }
 

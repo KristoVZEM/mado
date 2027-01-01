@@ -17,6 +17,7 @@ pub mod respaldo;
 pub mod sync;
 pub mod episodios;
 pub mod fuente_obra;
+pub mod importacion;
 pub mod intro;
 pub mod tmdb;
 
@@ -360,9 +361,20 @@ CREATE TABLE anilist_parte (
 );
 ";
 
+/// Esquema de la versión 16: obras de la lista de AniList que no se pudieron traer, para no buscarlas en cada pasada. Solo
+/// agrega. Sin `REFERENCES`: la obra puede no estar en `anilist_media`.
+const V16: &str = "
+CREATE TABLE anilist_no_importada (
+    anilist_id    INTEGER PRIMARY KEY CHECK (anilist_id > 0),
+    titulo        TEXT    NOT NULL,
+    motivo        TEXT    NOT NULL CHECK (motivo IN ('no_esta', 'sin_confirmar', 'otra_parte', 'quitada')),
+    comprobado_en INTEGER NOT NULL
+);
+";
+
 // Ojo: una migración que reconstruya tablas (patrón de 12 pasos de SQLite) debe desactivar `PRAGMA foreign_keys` FUERA de la transacción; con ON DELETE CASCADE, un DROP TABLE anime borraría progreso e historial.
 /// Migraciones en orden: la posición `i` lleva la base de la versión `i` a la `i + 1`.
-const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15];
+const MIGRACIONES: &[&str] = &[V1, V2, V3, V4, V5, V6, V7, V8, V9, V10, V11, V12, V13, V14, V15, V16];
 
 /// Versión de esquema que conoce esta app.
 pub const VERSION: u32 = MIGRACIONES.len() as u32;
@@ -467,6 +479,7 @@ mod pruebas {
                 "anilist_cuenta",
                 "anilist_emision",
                 "anilist_media",
+                "anilist_no_importada",
                 "anilist_parte",
                 "anilist_vinculo",
                 "anime",

@@ -29,7 +29,7 @@ test('obtenerUsuario falla con una respuesta sin usuario', async () => {
 
 test('listaUsuario convierte estados y segundos a milisegundos, y pagina por trozos', async () => {
   const c = falso([
-    { MediaListCollection: { hasNextChunk: true, lists: [{ entries: [{ mediaId: 1, status: 'CURRENT', progress: 3, updatedAt: 100 }] }] } },
+    { MediaListCollection: { hasNextChunk: true, lists: [{ entries: [{ mediaId: 1, status: 'CURRENT', progress: 3, updatedAt: 100, media: { idMal: 11, isAdult: true, title: { romaji: 'Uno' } } }] }] } },
     { MediaListCollection: { hasNextChunk: false, lists: [{ entries: [
       { mediaId: 2, status: 'REPEATING', progress: 0, updatedAt: 200 },
       { mediaId: 3, status: 'RARO', progress: 1, updatedAt: 300 },
@@ -38,9 +38,10 @@ test('listaUsuario convierte estados y segundos a milisegundos, y pagina por tro
   ]);
   const lista = await listaUsuario(c, 42);
   assert.deepEqual(lista, [
-    { anilistId: 1, estado: 1, actualizado: 100_000, progreso: 3 },
-    { anilistId: 2, estado: 1, actualizado: 200_000, progreso: 0 },
+    { anilistId: 1, estado: 1, actualizado: 100_000, progreso: 3, malId: 11, adulto: true, titulo: 'Uno' },
+    { anilistId: 2, estado: 1, actualizado: 200_000, progreso: 0, malId: null, adulto: false, titulo: null },
   ]);
+  assert.match(c.llamadas[0]!.query, /media \{ idMal isAdult title \{ romaji \} \}/);
   assert.deepEqual(c.llamadas.map((l) => l.variables), [{ u: 42, chunk: 1 }, { u: 42, chunk: 2 }]);
 });
 

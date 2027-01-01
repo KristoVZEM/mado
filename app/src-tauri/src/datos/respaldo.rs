@@ -478,14 +478,14 @@ mod pruebas {
     #[test]
     fn si_la_migracion_falla_vuelven_los_datos_de_antes() {
         let dir = carpeta("deshacer");
-        // Una copia que dice ser de la versión anterior pero ya trae la tabla que crea la última migración (v15):
+        // Una copia que dice ser de la versión anterior pero ya trae la tabla que crea la última migración (v16):
         // al migrarla falla. Si cambia la última migración, hay que cambiar también lo que rompe esta copia.
         let rota = dir.join("rota.db");
         copia_con_volumen(&rota, "7");
         Connection::open(&rota)
             .unwrap()
             .execute_batch(&format!(
-                "DROP TABLE anilist_parte; CREATE TABLE anilist_parte (x); PRAGMA user_version = {};",
+                "DROP TABLE anilist_no_importada; CREATE TABLE anilist_no_importada (x); PRAGMA user_version = {};",
                 VERSION - 1
             ))
             .unwrap();
