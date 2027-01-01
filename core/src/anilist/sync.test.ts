@@ -216,6 +216,15 @@ test('partes: la primera en Considerando y la segunda empezada: la primera se da
   assert.deepEqual(vistaAqui.subir, [{ anilistId: 100, estado: 3, progreso: 12 }, { anilistId: 200, estado: 1, progreso: 4 }]);
 });
 
+test('partes: la primera en Considerando espera al segundo episodio de la siguiente', () => {
+  const considerando = r1({ estado: 2, progreso: 0 });
+  for (const estado of [1, 4, 5] as const) {
+    const con = (n: number) => planificar([conPartes([0, 0], { estado: null })], [considerando, r2({ estado, progreso: n })]).subir;
+    assert.deepEqual(con(1), [], 'con uno visto no se toca');
+    assert.deepEqual(con(2), [{ anilistId: 100, estado: 3, progreso: 12 }]);
+  }
+});
+
 test('partes: la primera en Considerando se queda así si la segunda no está empezada', () => {
   const plan = planificar([conPartes([0, 0], { estado: null })], [r1({ estado: 2, progreso: 0 }), r2({ estado: 2, progreso: 0 })]);
   assert.deepEqual(plan.subir, []);
@@ -249,9 +258,9 @@ function aplicado(l: LocalSync, rs: RemotoSync[], plan: Plan): [LocalSync, Remot
 
 test('partes: sincronizar otra vez no cambia nada, en ninguna combinación', () => {
   const estados = [null, 1, 2, 3, 4, 5] as const;
-  const vistos: [number, number][] = [[0, 0], [5, 0], [12, 0], [12, 6], [12, 13], [0, 4]];
+  const vistos: [number, number][] = [[0, 0], [5, 0], [12, 0], [12, 6], [12, 13], [0, 1], [0, 2], [0, 4]];
   const primeras = [null, ...([1, 2, 3, 4, 5] as const).flatMap((e) => [0, 5, 12].map((n) => r1({ estado: e, progreso: n })))];
-  const segundas = [null, ...([1, 2, 3, 4, 5] as const).flatMap((e) => [0, 6, 13].map((n) => r2({ estado: e, progreso: n })))];
+  const segundas = [null, ...([1, 2, 3, 4, 5] as const).flatMap((e) => [0, 1, 2, 6, 13].map((n) => r2({ estado: e, progreso: n })))];
   for (const estado of estados) for (const v of vistos) for (const a of primeras) for (const b of segundas) for (const actualizado of [0, 9]) {
     const rs = [a, b].filter((r) => r !== null).map((r) => ({ ...r, actualizado: 5 }));
     const l = conPartes(v, { estado, actualizado });
