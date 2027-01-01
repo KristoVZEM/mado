@@ -208,6 +208,14 @@ function planificarConPartes(l: LocalSync, partes: readonly ParteLocal[], remoto
     }
   }
 
+  // Nadie empieza una parte sin ver las de antes: una que sigue en Considerando se vio entera y se quedó sin marcar.
+  if (estado !== 2) {
+    partes.forEach((p, i) => {
+      const empezadaOtra = partes.some((_, j) => j > i && (progresos[j]! > 0 || rs[j]?.estado === 3));
+      if (rs[i]?.estado === 2 && p.episodios !== null && empezadaOtra) progresos[i] = tope(p);
+    });
+  }
+
   // Completado aquí después de lo último que dice AniList: una parte que allí está empezada también se acabó.
   const estados = estadosDePartes(estado, partes, progresos).map((e, i) =>
     ganaLocal && estado === 3 && (rs[i]?.progreso ?? 0) > 0 ? 3 : e,

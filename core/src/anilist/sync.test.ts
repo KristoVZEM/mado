@@ -204,6 +204,23 @@ test('partes: la segunda en Considerando no cambia el estado de lo que se está 
   assert.deepEqual(p, vacio);
 });
 
+test('partes: la primera en Considerando y la segunda empezada: la primera se da por vista entera', () => {
+  for (const estado of [1, 3, 4, 5] as const) {
+    const sinVer = conPartes([0, 0], { estado: null });
+    const plan = planificar([sinVer], [r1({ estado: 2, progreso: 0 }), r2({ estado, progreso: estado === 3 ? 13 : 4 })]);
+    assert.deepEqual(plan.subir, [{ anilistId: 100, estado: 3, progreso: 12 }]);
+    assert.equal(plan.bajar[0]!.estado, estado);
+    assert.deepEqual(plan.bajar[0]!.tramos, [{ desde: 1, progreso: 12 }, { desde: 13, progreso: estado === 3 ? 13 : 4 }]);
+  }
+  const vistaAqui = planificar([conPartes([0, 4], { estado: 1, actualizado: 9_999_999 })], [r1({ estado: 2, progreso: 0 })]);
+  assert.deepEqual(vistaAqui.subir, [{ anilistId: 100, estado: 3, progreso: 12 }, { anilistId: 200, estado: 1, progreso: 4 }]);
+});
+
+test('partes: la primera en Considerando se queda así si la segunda no está empezada', () => {
+  const plan = planificar([conPartes([0, 0], { estado: null })], [r1({ estado: 2, progreso: 0 }), r2({ estado: 2, progreso: 0 })]);
+  assert.deepEqual(plan.subir, []);
+});
+
 test('partes: con estados distintos gana el cambio más reciente', () => {
   const remotos = [r1({ estado: 3, progreso: 12, actualizado: 10 }), r2({ estado: 4, progreso: 3, actualizado: 50 })];
   const gana_remoto = planificar([conPartes([12, 3], { estado: 1, actualizado: 20 })], remotos);
