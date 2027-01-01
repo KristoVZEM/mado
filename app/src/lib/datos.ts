@@ -376,6 +376,24 @@ export const vinculosFirmes = () => invoke<VinculoAuto[]>('vinculos_firmes');
 export const guardarPartes = (aid: number, primera: number, partes: Parte[]) =>
   invoke<boolean>('guardar_partes', { aid, primera, partes });
 
+/** Una serie de animeav1 para una obra de la lista. `medias`: la obra o, con partes, todas y en orden. */
+export interface Importacion extends SerieRef {
+  confianza: number;
+  medias: MediaAnilist[];
+  partes: Parte[];
+  bajada: Bajada;
+}
+
+/** `con_estado`: ya se seguía y solo se puso el vínculo. `quitada` y `otra_parte`: no se escribió nada. */
+export type ResultadoImportar = 'anadida' | 'con_estado' | 'quitada' | 'otra_parte';
+export type MotivoDescarte = 'no_esta' | 'sin_confirmar' | 'otra_parte' | 'quitada';
+
+/** De las obras de la lista de AniList, las que hay que buscar, en el mismo orden. */
+export const importacionPendientes = (ids: number[]) => invoke<number[]>('importacion_pendientes', { ids });
+export const importacionDescartar = (anilistId: number, titulo: string, motivo: MotivoDescarte) =>
+  invoke<void>('importacion_descartar', { anilistId, titulo, motivo });
+export const importarSerie = (importacion: Importacion) => invoke<ResultadoImportar>('importar_serie', { importacion });
+
 /** Serie en Viendo con vínculo firme y obra en emisión: hay que mirar si salió un episodio nuevo. */
 export interface CandidataAviso {
   aid: number;

@@ -18,6 +18,13 @@ function aRemoto(mediaId: unknown, e: any): RemotoSync | null {
   return { anilistId, estado, actualizado: segundos * 1000, progreso };
 }
 
+/** Una entrada de la lista con lo que hace falta para buscar su obra en la fuente. */
+export interface EntradaLista extends RemotoSync {
+  malId: number | null;
+  adulto: boolean;
+  titulo: string | null;
+}
+
 /** El usuario dueño del token. */
 export async function obtenerUsuario(cliente: ClienteAnilist): Promise<{ id: number; nombre: string }> {
   const data = await cliente.consultar<any>('query { Viewer { id name } }');
@@ -32,20 +39,28 @@ export async function obtenerUsuario(cliente: ClienteAnilist): Promise<{ id: num
 const CONSULTA_LISTA = `query ($u: Int, $chunk: Int) {
   MediaListCollection(userId: $u, type: ANIME, chunk: $chunk, perChunk: 500, forceSingleCompletedList: true) {
     hasNextChunk
-    lists { entries { mediaId status progress updatedAt } }
+    lists { entries { mediaId status progress updatedAt media { idMal isAdult title { romaji } } } }
   }
 }`;
 
 /** Toda la lista de anime del usuario. Entradas con datos raros se omiten. */
-export async function listaUsuario(cliente: ClienteAnilist, userId: number): Promise<RemotoSync[]> {
-  const salida = new Map<number, RemotoSync>();
+export async function listaUsuario(cliente: ClienteAnilist, userId: number): Promise<EntradaLista[]> {
+  const salida = new Map<number, EntradaLista>();
   for (let chunk = 1; chunk <= MAX_TROZOS; chunk++) {
     const data = await cliente.consultar<any>(CONSULTA_LISTA, { u: userId, chunk });
     const col = data?.MediaListCollection;
     for (const lista of Array.isArray(col?.lists) ? col.lists : []) {
       for (const e of Array.isArray(lista?.entries) ? lista.entries : []) {
         const r = aRemoto(e?.mediaId, e);
-        if (r) salida.set(r.anilistId, r);
+        if (!r) continue;
+        const malId = ent(e?.media?.idMal);
+        const titulo = e?.media?.title?.romaji;
+        salida.set(r.anilistId, {
+          ...r,
+          malId: malId !== null && malId > 0 ? malId : null,
+          adulto: e?.media?.isAdult === true,
+          titulo: typeof titulo === 'string' && titulo.trim() !== '' ? titulo.trim() : null,
+        });
       }
     }
     if (col?.hasNextChunk !== true) break;
