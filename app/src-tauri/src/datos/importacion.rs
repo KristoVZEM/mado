@@ -408,4 +408,29 @@ mod pruebas {
         let titulos: Vec<String> = no_anadidas(&conn).unwrap().into_iter().map(|n| n.titulo).collect();
         assert_eq!(titulos, vec!["baccano", "Monster", "Trigun"]);
     }
+
+    /// La otra mitad está en `listaIdaYVuelta.test.ts`, que con esto mismo comprueba que no quede nada que subir.
+    #[test]
+    fn lo_importado_sale_hacia_la_sincronizacion_como_espera_la_app() {
+        #[derive(Deserialize)]
+        struct Caso {
+            importacion: Importacion,
+            local: serde_json::Value,
+        }
+        #[derive(Deserialize)]
+        struct Datos {
+            series: Vec<Caso>,
+        }
+        let datos: Datos = serde_json::from_str(include_str!("../../../src/pruebas/lista-anilist.json")).unwrap();
+        let conn = abrir_en_memoria().unwrap();
+        for c in &datos.series {
+            assert_eq!(importar(&conn, 9, &c.importacion).unwrap(), ResultadoImportar::Anadida);
+        }
+        let mut salen = series_para_sync(&conn, None).unwrap();
+        salen.sort_by_key(|s| s.aid);
+        assert_eq!(salen.len(), datos.series.len());
+        for (sale, c) in salen.iter().zip(&datos.series) {
+            assert_eq!(serde_json::to_value(sale).unwrap(), c.local);
+        }
+    }
 }
