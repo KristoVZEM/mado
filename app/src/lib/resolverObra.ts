@@ -36,13 +36,13 @@ export interface DepsResolver {
 }
 
 /** A partir de aquí el título basta: no se leen fichas. */
-const EXACTO = 0.99;
+export const EXACTO = 0.99;
 /** Fichas que se leen como mucho por obra (cada una es una petición si no está en caché). */
 const MAX_FICHAS = 3;
 /** Relaciones que pueden ser «la otra parte» de una serie que animeav1 junta. PARENT no: es la obra de un spin-off. */
 const PARTES = new Set(['PREQUEL', 'SEQUEL']);
 
-type Puntuado = { res: ResultadoBusqueda; c: number };
+export type Puntuado = { res: ResultadoBusqueda; c: number };
 
 export function aObraAResolver(
   m: Pick<MediaAnilist, 'anilistId' | 'malId' | 'tituloRomaji' | 'tituloIngles' | 'sinonimos' | 'relaciones'>,
@@ -78,12 +78,13 @@ export function porTituloExacto(obra: ObraAResolver, lista: readonly ResultadoBu
 }
 
 /**
- * En qué serie de animeav1 está una obra de AniList. Título exacto → esa. Si no, se leen las fichas de los mejores
- * candidatos: mismo malId → esa; malId de una PREQUEL/SEQUEL y la ficha tiene más episodios que esa parte → esa
- * (animeav1 junta las partes, como Stone Ocean). Si ninguna ficha trae malId, decide el umbral de título (0,85).
- * Lanza si falla la red: eso no significa que animeav1 no la tenga.
+ * Las series de la fuente que pueden ser la obra, de más a menos parecidas: las de título ≥ 0,6 y solo las que da tiempo a
+ * leer. Deja de buscar en cuanto un título es exacto. Lanza si falla la red.
  */
-export async function resolverObra(obra: ObraAResolver, deps: DepsResolver): Promise<Resolucion> {
+export async function candidatosDe(
+  obra: ObraAResolver,
+  deps: Pick<DepsResolver, 'buscar' | 'candidatosPrevios'>,
+): Promise<Puntuado[]> {
   const candidato = aCandidato(obra);
   const vistos = new Map<string, Puntuado>();
   const anadir = (lista: readonly ResultadoBusqueda[]) => {
@@ -102,7 +103,17 @@ export async function resolverObra(obra: ObraAResolver, deps: DepsResolver): Pro
       if ((orden()[0]?.c ?? 0) >= EXACTO) break;
     }
   }
-  const top = orden().filter((p) => p.c >= UMBRAL_MINIMO).slice(0, MAX_FICHAS);
+  return orden().filter((p) => p.c >= UMBRAL_MINIMO).slice(0, MAX_FICHAS);
+}
+
+/**
+ * En qué serie de animeav1 está una obra de AniList. Título exacto → esa. Si no, se leen las fichas de los mejores
+ * candidatos: mismo malId → esa; malId de una PREQUEL/SEQUEL y la ficha tiene más episodios que esa parte → esa
+ * (animeav1 junta las partes, como Stone Ocean). Si ninguna ficha trae malId, decide el umbral de título (0,85).
+ * Lanza si falla la red: eso no significa que animeav1 no la tenga.
+ */
+export async function resolverObra(obra: ObraAResolver, deps: DepsResolver): Promise<Resolucion> {
+  const top = await candidatosDe(obra, deps);
   const serie = (p: Puntuado, por: 'titulo' | 'mal' | 'relacion'): Resolucion => ({
     tipo: 'serie', aid: p.res.aid, slug: p.res.slug, titulo: p.res.title, por,
   });
