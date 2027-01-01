@@ -1,16 +1,18 @@
 import { NoAutorizado, planificar } from '../../../core/src/index.ts';
-import type { Bajada, LocalSync, Plan, RemotoSync, ResultadoSubida, Subida } from '../../../core/src/index.ts';
+import type { Bajada, EntradaLista, LocalSync, Plan, RemotoSync, ResultadoSubida, Subida } from '../../../core/src/index.ts';
 import type { Cuenta } from './datos.ts';
 
 export interface DepsSync {
   cuenta(): Promise<Cuenta | null>;
   locales(aid?: number): Promise<LocalSync[]>;
-  remotos(userId: number): Promise<RemotoSync[]>;
+  remotos(userId: number): Promise<EntradaLista[]>;
   /** La entrada del usuario para una obra, o `null` si no la tiene. */
   remotoDe(anilistId: number): Promise<RemotoSync | null>;
   subir(cambios: Subida[]): Promise<ResultadoSubida>;
   bajar(bajadas: Bajada[]): Promise<number>;
   marcarSincronizada(): Promise<void>;
+  /** Una sincronización completa terminó sin fallos: la lista que bajó, para no pedirla otra vez. */
+  alCompletar?(lista: EntradaLista[]): void;
   /** AniList rechazó el token: borrarlo y desconectar. */
   alDesautorizar(): Promise<void>;
   ahora(): number;
@@ -45,6 +47,8 @@ export function crearSincronizador(deps: DepsSync) {
   let enCurso: Promise<ResumenSync | 'primera' | 'sin-cuenta'> | null = null;
   /** Cuándo empezó la última sincronización completa (bien o mal); `null` si aún no hubo ninguna desde que se abrió la app. */
   let ultimaCompleta: number | null = null;
+  /** La lista que bajó la última vista previa, hasta que se aplica su plan. */
+  let ultimaLista: EntradaLista[] | null = null;
   const pendientes = new Map<number, unknown>();
   const reintentos = new Map<string, unknown>();
 
@@ -61,10 +65,11 @@ export function crearSincronizador(deps: DepsSync) {
     const cuenta = await deps.cuenta();
     if (!cuenta) throw new Error('no hay una cuenta de AniList conectada');
     const [locales, remotos] = await Promise.all([deps.locales(), desautorizar(() => deps.remotos(cuenta.usuarioId))]);
+    ultimaLista = remotos;
     return planificar(locales, remotos);
   }
 
-  async function aplicar(plan: Plan): Promise<ResumenSync> {
+  async function aplicarPlan(plan: Plan): Promise<ResumenSync> {
     if (plan.bajar.length > 0) await deps.bajar(plan.bajar);
     let fallos = 0;
     if (plan.subir.length > 0) {
@@ -73,6 +78,15 @@ export function crearSincronizador(deps: DepsSync) {
     }
     if (fallos === 0) await deps.marcarSincronizada();
     return { subidas: plan.subir.length, bajadas: plan.bajar.length, conflictos: plan.conflictos, fallos };
+  }
+
+  /** Aplica el plan de una sincronización completa. */
+  async function aplicar(plan: Plan): Promise<ResumenSync> {
+    const lista = ultimaLista;
+    ultimaLista = null;
+    const r = await aplicarPlan(plan);
+    if (r.fallos === 0 && lista) deps.alCompletar?.(lista);
+    return r;
   }
 
   function sincronizar(): Promise<ResumenSync | 'primera' | 'sin-cuenta'> {
@@ -98,7 +112,7 @@ export function crearSincronizador(deps: DepsSync) {
     if (!l) return null; // sin vínculo firme: no se sincroniza
     const ids = l.partes?.length ? l.partes.map((p) => p.anilistId) : [l.anilistId];
     const remotos = await desautorizar(() => Promise.all(ids.map((id) => deps.remotoDe(id))));
-    return aplicar(planificar(locales, remotos.filter((r) => r !== null)));
+    return aplicarPlan(planificar(locales, remotos.filter((r) => r !== null)));
   }
 
   /**
