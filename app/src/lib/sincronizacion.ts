@@ -188,5 +188,8 @@ export function crearSincronizador(deps: DepsSync) {
     await sincronizarConReintentos(alResultado);
   }
 
-  return { previsualizar, aplicar, sincronizar, avisarCambio, sincronizarConReintentos, sincronizarAlVolver };
+  /** La lista que bajó la vista previa, mientras no se aplique su plan. */
+  const listaPrevia = (): EntradaLista[] => ultimaLista ?? [];
+
+  return { previsualizar, listaPrevia, aplicar, sincronizar, avisarCambio, sincronizarConReintentos, sincronizarAlVolver };
 }

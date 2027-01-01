@@ -35,7 +35,9 @@ export function crearImportador(o: {
           importar: importarSerie,
           descartar: importacionDescartar,
           refrescar: o.refrescar,
-          alAvanzar: o.alAvanzar,
+          alAvanzar: (a) => {
+            if (!pasada.cancelada) o.alAvanzar(a);
+          },
           cancelado: () => pasada.cancelada,
           ahoraMs: () => Date.now(),
         }),
