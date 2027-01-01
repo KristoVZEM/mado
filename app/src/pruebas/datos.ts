@@ -3,7 +3,7 @@ import { responder } from './tauriFalso.ts';
 
 const LISTAS = ['continuar_viendo', 'listar_historial', 'episodios_vistos', 'progreso_de_serie', 'emision_entre',
   'avisos_candidatas', 'pendientes_emparejar', 'series_para_sync', 'resumenes_vinculados', 'vinculos_auto', 'vinculos_firmes',
-  'importacion_pendientes', 'descargas_listar', 'listar_respaldos'];
+  'importacion_pendientes', 'importacion_no_anadidas', 'descargas_listar', 'listar_respaldos'];
 const NULOS = ['elegir_carpeta_descargas', 'estado_datos', 'leer_ajuste', 'leer_cuenta', 'leer_clave_tmdb', 'leer_token_anilist', 'leer_media',
   'tmdb_leer', 'episodios_leer', 'vinculo_con_media', 'estado_serie', 'progreso_de', 'fuente_obra_leer', 'pantalla_bordes',
   'archivos_elegir_copia', 'archivos_elegir_ukiku', 'archivos_exportar', 'archivos_guardar_registro', 'anilist_retorno'];

@@ -394,6 +394,14 @@ export const importacionDescartar = (anilistId: number, titulo: string, motivo: 
   invoke<void>('importacion_descartar', { anilistId, titulo, motivo });
 export const importarSerie = (importacion: Importacion) => invoke<ResultadoImportar>('importar_serie', { importacion });
 
+/** Una obra de la lista de AniList que no se pudo añadir. */
+export interface NoAnadida {
+  anilistId: number;
+  titulo: string;
+}
+
+export const importacionNoAnadidas = () => invoke<NoAnadida[]>('importacion_no_anadidas');
+
 /** Serie en Viendo con vínculo firme y obra en emisión: hay que mirar si salió un episodio nuevo. */
 export interface CandidataAviso {
   aid: number;

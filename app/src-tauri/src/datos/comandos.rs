@@ -169,6 +169,12 @@ pub fn importacion_descartar(datos: State<'_, Datos>, anilist_id: i64, titulo: S
     con(&datos, |c| importacion::descartar(c, ahora_ms(), anilist_id, &titulo, &motivo))
 }
 
+/// Las obras de la lista de AniList que no se pudieron añadir.
+#[tauri::command(async)]
+pub fn importacion_no_anadidas(datos: State<'_, Datos>) -> Result<Vec<importacion::NoAnadida>, String> {
+    con(&datos, importacion::no_anadidas)
+}
+
 #[tauri::command(async)]
 pub fn importar_serie(
     datos: State<'_, Datos>,

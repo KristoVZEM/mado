@@ -108,6 +108,7 @@ pub fn run() {
             datos::comandos::guardar_partes,
             datos::comandos::importacion_pendientes,
             datos::comandos::importacion_descartar,
+            datos::comandos::importacion_no_anadidas,
             datos::comandos::importar_serie,
             datos::comandos::guardar_emision,
             datos::comandos::emision_entre,
