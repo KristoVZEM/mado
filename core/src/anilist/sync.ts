@@ -211,15 +211,19 @@ function planificarConPartes(l: LocalSync, partes: readonly ParteLocal[], remoto
     }
   }
 
-  // Nadie sigue una parte sin ver las de antes: una que está en Considerando se vio entera y se quedó sin marcar. Un solo
-  // episodio de la siguiente aún no lo demuestra: mientras tanto no se toca.
+  // Nadie sigue una parte sin ver las de antes: una en Considerando, o en Viendo sin ningún episodio, se vio entera y se
+  // quedó sin marcar. Un solo episodio de la siguiente aún no lo demuestra: mientras tanto, Considerando no se toca.
   const enEspera = new Set<number>();
   if (estado !== 2) {
     partes.forEach((p, i) => {
-      if (rs[i]?.estado !== 2 || p.episodios === null) return;
+      const r = rs[i] ?? null;
+      // También la que esta misma sincronización crearía, o pondría en Viendo, sin ningún episodio.
+      const enViendo = r === null ? i === 0 : r.estado === 1 || (ganaLocal && estado === 1);
+      const sinMarcar = r?.estado === 2 || (enViendo && progresos[i] === 0);
+      if (!sinMarcar || p.episodios === null) return;
       const seguida = partes.some((q, j) => j > i && (rs[j]?.estado === 3 || progresos[j]! >= Math.min(EPISODIOS_PARA_SEGUIDA, tope(q))));
       if (seguida) progresos[i] = tope(p);
-      else if (estado !== 3 && progresos[i] === 0 && progresos.some((n, j) => j > i && n > 0)) enEspera.add(i);
+      else if (r?.estado === 2 && estado !== 3 && progresos[i] === 0 && progresos.some((n, j) => j > i && n > 0)) enEspera.add(i);
     });
   }
 

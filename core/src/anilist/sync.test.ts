@@ -225,6 +225,17 @@ test('partes: la primera en Considerando espera al segundo episodio de la siguie
   }
 });
 
+test('partes: la primera en Viendo sin episodios vistos también se completa; con alguno visto, no', () => {
+  const con = (primera: number, segunda: number) =>
+    planificar([conPartes([0, 0], { estado: null })], [r1({ estado: 1, progreso: primera }), r2({ estado: 1, progreso: segunda })]).subir;
+  assert.deepEqual(con(0, 1), []);
+  assert.deepEqual(con(0, 2), [{ anilistId: 100, estado: 3, progreso: 12 }]);
+  assert.deepEqual(con(5, 2), [], 'dice por dónde va: se respeta');
+  // Si no estaba en AniList, se crea ya completada.
+  const nueva = planificar([conPartes([0, 2], { estado: 1 })], []).subir;
+  assert.deepEqual(nueva, [{ anilistId: 100, estado: 3, progreso: 12 }, { anilistId: 200, estado: 1, progreso: 2 }]);
+});
+
 test('partes: la primera en Considerando se queda así si la segunda no está empezada', () => {
   const plan = planificar([conPartes([0, 0], { estado: null })], [r1({ estado: 2, progreso: 0 }), r2({ estado: 2, progreso: 0 })]);
   assert.deepEqual(plan.subir, []);
