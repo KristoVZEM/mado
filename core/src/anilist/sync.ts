@@ -182,6 +182,9 @@ function estadosDePartes(estado: number, partes: readonly ParteLocal[], progreso
 /** Una entrada de AniList sin nada visto: apuntada para después, o con otro estado pero en el episodio 0. */
 const sinEmpezar = (r: RemotoSync) => r.estado === 2 || (r.progreso === 0 && r.estado !== 3);
 
+/** Episodios vistos de una parte que demuestran que las anteriores también se vieron. */
+const EPISODIOS_PARA_SEGUIDA = 2;
+
 /** Una serie que animeav1 junta: un solo estado local y una entrada de AniList por parte. */
 function planificarConPartes(l: LocalSync, partes: readonly ParteLocal[], remoto: ReadonlyMap<number, RemotoSync>, plan: Plan): void {
   const rs = partes.map((p) => remoto.get(p.anilistId) ?? null);
@@ -208,6 +211,22 @@ function planificarConPartes(l: LocalSync, partes: readonly ParteLocal[], remoto
     }
   }
 
+  // Nadie sigue una parte sin ver las de antes: una en Considerando, o en Viendo sin ningún episodio, se vio entera y se
+  // quedó sin marcar. Un solo episodio de la siguiente aún no lo demuestra: mientras tanto, Considerando no se toca.
+  const enEspera = new Set<number>();
+  if (estado !== 2) {
+    partes.forEach((p, i) => {
+      const r = rs[i] ?? null;
+      // También la que esta misma sincronización crearía, o pondría en Viendo, sin ningún episodio.
+      const enViendo = r === null ? i === 0 : r.estado === 1 || (ganaLocal && estado === 1);
+      const sinMarcar = r?.estado === 2 || (enViendo && progresos[i] === 0);
+      if (!sinMarcar || p.episodios === null) return;
+      const seguida = partes.some((q, j) => j > i && (rs[j]?.estado === 3 || progresos[j]! >= Math.min(EPISODIOS_PARA_SEGUIDA, tope(q))));
+      if (seguida) progresos[i] = tope(p);
+      else if (r?.estado === 2 && estado !== 3 && progresos[i] === 0 && progresos.some((n, j) => j > i && n > 0)) enEspera.add(i);
+    });
+  }
+
   // Completado aquí después de lo último que dice AniList: una parte que allí está empezada también se acabó.
   const estados = estadosDePartes(estado, partes, progresos).map((e, i) =>
     ganaLocal && estado === 3 && (rs[i]?.progreso ?? 0) > 0 ? 3 : e,
@@ -228,7 +247,7 @@ function planificarConPartes(l: LocalSync, partes: readonly ParteLocal[], remoto
   partes.forEach((p, i) => {
     const r = rs[i] ?? null;
     const e = estados[i] ?? null;
-    if (e === null) return;
+    if (e === null || enEspera.has(i)) return;
     const subir: Subida = { anilistId: p.anilistId };
     // Al avanzar, una parte pasa de sin empezar a empezada y de Viendo a Completada; lo demás solo si ganó lo local.
     const avanza = r !== null && ((r.estado === 2 && e !== 2) || (r.estado === 1 && e === 3) || (i > 0 && sinEmpezar(r)));

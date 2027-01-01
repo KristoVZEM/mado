@@ -71,6 +71,28 @@ pub fn descartar(conn: &Connection, ahora: i64, anilist_id: i64, titulo: &str, m
     Ok(())
 }
 
+/// Una obra de la lista que no se pudo añadir.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoAnadida {
+    pub anilist_id: i64,
+    pub titulo: String,
+}
+
+/// Las obras de la lista que no se añadieron, por título. Sin las que el usuario quitó en este equipo ni las que ya vinculó.
+pub fn no_anadidas(conn: &Connection) -> Resultado<Vec<NoAnadida>> {
+    let mut st = conn.prepare(
+        "SELECT n.anilist_id, n.titulo FROM anilist_no_importada n
+         WHERE n.motivo <> 'quitada'
+           AND NOT EXISTS (SELECT 1 FROM anilist_vinculo v WHERE v.anilist_id = n.anilist_id
+                           AND (v.origen = 'manual' OR (v.origen = 'auto' AND v.confianza >= 0.85)))
+           AND NOT EXISTS (SELECT 1 FROM anilist_parte p WHERE p.anilist_id = n.anilist_id)
+         ORDER BY n.titulo COLLATE NOCASE, n.anilist_id",
+    )?;
+    let filas = st.query_map([], |f| Ok(NoAnadida { anilist_id: f.get(0)?, titulo: f.get(1)? }))?;
+    Ok(filas.collect::<Result<Vec<_>, _>>()?)
+}
+
 /// Una serie de animeav1 que corresponde a una obra de la lista. `medias` son la obra o, con partes, todas y en orden.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -367,6 +389,48 @@ mod pruebas {
             Importacion { medias: vec![media(100, 12)], ..con_partes() },
         ] {
             assert!(importar(&conn, 9, &mala).is_err());
+        }
+    }
+
+    #[test]
+    fn las_no_anadidas_salen_por_titulo_sin_las_quitadas_ni_las_ya_vinculadas() {
+        let conn = abrir_en_memoria().unwrap();
+        spy(&conn);
+        for (id, titulo, motivo) in [
+            (500, "Trigun", "no_esta"),
+            (501, "baccano", "sin_confirmar"),
+            (502, "Monster", "otra_parte"),
+            (503, "Gintama", "quitada"),
+            (100, "Spy x Family", "no_esta"), // el usuario la vinculó después a mano
+        ] {
+            descartar(&conn, 0, id, titulo, motivo).unwrap();
+        }
+        let titulos: Vec<String> = no_anadidas(&conn).unwrap().into_iter().map(|n| n.titulo).collect();
+        assert_eq!(titulos, vec!["baccano", "Monster", "Trigun"]);
+    }
+
+    /// La otra mitad está en `listaIdaYVuelta.test.ts`, que con esto mismo comprueba que no quede nada que subir.
+    #[test]
+    fn lo_importado_sale_hacia_la_sincronizacion_como_espera_la_app() {
+        #[derive(Deserialize)]
+        struct Caso {
+            importacion: Importacion,
+            local: serde_json::Value,
+        }
+        #[derive(Deserialize)]
+        struct Datos {
+            series: Vec<Caso>,
+        }
+        let datos: Datos = serde_json::from_str(include_str!("../../../src/pruebas/lista-anilist.json")).unwrap();
+        let conn = abrir_en_memoria().unwrap();
+        for c in &datos.series {
+            assert_eq!(importar(&conn, 9, &c.importacion).unwrap(), ResultadoImportar::Anadida);
+        }
+        let mut salen = series_para_sync(&conn, None).unwrap();
+        salen.sort_by_key(|s| s.aid);
+        assert_eq!(salen.len(), datos.series.len());
+        for (sale, c) in salen.iter().zip(&datos.series) {
+            assert_eq!(serde_json::to_value(sale).unwrap(), c.local);
         }
     }
 }

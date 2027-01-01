@@ -1,7 +1,7 @@
 import { listen } from '@tauri-apps/api/event';
 import { untrack } from 'svelte';
 import { entradaDe, guardarEntradas, listaUsuario, obtenerUsuario } from '../../../core/src/index.ts';
-import type { Plan } from '../../../core/src/index.ts';
+import type { EntradaLista, Plan } from '../../../core/src/index.ts';
 import { clienteCuenta, olvidarTokenEnMemoria } from './anilistCliente.ts';
 import {
   aplicarBajadas,
@@ -14,14 +14,19 @@ import {
   leerAjuste,
   guardarCuenta,
   guardarTokenAnilist,
+  importacionNoAnadidas,
+  importacionPendientes,
   leerCuenta,
   marcarSincronizada,
   retornoAnilist,
   seriesParaSync,
   vinculosAuto,
   type Cuenta,
+  type NoAnadida,
 } from './datos.ts';
 import { textoDeError } from './errores.ts';
+import type { EstadoImportacion } from './importacionTexto.ts';
+import { crearImportador } from './importarListaApp.ts';
 import { irACuentas } from './navegacion.svelte.ts';
 import { crearSincronizador, type ResumenSync } from './sincronizacion.ts';
 import { repasarSiHaceFalta } from './repaso.ts';
@@ -33,9 +38,48 @@ export const sync = $state<{
   plan: Plan | null;
   /** Sube cada vez que AniList cambia algo en la base: las pantallas abiertas lo miran para volver a leerla. */
   bajadas: number;
-}>({ cuenta: null, fase: 'reposo', mensaje: '', plan: null, bajadas: 0 });
+  /** La última pasada que trae series de la lista; `null` si no hubo ninguna desde que se abrió la app. */
+  importacion: EstadoImportacion | null;
+  /** Obras de la lista que no se pudieron añadir. */
+  noAnadidas: NoAnadida[];
+  /** En la vista previa, cuántas series se buscarán; `null` si no se sabe. */
+  porBuscar: number | null;
+}>({ cuenta: null, fase: 'reposo', mensaje: '', plan: null, bajadas: 0, importacion: null, noAnadidas: [], porBuscar: null });
+
+const importador = crearImportador({
+  refrescar: () => {
+    sync.bajadas++;
+  },
+  alAvanzar: (a) => {
+    sync.importacion = { ...a, fin: null };
+  },
+});
+
+/** Vuelve a leer qué obras de la lista no se añadieron. Nunca lanza. */
+export async function cargarNoAnadidas(): Promise<void> {
+  try {
+    sync.noAnadidas = await importacionNoAnadidas();
+  } catch (e) {
+    console.error('no añadidas:', e instanceof Error ? e.name : e);
+  }
+}
+
+/** Trae en segundo plano las series de la lista que no están en este equipo. Nunca lanza ni espera. */
+function traerLista(lista: EntradaLista[]): void {
+  void importador.importar(lista).then(async (r) => {
+    if (r?.fin === 'cancelada' || !sync.cuenta) return;
+    if (r === null) sync.importacion = null;
+    else if (r.total > 0) sync.importacion = r;
+    else if (sync.importacion?.fin !== 'completa') sync.importacion = null; // ya no queda lo que faltaba
+    await cargarNoAnadidas();
+  });
+}
 
 async function desconectarPorToken() {
+  importador.parar();
+  sync.importacion = null;
+  sync.noAnadidas = [];
+  sync.porBuscar = null;
   await borrarTokenAnilist().catch(() => {});
   olvidarTokenEnMemoria();
   await borrarCuenta().catch(() => {});
@@ -54,6 +98,7 @@ const sincronizador = crearSincronizador({
     return n;
   },
   marcarSincronizada,
+  alCompletar: traerLista,
   alDesautorizar: desconectarPorToken,
   ahora: () => Date.now(),
 });
@@ -164,6 +209,16 @@ export async function desconectar() {
   sync.mensaje = 'Cuenta desconectada. Tus datos locales no cambiaron.';
 }
 
+/** Cuántas series de la lista no están en este equipo. Sin el dato, la vista previa sale igual. */
+async function contarPorBuscar(lista: EntradaLista[]): Promise<number | null> {
+  try {
+    return (await importacionPendientes(lista.filter((e) => !e.adulto).map((e) => e.anilistId))).length;
+  } catch (e) {
+    console.error('por buscar:', e instanceof Error ? e.name : e);
+    return null;
+  }
+}
+
 /** Botón «Sincronizar ahora». La primera vez muestra la vista previa en lugar de aplicar. */
 export async function sincronizarAhora() {
   sync.fase = 'trabajando';
@@ -175,6 +230,7 @@ export async function sincronizarAhora() {
       sync.mensaje = 'Conecta tu cuenta primero.';
     } else if (r === 'primera') {
       sync.plan = await sincronizador.previsualizar();
+      sync.porBuscar = await contarPorBuscar(sincronizador.listaPrevia());
       sync.fase = 'vista-previa';
       sync.mensaje = '';
     } else {
@@ -194,6 +250,7 @@ export async function confirmarVistaPrevia() {
   try {
     const r = await sincronizador.aplicar(sync.plan);
     sync.plan = null;
+    sync.porBuscar = null;
     sync.cuenta = await leerCuenta();
     sync.fase = 'reposo';
     sync.mensaje = textoResumen(r);
@@ -204,6 +261,7 @@ export async function confirmarVistaPrevia() {
 
 export function cancelarVistaPrevia() {
   sync.plan = null;
+  sync.porBuscar = null;
   sync.fase = 'reposo';
   sync.mensaje = 'No se cambió nada.';
 }

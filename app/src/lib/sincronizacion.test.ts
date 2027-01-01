@@ -419,3 +419,13 @@ test('al terminar bien entrega la lista que ya bajó; si algo falla o es una sol
   await new Promise((r) => setImmediate(r));
   assert.ok(una.log.includes('marcada') && !una.log.some((l) => l.startsWith('completa')));
 });
+
+test('la lista de la vista previa se puede consultar hasta que se aplica', async () => {
+  const e = entorno({ remotos: [remoto(), remoto({ anilistId: 300 })] });
+  const s = crearSincronizador(e.deps);
+  assert.deepEqual(s.listaPrevia(), []);
+  const plan = await s.previsualizar();
+  assert.deepEqual(s.listaPrevia().map((x) => x.anilistId), [100, 300]);
+  await s.aplicar(plan);
+  assert.deepEqual(s.listaPrevia(), []);
+});
