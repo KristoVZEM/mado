@@ -79,11 +79,13 @@ export function porTituloExacto(obra: ObraAResolver, lista: readonly ResultadoBu
 
 /**
  * Las series de la fuente que pueden ser la obra, de más a menos parecidas: las de título ≥ 0,6 y solo las que da tiempo a
- * leer. Deja de buscar en cuanto un título es exacto. Lanza si falla la red.
+ * leer. Deja de buscar en cuanto un título es exacto. Con `minimo` busca con todos los títulos y devuelve todas las que lo
+ * alcanzan. Lanza si falla la red.
  */
 export async function candidatosDe(
   obra: ObraAResolver,
   deps: Pick<DepsResolver, 'buscar' | 'candidatosPrevios'>,
+  minimo?: number,
 ): Promise<Puntuado[]> {
   const candidato = aCandidato(obra);
   const vistos = new Map<string, Puntuado>();
@@ -97,12 +99,14 @@ export async function candidatosDe(
   const orden = () => [...vistos.values()].sort((a, b) => b.c - a.c || a.res.aid - b.res.aid);
 
   anadir(deps.candidatosPrevios ?? []);
-  if ((orden()[0]?.c ?? 0) < EXACTO) {
+  const basta = () => minimo === undefined && (orden()[0]?.c ?? 0) >= EXACTO;
+  if (!basta()) {
     for (const t of titulosParaBuscar(obra)) {
       anadir(await deps.buscar(t));
-      if ((orden()[0]?.c ?? 0) >= EXACTO) break;
+      if (basta()) break;
     }
   }
+  if (minimo !== undefined) return orden().filter((p) => p.c >= minimo);
   return orden().filter((p) => p.c >= UMBRAL_MINIMO).slice(0, MAX_FICHAS);
 }
 

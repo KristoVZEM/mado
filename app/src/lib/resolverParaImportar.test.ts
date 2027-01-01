@@ -104,3 +104,44 @@ test('un fallo de red se propaga: no significa que no esté', async () => {
   const { d } = deps([FRIEREN], {});
   await assert.rejects(resolverParaImportar(media(1, 'Sousou no Frieren'), d), /ficha inesperada/);
 });
+
+// Medido el 2027-01-01: la página está en la búsqueda con el mismo malId, pero su título se parece poco o va detrás de otras.
+const res = (aid: number, title: string) => ({ aid, slug: `s${aid}`, title }) as ResultadoBusqueda;
+
+test('segunda vuelta: Haikyuu 2 no llega al título mínimo y se reconoce por su malId', async () => {
+  const o = media(2, 'Haikyuu!! 2nd Season', { malId: 28891, episodios: 25 });
+  const { d } = deps([res(1427, 'Haikyuu!!'), res(1428, 'Haikyuu!! Second Season')], { s1427: ficha(20583, 25), s1428: ficha(28891, 25) }, [o]);
+  const r = await resolverParaImportar(o, d);
+  assert.equal(r.tipo === 'serie' && r.serie.aid, 1428);
+  assert.equal(r.tipo === 'serie' && r.confianza, 1);
+});
+
+test('segunda vuelta: Tokyo Ghoul √A va detrás de tres más parecidas, y no se repiten búsquedas ni fichas', async () => {
+  const o = media(2, 'Tokyo Ghoul √A', { malId: 27899, relaciones: [rel('PREQUEL', 1, 22319)] });
+  const paginas = [res(1562, 'Tokyo Ghoul'), res(1566, 'Tokyo Ghoul:re'), res(1564, 'Tokyo Ghoul: Jack'), res(1565, 'Tokyo Ghoul: "Pinto"'), res(1563, 'Tokyo Ghoul 2nd Season')];
+  const { d, leidas } = deps(paginas, { s1562: ficha(22319), s1566: ficha(36511), s1564: ficha(30458, 1), s1565: ficha(31297, 1), s1563: ficha(27899) }, [o]);
+  const buscadas: string[] = [];
+  const r = await resolverParaImportar(o, { ...d, buscar: async (t) => (buscadas.push(t), paginas) });
+  assert.equal(r.tipo === 'serie' && r.serie.aid, 1563);
+  assert.equal(new Set(leidas).size, leidas.length);
+  assert.equal(new Set(buscadas).size, buscadas.length);
+});
+
+test('segunda vuelta: un título exacto de otra obra no impide buscar con los demás títulos', async () => {
+  const o = media(2, 'Nisekoi:', { malId: 27787, sinonimos: ['Nisekoi 2 False Love'], relaciones: [rel('PREQUEL', 1, 18897)] });
+  const { d } = deps([], { s1971: ficha(18897, 20), s1973: ficha(27787) }, [o]);
+  const r = await resolverParaImportar(o, { ...d, buscar: async (t) => (t === 'Nisekoi:' ? [res(1971, 'Nisekoi')] : [res(1973, 'Nisekoi 2')]) });
+  assert.equal(r.tipo === 'serie' && r.serie.aid, 1973);
+});
+
+test('segunda vuelta: lee cinco fichas más como mucho, solo vale el mismo malId y el motivo no cambia', async () => {
+  const paginas = Array.from({ length: 12 }, (_, i) => res(i + 1, `Haikyuu!! Especial ${'abcdefghijkl'[i]}`));
+  const fichas = Object.fromEntries(paginas.map((p) => [p.slug, ficha(null)]));
+  const { d, leidas } = deps(paginas, fichas);
+  const r = await resolverParaImportar(media(2, 'Haikyuu!! Temporada x'), d);
+  assert.equal(r.tipo, 'no');
+  assert.ok(leidas.length > 3 && leidas.length <= 8, `${leidas.length} fichas`);
+  const sinMal = deps(paginas, fichas);
+  await resolverParaImportar(media(2, 'Haikyuu!! Temporada x', { malId: null }), sinMal.d);
+  assert.ok(sinMal.leidas.length <= 3, 'sin malId no hay nada que confirmar');
+});
