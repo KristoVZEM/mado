@@ -201,6 +201,14 @@
     font-size: 0.9rem;
     overflow-wrap: anywhere;
   }
+  /* En una lista las zonas de toque van una tras otra: con el margen negativo de `.enlace` se pisarían. */
+  :global(:root[data-tactil]) .titulos {
+    gap: 0;
+  }
+  :global(:root[data-tactil]) .titulos .enlace {
+    margin-block: 0;
+    padding-block: 8px;
+  }
   .mensaje {
     margin: 12px 0 0;
   }
