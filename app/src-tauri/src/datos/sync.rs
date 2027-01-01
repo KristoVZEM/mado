@@ -235,6 +235,11 @@ pub fn guardar_cuenta(conn: &Connection, usuario_id: i64, nombre: &str) -> Resul
     if nombre.is_empty() || nombre.chars().count() > MAX_NOMBRE {
         return Err(Error::Invalido(format!("el nombre debe tener de 1 a {MAX_NOMBRE} caracteres")));
     }
+    // Los descartes del importador son de la lista de la cuenta anterior.
+    conn.execute(
+        "DELETE FROM anilist_no_importada WHERE EXISTS (SELECT 1 FROM anilist_cuenta WHERE usuario_id <> ?1)",
+        params![usuario_id],
+    )?;
     conn.execute(
         "INSERT INTO anilist_cuenta (id, usuario_id, nombre, ultima_sync) VALUES (1, ?1, ?2, NULL)
          ON CONFLICT(id) DO UPDATE SET
@@ -247,7 +252,7 @@ pub fn guardar_cuenta(conn: &Connection, usuario_id: i64, nombre: &str) -> Resul
 }
 
 pub fn borrar_cuenta(conn: &Connection) -> Resultado<()> {
-    conn.execute("DELETE FROM anilist_cuenta", [])?;
+    conn.execute_batch("DELETE FROM anilist_cuenta; DELETE FROM anilist_no_importada;")?;
     Ok(())
 }
 
