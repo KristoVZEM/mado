@@ -2270,7 +2270,7 @@ dependencies = [
 
 [[package]]
 name = "mado"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "dbus-secret-service",
  "gtk",

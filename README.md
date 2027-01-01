@@ -129,7 +129,8 @@ está en [Instalar en Linux](#linux-beta) y [Instalar en Android](#android-beta)
   automático de las series con su entrada.
 - Sincronización de la lista (estado y episodios vistos) con una cuenta de
   AniList, en ambos sentidos y con vista previa la primera vez. Se conecta con
-  un botón: autorizas en el navegador y vuelves a Mado.
+  un botón: autorizas en el navegador y vuelves a Mado. Las series de tu lista
+  que no están en el equipo se buscan y se añaden solas.
 - Avisos de episodios nuevos con notificación del sistema. Funcionan mientras la
   app esté abierta; opcionalmente puede quedarse en la bandeja del sistema al
   cerrar y abrirse al iniciar sesión. En Android todavía no hay avisos.

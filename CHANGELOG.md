@@ -10,6 +10,27 @@ Lo que cambia en cada versión, de la más nueva a la más antigua. Cada versió
 - **Menor** (`0.9.1` a `0.10.0`): algo nuevo o un cambio visible. Después de `0.9` viene `0.10`, no `1.0`: los
   números no son decimales.
 
+## 0.27.0 — 2027-01-01
+
+Tu lista de AniList llega sola a Mado, en cualquier equipo donde conectes tu cuenta.
+
+### Nuevo
+
+- **Mado añade las series de tu lista de AniList que no están en el equipo,** con su estado y sus episodios vistos. Las
+  busca en segundo plano después de sincronizar. Con una lista larga, la primera vez puede tardar más de media hora; si
+  cierras Mado, sigue más tarde. Si ya tenías la cuenta conectada, empieza al actualizar.
+- **Ajustes, en Cuentas, enseña cómo va la búsqueda** y cuántas series se añadieron. Mado solo añade una serie si está
+  seguro de haber encontrado la correcta. Las demás salen en «Ver cuáles»: al pulsar una, se busca en el Catálogo para
+  que la añadas a mano.
+
+### Cambia
+
+- **Si sigues la segunda parte de una serie, la primera se completa sola.** Pasa con las series que juntan varias partes
+  en una sola ficha: si la primera está en Considerando, o en Viendo sin ningún episodio visto, se completa en Mado y en
+  AniList cuando ves el segundo episodio de la parte siguiente.
+- **Las series que llegan de tu lista se sincronizan como las demás.** Por ejemplo, si una está Completada en AniList con
+  menos episodios vistos que el total, Mado marca todos como vistos también allí.
+
 ## 0.26.0 — 2026-12-31
 
 Mado carga antes en casi todas partes y tiene un reproductor nuevo en el móvil y la tablet.
